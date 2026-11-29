@@ -609,6 +609,7 @@ tagging requests. Catalog:
 | `resume` | Resume extract and tailor on LX Software (this repo) | Metered here |
 | `evolvesprouts` | [lx-software-ltd/evolvesprouts](https://github.com/lx-software-ltd/evolvesprouts) | Pulled hourly (`ingestUsage`) |
 | `siutindei` | [lx-software-ltd/siutindei](https://github.com/lx-software-ltd/siutindei) | Pulled hourly once `lxsoftware:siutindei` exists |
+| `findingalpha` | [lx-software-ltd/findingalpha](https://github.com/lx-software-ltd/findingalpha) | Pulled hourly once `lxsoftware:findingalpha` exists |
 
 Each request sets `HTTP-Referer` / `X-OpenRouter-Title` from the catalog,
 `X-OpenRouter-App-Visibility: hidden` and a stable `user`
@@ -661,8 +662,11 @@ string) and tags requests with `https://evolvesprouts.com` / `Evolve
 Sprouts` / `evolvesprouts:{workload}`. When siutindei gets a client, mint
 `lxsoftware:siutindei` and tag with `https://siutindei.com` / `Siu Tin
 Dei` / `siutindei:{workload}`. Until that named key exists, the dashboard
-shows Siu Tin Dei at USD 0.00 with no spend on the key. Extra keys and
-`Other` appear on the card only in a month that has spend.
+shows Siu Tin Dei at USD 0.00 with no spend on the key. Finding Alpha
+stores `lxsoftware:findingalpha` as JSON `{"findingalpha": "<key>"}` in
+the secret `findingalpha/openrouter`. Until that named key exists, the
+dashboard shows Finding Alpha at USD 0.00 with no spend on the key.
+Extra keys and `Other` appear on the card only in a month that has spend.
 
 **LX Software → Dashboard → OpenRouter** (`GET /openrouter/usage`) rolls up
 UTC spend by app, month-to-date by default with the previous 12 months on

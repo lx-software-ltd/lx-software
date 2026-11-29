@@ -69,6 +69,7 @@ class MintOpenRouterAppKeysTest(unittest.TestCase):
             self.assertEqual(admin["resume"], "sk-test-lxsoftware-resume")
             self.assertIn("sk-test-lxsoftware-evolvesprouts", payload)
             self.assertIn("sk-test-lxsoftware-siutindei", payload)
+            self.assertIn("sk-test-lxsoftware-findingalpha", payload)
             self.assertNotIn("sk-test-", stdout.getvalue())
             self.assertIn("key material written to", stderr.getvalue())
             self.assertEqual(
@@ -80,6 +81,7 @@ class MintOpenRouterAppKeysTest(unittest.TestCase):
                     "lxsoftware:resume",
                     "lxsoftware:evolvesprouts",
                     "lxsoftware:siutindei",
+                    "lxsoftware:findingalpha",
                 },
             )
 

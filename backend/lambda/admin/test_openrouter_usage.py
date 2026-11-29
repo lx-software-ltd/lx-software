@@ -76,6 +76,10 @@ class TestOpenRouterUsage(unittest.TestCase):
         self.assertIsNone(out["pull"])
         self.assertEqual(by_id["siutindei"]["referer"], "https://siutindei.com")
         self.assertEqual(by_id["evolvesprouts"]["keyName"], "lxsoftware:evolvesprouts")
+        self.assertEqual(by_id["findingalpha"]["keyName"], "lxsoftware:findingalpha")
+        self.assertEqual(by_id["findingalpha"]["referer"], "https://findingalpha.app")
+        self.assertTrue(by_id["findingalpha"]["ingestUsage"] is True)
+        self.assertTrue(by_id["findingalpha"]["meteredHere"] is False)
 
     def test_empty_range_still_lists_catalog_apps(self) -> None:
         table = FakeTable()
@@ -83,7 +87,15 @@ class TestOpenRouterUsage(unittest.TestCase):
         self.assertEqual(out["total"]["calls"], 0)
         self.assertEqual(
             [app["id"] for app in out["apps"]],
-            ["statement-parser", "executive-board", "linkedin", "resume", "evolvesprouts", "siutindei"],
+            [
+                "statement-parser",
+                "executive-board",
+                "linkedin",
+                "resume",
+                "evolvesprouts",
+                "siutindei",
+                "findingalpha",
+            ],
         )
 
     def test_rejects_inverted_range(self) -> None:
