@@ -222,10 +222,13 @@ class TestOpenRouterAttribution(unittest.TestCase):
         self.assertEqual(sprouts.referer, "https://evolvesprouts.com")
         product = openrouter_client.resolve_app("siutindei")
         resume = openrouter_client.resolve_app("resume")
+        findingalpha = openrouter_client.resolve_app("findingalpha")
         self.assertEqual(resume.title, "LX Admin - Resume")
         self.assertEqual(resume.referer, "https://admin.lx-software.com/lx-software?tab=resume")
         self.assertEqual(product.title, "Siu Tin Dei")
         self.assertEqual(product.referer, "https://siutindei.com")
+        self.assertEqual(findingalpha.title, "findingalpha")
+        self.assertEqual(findingalpha.referer, "https://findingalpha.app")
 
     def test_resume_requires_its_own_named_key(self) -> None:
         secrets = MagicMock()

@@ -64,7 +64,7 @@ def _keys_page(offset: int) -> dict:
 class TestOpenRouterUsagePull(unittest.TestCase):
     def test_catalog_targets_skip_apps_metered_here(self) -> None:
         ids = [row["id"] for row in pull.ingest_targets()]
-        self.assertEqual(ids, ["evolvesprouts", "siutindei"])
+        self.assertEqual(ids, ["evolvesprouts", "siutindei", "findingalpha"])
 
     def test_management_field_is_the_only_accepted_secret_shape(self) -> None:
         self.assertEqual(pull.management_key_from_secret('{"management":" sk-mgmt "}'), "sk-mgmt")
@@ -144,6 +144,7 @@ class TestOpenRouterUsagePull(unittest.TestCase):
         by_status = {row["id"]: row["status"] for row in result["apps"]}
         self.assertEqual(by_status["evolvesprouts"], "updated")
         self.assertEqual(by_status["siutindei"], "key_not_found")
+        self.assertEqual(by_status["findingalpha"], "key_not_found")
         self.assertEqual(by_status["openrouter-other"], "updated")
         self.assertTrue(any(PARSER_HASH in url for url in seen))
         self.assertTrue(any("/keys?" in url and "offset=100" in url for url in seen))
@@ -196,6 +197,7 @@ class TestOpenRouterUsagePull(unittest.TestCase):
         by_status = {row["id"]: row["status"] for row in result["apps"]}
         self.assertEqual(by_status["siutindei"], "no_usage")
         self.assertEqual(by_status["evolvesprouts"], "key_not_found")
+        self.assertEqual(by_status["findingalpha"], "key_not_found")
         self.assertEqual(len(activity), 1)
         self.assertNotIn("api_key_hash", activity[0])
 

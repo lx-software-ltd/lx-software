@@ -994,6 +994,16 @@ export const OPENROUTER_APPS: readonly OpenRouterAppDefinition[] = [
     "keyName": "lxsoftware:siutindei",
     "meteredHere": false,
     "ingestUsage": true
+  },
+  {
+    "id": "findingalpha",
+    "label": "Finding Alpha",
+    "title": "findingalpha",
+    "referer": "https://findingalpha.app",
+    "repo": "lx-software-ltd/findingalpha",
+    "keyName": "lxsoftware:findingalpha",
+    "meteredHere": false,
+    "ingestUsage": true
   }
 ];
 
