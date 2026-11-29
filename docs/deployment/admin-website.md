@@ -13,9 +13,9 @@ Executive Board design is in
 **Deploy Backend** runs on `main` when `backend/infrastructure/**`,
 `backend/lambda/**` or `contracts/**` change (or via **Run workflow**).
 
-1. **GitHub environment** `production` — repository secret
-   `AWS_ACCOUNT_ID`. Variables `AWS_REGION`, optional
-   `CDK_BOOTSTRAP_QUALIFIER`, `CDK_PARAM_FILE`, and
+1. **GitHub environment** `production` — organization secret
+   `AWS_ACCOUNT_ID`. Organization variables `AWS_REGION`, optional
+   `CDK_BOOTSTRAP_QUALIFIER`, and `CDK_PARAM_FILE`. Variable
    `ADMIN_GOOGLE_CLIENT_ID`. Secrets `ADMIN_GOOGLE_CLIENT_SECRET`,
    `ADMIN_FEDERATED_EMAIL_ALLOWLIST` (comma-separated lower-case emails
    that receive `admin` via Pre Token Generation — every Google admin),

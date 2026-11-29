@@ -5,16 +5,13 @@ environment variables) are in [`setup.md`](./setup.md).
 
 ## Variables used by this deploy
 
-Set these on the **production** environment (the deploy job uses
-`environment: production`). Vite inlines every `VITE_*` value into the
-public JavaScript, so they are variables, not secrets. Leave telephone
-or WhatsApp empty to show "Not configured".
+The deploy job uses `environment: production`. `AWS_ACCOUNT_ID` is an organization secret, and the workflow reads `secrets.AWS_ACCOUNT_ID`. `AWS_REGION` and `CDK_PARAM_FILE` are organization variables. Set the remaining names on the production environment. Vite inlines every `VITE_*` value into the public JavaScript, so they are variables, not secrets. Leave telephone or WhatsApp empty to show "Not configured".
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `AWS_ACCOUNT_ID` | yes, to deploy | Repository secret, not a variable. The workflow reads `secrets.AWS_ACCOUNT_ID`. |
-| `AWS_REGION` | yes, to deploy | Target AWS region |
-| `CDK_PARAM_FILE` | for CDK | Path to parameter file, e.g. `backend/infrastructure/params/production.json` |
+| `AWS_ACCOUNT_ID` | yes, to deploy | Organization secret. The workflow reads `secrets.AWS_ACCOUNT_ID`. |
+| `AWS_REGION` | yes, to deploy | Organization variable. Target AWS region |
+| `CDK_PARAM_FILE` | for CDK | Organization variable. Path to parameter file, e.g. `backend/infrastructure/params/production.json` |
 | `PUBLIC_WEBSITE_STACK_NAME` | no | Stack that owns the bucket and distribution. Default `lxsoftware-public-www` |
 | `VITE_MEDIA_BASE_URL` | no | `https://media.lx-software.com` (no trailing slash). Empty keeps serving `/media/*` from this site |
 | `VITE_CONTACT_TEL` | no | Telephone, E.164 with a leading `+`. Empty shows "Not configured" |

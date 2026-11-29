@@ -21,7 +21,7 @@ that CDK uses to deploy stacks.
 2. Click **Run workflow**
 3. Select the branch and click **Run workflow**
 
-The workflow uses the `AWS_ACCOUNT_ID` repository secret and the `AWS_REGION` repository variable.
+The workflow uses the `AWS_ACCOUNT_ID` organization secret and the `AWS_REGION` organization variable.
 
 ### Bootstrap locally
 
@@ -44,7 +44,7 @@ npx cdk deploy --require-approval never
 
 ## GitHub Actions
 
-Set the repository variable `CDK_PARAM_FILE` to the path you want CI to use
+Set the organization variable `CDK_PARAM_FILE` to the path you want CI to use
 (`params/production.json` by default).
 
 Typical committed values include:
