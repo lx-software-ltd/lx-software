@@ -224,6 +224,38 @@ class PlanTests(BoardTestCase):
         self.assertGreater(len(listed), 20)
         self.assertTrue(all(line.endswith("| Class") for line in listed))
 
+    def test_the_owner_sets_the_plan_and_the_next_brief_asks_for_it(self) -> None:
+        before = board_store.load_settings(self.table)["boundaries"]
+        edits = {"pillars": ["thursday list", "founder note"], "voice": "A Stanley parent writing to neighbours."}
+        # The HTTP codec hands the handler instagramStory for the wire key instagram_story.
+        sent = {**before["content"], **edits, "perWeek": {"facebook": 4, "instagram": 4, "instagramStory": 5, "seo": 2}}
+        status, body = self.call("/v1/admin/siutindei/board/settings", "PUT", {"boundaries": {"content": sent}})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["settings"]["boundaries"]["content"]["perWeek"]["instagramStory"], 5)
+        saved = board_store.load_settings(self.table)
+        stored = {**sent, "perWeek": {"facebook": 4, "instagram": 4, "instagram_story": 5, "seo": 2}}
+        self.assertEqual(saved["boundaries"]["content"], stored)
+        for kept in ("holds", "reply", "escalation", "outreach"):
+            self.assertEqual(saved["boundaries"][kept], before[kept])
+        brief = board_content_brief.full_brief(self.table, saved, board_content.content_cfg(saved))
+        self.assertIn("Pillars: ['thursday list', 'founder note'].", brief)
+        self.assertIn("Social week is 13 items (4 facebook, 4 instagram, 5 instagram_story)", brief)
+        self.assertIn("\nVoice: A Stanley parent writing to neighbours.\n", brief)
+
+    def test_a_long_voice_is_cut_and_leaves_room_for_listings(self) -> None:
+        cfg = {**board_content.content_cfg(self.settings), "voice": "Name the street.\n" + "x" * 2000}
+        brief = board_content_brief.full_brief(self.table, self.settings, cfg)
+        self.assertLessEqual(len(brief), board_content_brief.BRIEF_MAX)
+        voice = next(line for line in brief.splitlines() if line.startswith("Voice: "))
+        self.assertTrue(voice.startswith("Voice: Name the street. xxx"))
+        self.assertEqual(len(voice), len("Voice: ") + board_content_brief.VOICE_MAX)
+        self.assertIn("- Slime it! @ Stanley Plaza | Class | Shop 117", brief)
+        self.assertIn("- Stanley Main Beach | 赤柱正灘 | Outdoor activity", brief)
+
+    def test_no_voice_adds_no_line(self) -> None:
+        cfg = {**board_content.content_cfg(self.settings), "voice": "  "}
+        self.assertNotIn("Voice:", board_content_brief.plan_brief(cfg, self.settings))
+
     def test_staging_sends_a_bad_item_back_with_the_reason_and_keeps_the_good_one(self) -> None:
         task, ctx = self._task()
         invented = _with(slotAt=_slot(6), fields={"title": "Kids yoga", "listing": "Stanley Kids Yoga Studio"})

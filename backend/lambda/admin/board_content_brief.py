@@ -27,6 +27,7 @@ SITE_PATH = re.compile(r"^/((en|zh-HK)(/|$))?((activities|activity|search|about)
 SPOTLIGHT_THEMES = ("sun", "teal", "cream", "blush", "leaf")
 TITLE_MAX = 70
 TITLE_ZH_MAX = 26
+VOICE_MAX = 600
 REPEAT_DAYS = 14
 
 _US = r"(us|siu\s*tin\s*dei|siutindei|(the|our|this)\s+(site|website|app|platform))"
@@ -151,13 +152,15 @@ def _area_line(settings: dict[str, Any]) -> str:
 
 def plan_brief(cfg: dict[str, Any], settings: dict[str, Any]) -> str:
     stickers = ", ".join(board_creative_kit.sticker_names())
+    voice = " ".join(str(cfg.get("voice") or "").split())[:VOICE_MAX]
+    voice_line = f"Voice: {voice}\n" if voice else ""
     return (
         "Plan next week's content calendar. You write as a parent in the neighbourhood, for the families and the "
         "small local businesses in it. Stage items with content_stage_items, at most 6 a call, then task_finish "
         'with {"items":[]}. Do not put the week in one task_finish.\n'
         "Item: slotAt, channel, pillar, copyEn, copyZh, hashtags, template, fields, linkPath.\n"
         f"Pillars: {cfg.get('pillars')}. Per week: {cfg.get('perWeek')}. Windows HKT: {cfg.get('windowsHkt')}. "
-        f"{board_content_pause.social_sentence(cfg)}\n"
+        f"{board_content_pause.social_sentence(cfg)}\n{voice_line}"
         f"Neighbourhoods (fields.area): {_area_line(settings)}.\n"
         "The card is the post. fields draw it:\n"
         f"- title: the hook, at most {TITLE_MAX} characters, one fact a local parent would repeat. Put *asterisks* round the 1-3 words that matter.\n"

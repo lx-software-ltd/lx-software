@@ -18,10 +18,20 @@ The founder approved a new cadence, pillars and voice on 2 December 2026
 and they could not be applied. This change adds a **Content plan** card
 to Settings so the owner can set them.
 
+Writing the tests first showed two more reasons the settings had no
+effect, both in the Lambda:
+
+- The story count could not be saved over HTTP. The stored key is the
+  channel id `instagram_story`. The wire codec decodes that key as
+  `instagramStory` on the way in, so the Lambda kept 7 and stored the
+  new number under a key nothing reads.
+- `voice` was stored and never read. The weekly brief did not quote it.
+
 ## Non-goals
 
-- No backend route change and no change to who may write settings. The
-  card uses the existing owner-only `PUT /settings`.
+- No route change and no change to who may write settings. The card
+  uses the existing owner-only `PUT /settings`.
+- No change to `contracts/wire-format.json`. See the open questions.
 - No change to the posting windows, the languages or the assisted
   channels. The card sends them back as it found them.
 - No change to the values. The founder enters them.
@@ -39,9 +49,14 @@ to Settings so the owner can set them.
   card under Boundaries.
 - `apps/admin_web/src/lib/mock/routes/board.ts`, `context.ts`: the mock
   `PUT /settings` keeps a boundaries patch, without growing the file.
-- Tests: `contentPlan.test.ts`, `BoardContentPlanCard.test.tsx`, and a
-  Lambda test that the owner's `PUT /settings` saves the plan, leaves
-  the other boundaries alone, and changes what the weekly brief asks for.
+- `backend/lambda/admin/board_store.py`: `perWeek` keys are stored as
+  channel ids whichever way the codec spelled them.
+- `backend/lambda/admin/board_content_brief.py`: the weekly brief quotes
+  the voice, up to 600 characters, so the listings keep their room.
+- Tests: `contentPlan.test.ts`, `BoardContentPlanCard.test.tsx`,
+  `useBoardContentPlan.test.ts`, and Lambda tests that the owner's
+  `PUT /settings` saves the plan, leaves the other boundaries alone, and
+  changes what the weekly brief asks for.
 - Docs: `apps/admin_web/docs/UI_COMPONENTS.md`,
   `docs/architecture/executive-board.md` §10.3.
 
@@ -75,3 +90,8 @@ Revert the commits. Saved settings stay as the owner left them.
 
 - Posting windows are not on the card. Add them if the founder wants to
   move the 10:00 and 20:00 slots.
+- The codec's own answer to a data key that looks like a field name is
+  an entry in `contracts/wire-format.json` (`"perWeek": 1` under
+  `mapFields`). That file is red zone and needs the owner's approval. If
+  it is approved later, the key handling in `board_store.py` and the
+  `instagramStory` spelling in the SPA both go.

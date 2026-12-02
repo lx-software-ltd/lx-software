@@ -699,14 +699,12 @@ def normalize_boundaries(raw: Any) -> dict[str, Any]:
         if isinstance(content.get("languages"), list):
             out["content"]["languages"] = [str(x) for x in content["languages"] if isinstance(x, str)][:8]
         per_week = content.get("perWeek")
-        if isinstance(per_week, dict):
-            merged = dict(out["content"]["perWeek"])
-            for k, v in per_week.items():
-                try:
-                    merged[str(k)] = max(0, min(50, int(v)))
-                except (TypeError, ValueError):
-                    continue
-            out["content"]["perWeek"] = merged
+        # Keys are channel ids. The HTTP codec decodes the instagram_story key as instagramStory.
+        for k, v in per_week.items() if isinstance(per_week, dict) else ():
+            try:
+                out["content"]["perWeek"][re.sub(r"(?<!^)(?=[A-Z])", "_", str(k)).lower()] = max(0, min(50, int(v)))
+            except (TypeError, ValueError):
+                continue
         windows = content.get("windowsHkt")
         if isinstance(windows, list) and windows:
             try:
