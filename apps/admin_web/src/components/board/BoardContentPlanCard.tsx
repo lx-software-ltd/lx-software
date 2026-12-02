@@ -20,19 +20,39 @@ export type BoardContentPlanCardProps = {
   readonly onSave: (plan: BoardContentPlan) => void;
 };
 
+/** Counts and pillars are kept as typed, so a field can be emptied and a new line survives. */
 type Draft = {
-  readonly perWeek: Readonly<Record<ContentPlanChannel, number>>;
-  /** Kept as typed, so a new line survives until the next pillar is written. */
+  readonly perWeek: Readonly<Record<ContentPlanChannel, string>>;
   readonly pillarsText: string;
   readonly voice: string;
 };
 
 function draftOf(plan: BoardContentPlan): Draft {
-  return { perWeek: plan.perWeek, pillarsText: plan.pillars.join("\n"), voice: plan.voice };
+  const { facebook, instagram, instagramStory, seo } = plan.perWeek;
+  return {
+    perWeek: {
+      facebook: String(facebook),
+      instagram: String(instagram),
+      instagramStory: String(instagramStory),
+      seo: String(seo),
+    },
+    pillarsText: plan.pillars.join("\n"),
+    voice: plan.voice,
+  };
 }
 
 function planOf(draft: Draft): BoardContentPlan {
-  return cleanContentPlan({ perWeek: draft.perWeek, pillars: draft.pillarsText.split("\n"), voice: draft.voice });
+  const { facebook, instagram, instagramStory, seo } = draft.perWeek;
+  return cleanContentPlan({
+    perWeek: {
+      facebook: Number(facebook),
+      instagram: Number(instagram),
+      instagramStory: Number(instagramStory),
+      seo: Number(seo),
+    },
+    pillars: draft.pillarsText.split("\n"),
+    voice: draft.voice,
+  });
 }
 
 function plural(n: number, noun: string): string {
@@ -58,6 +78,7 @@ export function BoardContentPlanCard({ content, isSaving, errorMessage, onSave }
 
   const plan = planOf(draft);
   const isDirty = JSON.stringify(plan) !== JSON.stringify(cleanContentPlan(saved));
+  const hasBlankCount = CONTENT_PLAN_CHANNELS.some(({ key }) => draft.perWeek[key].trim() === "");
   const pillarLines = draft.pillarsText.split("\n").filter((line) => line.trim()).length;
 
   return (
@@ -66,7 +87,7 @@ export function BoardContentPlanCard({ content, isSaving, errorMessage, onSave }
       description="What the board plans each week: how many posts, on which pillars, in what voice. The plan is written on Sunday at 18:00 HKT."
       footer={
         <>
-          <button type="button" className="btn btn-primary" disabled={!isDirty || isSaving} onClick={() => onSave(plan)}>
+          <button type="button" className="btn btn-primary" disabled={!isDirty || hasBlankCount || isSaving} onClick={() => onSave(plan)}>
             {isSaving ? "Saving…" : "Save content plan"}
           </button>
           {errorMessage ? <span className="small text-danger">{errorMessage}</span> : null}
@@ -94,9 +115,7 @@ export function BoardContentPlanCard({ content, isSaving, errorMessage, onSave }
                         max={CONTENT_PLAN_MAX_PER_WEEK}
                         className="form-control form-control-sm text-end"
                         value={draft.perWeek[key]}
-                        onChange={(ev) =>
-                          setDraft({ ...draft, perWeek: { ...draft.perWeek, [key]: Number(ev.target.value) } })
-                        }
+                        onChange={(ev) => setDraft({ ...draft, perWeek: { ...draft.perWeek, [key]: ev.target.value } })}
                       />
                     </td>
                   </tr>
@@ -104,7 +123,7 @@ export function BoardContentPlanCard({ content, isSaving, errorMessage, onSave }
               </tbody>
             </table>
           </div>
-          <div className="form-text">{weekSummary(plan)}</div>
+          <div className="form-text">{hasBlankCount ? "Enter a number in every row." : weekSummary(plan)}</div>
         </div>
         <div className="col-12 col-lg-7">
           <label className="form-label h6" htmlFor="board-content-pillars">

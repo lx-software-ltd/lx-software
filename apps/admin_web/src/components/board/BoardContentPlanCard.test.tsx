@@ -49,6 +49,19 @@ describe("BoardContentPlanCard", () => {
     expect(screen.getByRole("button", { name: "Save content plan" })).toBeDisabled();
   });
 
+  it("lets a count be cleared and typed again, and does not save a blank", () => {
+    const onSave = vi.fn();
+    render(<BoardContentPlanCard content={CONTENT} isSaving={false} onSave={onSave} />);
+    type("Facebook posts", "");
+    expect(screen.getByLabelText("Facebook posts")).toHaveValue(null);
+    expect(screen.getByText("Enter a number in every row.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save content plan" })).toBeDisabled();
+    type("Facebook posts", "4");
+    expect(screen.getByLabelText("Facebook posts")).toHaveValue(4);
+    fireEvent.click(screen.getByRole("button", { name: "Save content plan" }));
+    expect(onSave.mock.calls[0][0].perWeek).toEqual({ facebook: 4, instagram: 7, instagramStory: 7, seo: 2 });
+  });
+
   it("says the plan is paused when every count is zero", () => {
     render(<BoardContentPlanCard content={CONTENT} isSaving={false} onSave={vi.fn()} />);
     for (const label of ["Facebook posts", "Instagram posts", "Instagram stories", "SEO articles"]) {
