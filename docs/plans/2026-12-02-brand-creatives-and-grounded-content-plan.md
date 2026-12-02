@@ -46,8 +46,10 @@ This change:
 - No change to `contracts/**`. Models, seat defaults and tool levels are
   untouched. Stronger models for the marketing seats are a red-zone proposal
   for the founder.
-- No change to the live settings. Pillars, voice and cadence are settings the
-  founder edits in the console. Paste-ready text is in the campaign document.
+- No change to the live content settings. Pillars, voice and cadence are
+  owner-only, and the console form for them is its own plan,
+  `2026-12-02-content-plan-settings-form.md`. The values are in the campaign
+  document.
 - The licensed display face "Aero BC" is not added. Fredoka (OFL) stands in
   until the founder supplies a licence file for server use.
 
@@ -74,7 +76,7 @@ This change:
 - `scripts/file-length-allowlist.txt`: lower `board_content.py`.
 - `docs/architecture/executive-board.md` §10.3 and the code map.
 - `docs/marketing/2026-12-stanley-launch-campaign.md` (new, green): the
-  launch campaign and the paste-ready board inputs.
+  launch campaign and the board inputs.
 
 ## Invariants this change preserves
 
