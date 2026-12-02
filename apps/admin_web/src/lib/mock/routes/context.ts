@@ -8,6 +8,7 @@
  */
 import { messageApprovalsFixture } from "../messageApprovals";
 import { socialApprovalsFixture, socialContentFixture } from "../socialApprovals";
+import { contentSettingsFixture } from "../contentPlan";
 import type {
   HouseFinanceData,
   FinancePersistedState,
@@ -201,7 +202,7 @@ function initialMockState(): MockState {
     tasks: structuredClone(boardTasksFixture),
     actions: structuredClone(boardActionsFixture) as BoardAction[],
     holds: structuredClone(boardHoldsFixture) as BoardHold[],
-    boundaries: structuredClone(DEFAULT_BOARD_BOUNDARIES),
+    boundaries: { ...structuredClone(DEFAULT_BOARD_BOUNDARIES), content: structuredClone(contentSettingsFixture) },
     lessons: structuredClone(boardLessonsFixture) as BoardLesson[],
     breakers: structuredClone(boardBreakersFixture) as BoardBreaker[],
     watches: structuredClone(boardWatchesFixture) as BoardWatch[],

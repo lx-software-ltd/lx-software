@@ -1,6 +1,6 @@
 # Plan: A console form for the content plan
 
-**Status**: Draft
+**Status**: Implemented
 **Zone**: yellow
 
 ## Goal

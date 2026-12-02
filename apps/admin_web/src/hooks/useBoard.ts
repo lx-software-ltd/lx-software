@@ -3,6 +3,7 @@ import { adminFetchJson } from "../lib/apiAdminClient";
 import {
   BOARD_API_BASE,
   boardMemberPath,
+  type BoardBoundaries,
   type BoardBrief,
   type BoardCharter,
   type BoardMember,
@@ -71,9 +72,14 @@ export function saveBriefMutationOptions(qc: QueryClient) {
   };
 }
 
+/** `boundaries` may carry one part of the boundaries, such as the content plan. */
+export type BoardSettingsPatch = Omit<Partial<BoardSettings>, "boundaries"> & {
+  readonly boundaries?: Partial<BoardBoundaries>;
+};
+
 export function saveSettingsMutationOptions(qc: QueryClient) {
   return {
-    mutationFn: async (patch: Partial<BoardSettings>) => {
+    mutationFn: async (patch: BoardSettingsPatch) => {
       const res = await adminFetchJson<{ settings: BoardSettings }>(`${BOARD_API_BASE}/settings`, {
         method: "PUT",
         body: JSON.stringify(patch),

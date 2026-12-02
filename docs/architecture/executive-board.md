@@ -1214,10 +1214,19 @@ instagram, instagram_story, and seo are all 0. It stages items
 with `content_stage_items` and `task_finish` merges them into the JSON
 deliverable, which writes `content#` rows.
 
+**The owner sets the plan in Settings → Content plan.** The card edits
+`perWeek`, `pillars` and `voice` and saves them with the owner-only
+`PUT /settings`, sending only `boundaries.content`. `PUT /boundaries`
+does not accept `content`. A count is 0 to 50 and there are at most 20
+pillars. `perWeek` is keyed by channel id. The wire codec decodes the
+`instagram_story` key as `instagramStory`, so `normalize_boundaries`
+stores `perWeek` keys back under the channel id.
+
 **The brief is grounded in the catalog (`board_content_brief.py`).** The
-task brief is capped at 4,000 characters. It carries the voice (a parent
-in the neighbourhood, writing to neighbours), the card fields, and the
-rules, then the real listings: imported candidates in the focus areas
+task brief is capped at 4,000 characters. It carries the standing voice
+(a parent in the neighbourhood, writing to neighbours), the first 600
+characters of `content.voice`, the card fields, and the rules, then the
+real listings: imported candidates in the focus areas
 (`catalog.focusAreas`), one line each, in an order that rotates by ISO
 week so a long catalog is covered over several weeks. Performance, the
 last readout and the school holidays follow while room remains. Listings

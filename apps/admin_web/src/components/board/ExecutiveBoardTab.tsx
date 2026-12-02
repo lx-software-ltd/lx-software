@@ -5,6 +5,7 @@ import { FinanceDataLoadOrError } from "../FinanceDataStatus";
 import { BoardActionsList } from "./BoardActionsList";
 import { BoardApprovalsList } from "./BoardApprovalsList";
 import { BoardBoundariesCard } from "./BoardBoundariesCard";
+import { BoardContentPlanCard } from "./BoardContentPlanCard";
 import { BoardHoldsList } from "./BoardHoldsList";
 import { BoardLessonsList } from "./BoardLessonsList";
 import { BoardReviewSection } from "./BoardReviewSection";
@@ -34,6 +35,7 @@ import { useBoard, useBoardUpdates } from "../../hooks/useBoard";
 import { useBoardActions } from "../../hooks/useBoardActions";
 import { useBoardApprovals } from "../../hooks/useBoardApprovals";
 import { useBoardBoundaries } from "../../hooks/useBoardBoundaries";
+import { useBoardContentPlan } from "../../hooks/useBoardContentPlan";
 import { useBoardHolds } from "../../hooks/useBoardHolds";
 import { useBoardMessageStatus } from "../../hooks/useBoardMessages";
 import { useBoardReview } from "../../hooks/useBoardReview";
@@ -146,6 +148,7 @@ export function ExecutiveBoardTab() {
   const approvals = useBoardApprovals(section === "approvals");
   const holds = useBoardHolds(section === "approvals");
   const boundaries = useBoardBoundaries();
+  const contentPlan = useBoardContentPlan();
   const tools = useBoardTools(section === "settings" || chatPersonaId !== null);
   const qc = useQueryClient();
   const handToStaff = useMutation(createTaskMutationOptions(qc));
@@ -497,6 +500,15 @@ export function ExecutiveBoardTab() {
                 isSaving={boundaries.save.isPending}
                 errorMessage={errorText(boundaries.save.error)}
                 onSave={(next, version) => boundaries.save.mutate({ boundaries: next, version })}
+              />
+              <BoardContentPlanCard
+                content={overview.settings.boundaries?.content}
+                isSaving={contentPlan.save.isPending}
+                errorMessage={errorText(contentPlan.save.error)}
+                onSave={(plan) => {
+                  const content = overview.settings.boundaries?.content;
+                  if (content) contentPlan.save.mutate({ content, plan });
+                }}
               />
               <BoardLessonsList
                 lessons={lessons.lessons}

@@ -47,13 +47,12 @@ export function handleB0(ctx: MockCtx): Response | null {
 }
 
 export function handleB1(ctx: MockCtx): Response | null {
-  const method = ctx.method;
-  const p = ctx.path;
-  const init = ctx.init;
+  const { method, path: p, init } = ctx;
   const board = "/v1/admin/siutindei/board";
   if (!(p === `${board}/settings` && method === "PUT")) return null;
 
-      const body = parseBody(init) as Partial<BoardSettings>;
+      const { boundaries, ...body } = parseBody(init) as Partial<BoardSettings>;
+      state.boundaries = { ...state.boundaries, ...boundaries };
       state.settings = {
         ...state.settings,
         ...body,
@@ -74,7 +73,7 @@ export function handleB1(ctx: MockCtx): Response | null {
         review: body.review ?? state.settings.review,
         updatedAt: new Date().toISOString(),
       };
-      return json({ settings: state.settings });
+      return json({ settings: { ...state.settings, boundaries: state.boundaries } });
     return null;
 }
 
@@ -438,7 +437,7 @@ export function handleB21(ctx: MockCtx): Response | null {
   const board = "/v1/admin/siutindei/board";
   if (!(p === `${board}/boundaries` && method === "PUT")) return null;
 
-      state.boundaries = parseBody(init) as BoardBoundaries;
+      state.boundaries = { ...(parseBody(init) as BoardBoundaries), content: state.boundaries.content };
       return json({ boundaries: state.boundaries });
     return null;
 }
