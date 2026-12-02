@@ -43,7 +43,7 @@ jobs:
 
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@8ed507ce395319e1cb0b1d40d26a5f5897cf211f # main 2026-11-28
+        uses: lx-software-ltd/actions/setup-node@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
         with:
           cache: npm
           working-directory: apps/public_www
@@ -64,7 +64,7 @@ jobs:
         run: npm run build
 
       - name: Run Lighthouse CI
-        uses: lx-software-ltd/actions/lighthouse-ci@8ed507ce395319e1cb0b1d40d26a5f5897cf211f # main 2026-11-28
+        uses: lx-software-ltd/actions/lighthouse-ci@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
         with:
           working-directory: apps/public_www
           page-paths: ${{ inputs.page_paths }}
