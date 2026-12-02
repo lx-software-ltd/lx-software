@@ -14,13 +14,13 @@ const CONTENT = {
   pillars: ["activity spotlight", "district guide"],
   voice: "Helpful neighbour, not a brand.",
   languages: ["en", "zh-HK"],
-  perWeek: { facebook: 7, instagram: 7, instagramStory: 7, seo: 2 },
+  perWeek: { facebook: 7, instagram: 7, instagram_story: 7, seo: 2 },
   windowsHkt: [10, 20],
   assistedChannels: ["assisted_xiaohongshu", "assisted_fb_group"],
 };
 
 const PLAN: BoardContentPlan = {
-  perWeek: { facebook: 4, instagram: 4, instagramStory: 5, seo: 2 },
+  perWeek: { facebook: 4, instagram: 4, instagram_story: 5, seo: 2 },
   pillars: ["thursday list", "founder note"],
   voice: "A Stanley parent writing to neighbours.",
 };
@@ -28,7 +28,7 @@ const PLAN: BoardContentPlan = {
 describe("readContentPlan", () => {
   it("reads the counts, the pillars and the voice", () => {
     expect(readContentPlan(CONTENT)).toEqual({
-      perWeek: { facebook: 7, instagram: 7, instagramStory: 7, seo: 2 },
+      perWeek: { facebook: 7, instagram: 7, instagram_story: 7, seo: 2 },
       pillars: ["activity spotlight", "district guide"],
       voice: "Helpful neighbour, not a brand.",
     });
@@ -45,9 +45,9 @@ describe("cleanContentPlan", () => {
   it("keeps counts whole and inside 0 to 50", () => {
     const cleaned = cleanContentPlan({
       ...PLAN,
-      perWeek: { facebook: -3, instagram: 4.7, instagramStory: 99, seo: Number.NaN },
+      perWeek: { facebook: -3, instagram: 4.7, instagram_story: 99, seo: Number.NaN },
     });
-    expect(cleaned.perWeek).toEqual({ facebook: 0, instagram: 4, instagramStory: 50, seo: 0 });
+    expect(cleaned.perWeek).toEqual({ facebook: 0, instagram: 4, instagram_story: 50, seo: 0 });
   });
 
   it("trims pillars, drops blanks and repeats, and keeps the first twenty", () => {
@@ -70,7 +70,7 @@ describe("contentPlanPatch", () => {
           pillars: ["thursday list", "founder note"],
           voice: "A Stanley parent writing to neighbours.",
           languages: ["en", "zh-HK"],
-          perWeek: { facebook: 4, instagram: 4, instagramStory: 5, seo: 2 },
+          perWeek: { facebook: 4, instagram: 4, instagram_story: 5, seo: 2 },
           windowsHkt: [10, 20],
           assistedChannels: ["assisted_xiaohongshu", "assisted_fb_group"],
         },
@@ -83,7 +83,7 @@ describe("contentPlanPatch", () => {
     expect(patch.boundaries.content.perWeek).toEqual({
       facebook: 4,
       instagram: 4,
-      instagramStory: 5,
+      instagram_story: 5,
       seo: 2,
       newsletter: 1,
     });
@@ -99,10 +99,10 @@ describe("contentPlanSocialTotal", () => {
 describe("the story count on the wire", () => {
   const contract = wireFormat as unknown as WireContract;
 
-  it("is read as instagramStory and sent back under the channel id", () => {
+  it("keeps the instagram_story channel id on the way in and out", () => {
     const fromLambda = { boundaries: { content: { per_week: { facebook: 7, instagram: 7, instagram_story: 7, seo: 2 } } } };
     const decoded = fromWire(fromLambda, contract) as { boundaries: { content: Record<string, unknown> } };
-    expect(readContentPlan(decoded.boundaries.content)?.perWeek.instagramStory).toBe(7);
+    expect(readContentPlan(decoded.boundaries.content)?.perWeek.instagram_story).toBe(7);
     expect(toWire(contentPlanPatch(decoded.boundaries.content, PLAN), contract)).toMatchObject({
       boundaries: { content: { per_week: { facebook: 4, instagram: 4, instagram_story: 5, seo: 2 } } },
     });

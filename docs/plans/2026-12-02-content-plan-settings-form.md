@@ -90,8 +90,6 @@ Revert the commits. Saved settings stay as the owner left them.
 
 - Posting windows are not on the card. Add them if the founder wants to
   move the 10:00 and 20:00 slots.
-- The codec's own answer to a data key that looks like a field name is
-  an entry in `contracts/wire-format.json` (`"perWeek": 1` under
-  `mapFields`). That file is red zone and needs the owner's approval. If
-  it is approved later, the key handling in `board_store.py` and the
-  `instagramStory` spelling in the SPA both go.
+- The owner approved `"perWeek": 1` under `mapFields` on 2 December 2026.
+  That change, and the keyword line fix, are in
+  `2026-12-02-channel-ids-and-keyword-lines.md`.

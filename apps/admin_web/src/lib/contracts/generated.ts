@@ -1050,6 +1050,7 @@ export const wireFormat = {
     "matrix": 2,
     "modelBySeat": 1,
     "overrides": 1,
+    "perWeek": 1,
     "byOnboardingStep": 1,
     "byStage": 1,
     "byStatus": 1,

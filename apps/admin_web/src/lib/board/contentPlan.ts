@@ -8,11 +8,11 @@ export const CONTENT_PLAN_MAX_PILLARS = 20;
 /** The weekly brief quotes this much of the voice. */
 export const CONTENT_PLAN_VOICE_MAX = 600;
 
-/** `instagramStory` is how the wire codec decodes the `instagram_story` channel. */
+/** Story counts use the channel id. The wire contract leaves `perWeek` keys unchanged. */
 export const CONTENT_PLAN_CHANNELS = [
   { key: "facebook", label: "Facebook posts" },
   { key: "instagram", label: "Instagram posts" },
-  { key: "instagramStory", label: "Instagram stories" },
+  { key: "instagram_story", label: "Instagram stories" },
   { key: "seo", label: "SEO articles" },
 ] as const;
 
@@ -46,7 +46,7 @@ export function readContentPlan(content: BoardContentSettings | undefined): Boar
     perWeek: {
       facebook: count(perWeek.facebook),
       instagram: count(perWeek.instagram),
-      instagramStory: count(perWeek.instagramStory),
+      instagram_story: count(perWeek.instagram_story),
       seo: count(perWeek.seo),
     },
     pillars: Array.isArray(content.pillars) ? content.pillars.filter((x): x is string => typeof x === "string") : [],
@@ -68,7 +68,7 @@ export function cleanContentPlan(plan: BoardContentPlan): BoardContentPlan {
     perWeek: {
       facebook: count(plan.perWeek.facebook),
       instagram: count(plan.perWeek.instagram),
-      instagramStory: count(plan.perWeek.instagramStory),
+      instagram_story: count(plan.perWeek.instagram_story),
       seo: count(plan.perWeek.seo),
     },
     pillars: pillars.slice(0, CONTENT_PLAN_MAX_PILLARS),
@@ -87,5 +87,5 @@ export function contentPlanPatch(content: BoardContentSettings, plan: BoardConte
 }
 
 export function contentPlanSocialTotal(plan: BoardContentPlan): number {
-  return plan.perWeek.facebook + plan.perWeek.instagram + plan.perWeek.instagramStory;
+  return plan.perWeek.facebook + plan.perWeek.instagram + plan.perWeek.instagram_story;
 }

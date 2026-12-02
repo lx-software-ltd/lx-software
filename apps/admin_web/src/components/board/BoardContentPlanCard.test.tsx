@@ -6,7 +6,7 @@ const CONTENT = {
   pillars: ["activity spotlight", "district guide"],
   voice: "Helpful neighbour, not a brand.",
   languages: ["en", "zh-HK"],
-  perWeek: { facebook: 7, instagram: 7, instagramStory: 7, seo: 2 },
+  perWeek: { facebook: 7, instagram: 7, instagram_story: 7, seo: 2 },
   windowsHkt: [10, 20],
 };
 
@@ -36,7 +36,7 @@ describe("BoardContentPlanCard", () => {
     expect(screen.getByText("13 social posts a week, and 2 articles.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save content plan" }));
     expect(onSave).toHaveBeenCalledWith({
-      perWeek: { facebook: 4, instagram: 4, instagramStory: 5, seo: 2 },
+      perWeek: { facebook: 4, instagram: 4, instagram_story: 5, seo: 2 },
       pillars: ["thursday list", "founder note"],
       voice: "A Stanley parent writing to neighbours.",
     });
@@ -59,7 +59,7 @@ describe("BoardContentPlanCard", () => {
     type("Facebook posts", "4");
     expect(screen.getByLabelText("Facebook posts")).toHaveValue(4);
     fireEvent.click(screen.getByRole("button", { name: "Save content plan" }));
-    expect(onSave.mock.calls[0][0].perWeek).toEqual({ facebook: 4, instagram: 7, instagramStory: 7, seo: 2 });
+    expect(onSave.mock.calls[0][0].perWeek).toEqual({ facebook: 4, instagram: 7, instagram_story: 7, seo: 2 });
   });
 
   it("says the plan is paused when every count is zero", () => {

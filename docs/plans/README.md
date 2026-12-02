@@ -20,3 +20,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-02-social-publish-approval-gate.md`](2026-12-02-social-publish-approval-gate.md) | Facebook and Instagram posts need the founder's approval |
 | [`2026-12-02-brand-creatives-and-grounded-content-plan.md`](2026-12-02-brand-creatives-and-grounded-content-plan.md) | Redraw the social cards on the brand and ground the weekly plan in real listings |
 | [`2026-12-02-content-plan-settings-form.md`](2026-12-02-content-plan-settings-form.md) | A Settings card for posts per week, pillars and voice |
+| [`2026-12-02-channel-ids-and-keyword-lines.md`](2026-12-02-channel-ids-and-keyword-lines.md) | Keep channel ids on the wire, and a new keyword on its own line |

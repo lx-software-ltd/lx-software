@@ -227,13 +227,17 @@ class PlanTests(BoardTestCase):
     def test_the_owner_sets_the_plan_and_the_next_brief_asks_for_it(self) -> None:
         before = board_store.load_settings(self.table)["boundaries"]
         edits = {"pillars": ["thursday list", "founder note"], "voice": "A Stanley parent writing to neighbours."}
-        # The HTTP codec hands the handler instagramStory for the wire key instagram_story.
-        sent = {**before["content"], **edits, "perWeek": {"facebook": 4, "instagram": 4, "instagramStory": 5, "seo": 2}}
+        # perWeek is a map field, so the channel id instagram_story is not renamed.
+        sent = {
+            **before["content"],
+            **edits,
+            "perWeek": {"facebook": 4, "instagram": 4, "instagram_story": 5, "seo": 2},
+        }
         status, body = self.call("/v1/admin/siutindei/board/settings", "PUT", {"boundaries": {"content": sent}})
         self.assertEqual(status, 200)
-        self.assertEqual(body["settings"]["boundaries"]["content"]["perWeek"]["instagramStory"], 5)
+        self.assertEqual(body["settings"]["boundaries"]["content"]["perWeek"]["instagram_story"], 5)
         saved = board_store.load_settings(self.table)
-        stored = {**sent, "perWeek": {"facebook": 4, "instagram": 4, "instagram_story": 5, "seo": 2}}
+        stored = sent
         self.assertEqual(saved["boundaries"]["content"], stored)
         for kept in ("holds", "reply", "escalation", "outreach"):
             self.assertEqual(saved["boundaries"][kept], before[kept])

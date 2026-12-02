@@ -3,7 +3,7 @@ import type { BoardSettings } from "../../boardModel";
 import { mockAdminFetch, resetAdminMockState } from "../mockAdminApi";
 
 const BOARD = "/v1/admin/siutindei/board";
-const NEW_COUNTS = { facebook: 4, instagram: 4, instagramStory: 5, seo: 2 };
+const NEW_COUNTS = { facebook: 4, instagram: 4, instagram_story: 5, seo: 2 };
 
 async function boundaries(): Promise<NonNullable<BoardSettings["boundaries"]>> {
   const body = (await (await mockAdminFetch(BOARD)).json()) as { settings: BoardSettings };
@@ -22,7 +22,7 @@ describe("mock board settings", () => {
 
   it("starts with the content plan the Lambda defaults to", async () => {
     const { content } = await boundaries();
-    expect(content?.perWeek).toEqual({ facebook: 7, instagram: 7, instagramStory: 7, seo: 2 });
+    expect(content?.perWeek).toEqual({ facebook: 7, instagram: 7, instagram_story: 7, seo: 2 });
     expect(content?.pillars).toHaveLength(6);
   });
 

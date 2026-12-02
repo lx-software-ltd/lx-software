@@ -1218,9 +1218,8 @@ deliverable, which writes `content#` rows.
 `perWeek`, `pillars` and `voice` and saves them with the owner-only
 `PUT /settings`, sending only `boundaries.content`. `PUT /boundaries`
 does not accept `content`. A count is 0 to 50 and there are at most 20
-pillars. `perWeek` is keyed by channel id. The wire codec decodes the
-`instagram_story` key as `instagramStory`, so `normalize_boundaries`
-stores `perWeek` keys back under the channel id.
+pillars. `perWeek` is keyed by channel id. `perWeek` is a wire map field,
+so a channel id such as `instagram_story` is stored as sent.
 
 **The brief is grounded in the catalog (`board_content_brief.py`).** The
 task brief is capped at 4,000 characters. It carries the standing voice

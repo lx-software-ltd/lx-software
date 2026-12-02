@@ -28,12 +28,12 @@ type Draft = {
 };
 
 function draftOf(plan: BoardContentPlan): Draft {
-  const { facebook, instagram, instagramStory, seo } = plan.perWeek;
+  const { facebook, instagram, instagram_story, seo } = plan.perWeek;
   return {
     perWeek: {
       facebook: String(facebook),
       instagram: String(instagram),
-      instagramStory: String(instagramStory),
+      instagram_story: String(instagram_story),
       seo: String(seo),
     },
     pillarsText: plan.pillars.join("\n"),
@@ -42,12 +42,12 @@ function draftOf(plan: BoardContentPlan): Draft {
 }
 
 function planOf(draft: Draft): BoardContentPlan {
-  const { facebook, instagram, instagramStory, seo } = draft.perWeek;
+  const { facebook, instagram, instagram_story, seo } = draft.perWeek;
   return cleanContentPlan({
     perWeek: {
       facebook: Number(facebook),
       instagram: Number(instagram),
-      instagramStory: Number(instagramStory),
+      instagram_story: Number(instagram_story),
       seo: Number(seo),
     },
     pillars: draft.pillarsText.split("\n"),
