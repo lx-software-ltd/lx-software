@@ -111,9 +111,11 @@ to the same hostname (default in `contracts/admin-domains.json`).
 `AdminApiFn` emails `statements@<InboundMailDomain>` when a parse job
 succeeds or fails (inbound mail and admin uploads). Set
 **`lxsoftware:StatementParseNotifyEmail`** to one or more comma-separated
-addresses. Leave empty to keep notify off. The inbound domain must already
-be a verified SES identity that can send (out of the SES sandbox, or the
-destination address verified).
+addresses. Leave empty to keep notify off. Production uses
+`<FROM_GITHUB_SECRET: CDK_PARAM_STATEMENT_PARSE_NOTIFY_EMAIL>` (production
+environment secret). The inbound domain must already be a verified SES
+identity that can send (out of the SES sandbox, or the destination address
+verified).
 
 Secrets should not live in git; pass them via CI secrets or a private
 parameter file stored outside of git.

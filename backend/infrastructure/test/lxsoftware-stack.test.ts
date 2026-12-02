@@ -1173,6 +1173,9 @@ describe("Siu Tin Dei parameter naming", () => {
     expect(file["lxsoftware:ApiCustomDomainCertificateArn"]).toBe(
       "<FROM_GITHUB_SECRET: CDK_PARAM_API_CUSTOM_DOMAIN_CERTIFICATE_ARN>",
     );
+    expect(file["lxsoftware:StatementParseNotifyEmail"]).toBe(
+      "<FROM_GITHUB_SECRET: CDK_PARAM_STATEMENT_PARSE_NOTIFY_EMAIL>",
+    );
 
     const env = { account: "123456789012", region: "ap-southeast-1" };
     const publicApp = new cdk.App({
