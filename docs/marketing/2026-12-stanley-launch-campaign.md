@@ -3,7 +3,7 @@
 **Owner**: the Executive Board (CEO chairs, CMO runs)
 **Approver**: the founder, a Stanley parent
 **Window**: Wednesday 2 December 2026 to Sunday 10 January 2027, with a look ahead to Chinese New Year (6 February 2027)
-**Status**: Draft for the founder. Nothing here is live. Nothing is posted without approval.
+**Status**: A proposal for the founder. The brief directives and the CEO and CMO mandates in §10 were applied to the live board on 2 December 2026 at the founder's request. Nothing else is live. Nothing is posted without approval.
 
 ## 1. The plan on one page
 
@@ -61,7 +61,7 @@ public toilet is listed as a sport. A sports centre in Pok Fu Lam is
 tagged Stanley. Several places appear twice. Most Chinese names are
 missing.
 
-## 3. Five challenges to the founder
+## 3. Six challenges to the founder
 
 These are the parts of the plan you may not like.
 
@@ -90,13 +90,16 @@ your face or your children. It means first person, a signed note, your
 handwriting on the map, and you at the Plaza on a Saturday. The board
 can run the feed. It cannot stand at the school gate.
 
-**5. Hide what is not ready, and spend a little.** The site shows about
-1,440 listings outside Stanley with no photos and no prices. They make
-the Stanley promise look false. Put Stanley on the front door and label
-everything else "preview" until it is checked. And the brief says no
-paid advertising. In a village this size, HKD 1,500 over three weeks
-reaches every parent many times. Organic reach for a new page is close
-to zero. Change the rule (§5.7).
+**5. Hide what is not ready.** The site shows about 1,440 listings
+outside Stanley with no photos and no prices. They make the Stanley
+promise look false. Put Stanley on the front door and label everything
+else "preview" until it is checked.
+
+**6. Spend the ad money you authorised, but narrowly.** On 9 November
+you authorised paid ads for the Stanley launch. Pointed at a feed like
+the one in §2, that money is wasted. Organic reach for a new page is
+close to zero, so do spend: HKD 1,500 over three weeks, inside two
+kilometres of the Plaza, one creative at a time (§5.7).
 
 One more, smaller. The brief asks for a first paid transaction by day 60.
 Do not charge a Stanley business this winter. Their window sticker and
@@ -176,13 +179,21 @@ correction" link on each listing page; until then, replies and the
 The first fifty Stanley businesses are founding listings: free for good,
 a window sticker that says so, and a first look at whatever comes next.
 
-The sales email does not sell. It says: you are already listed, here is
-your page, tell us what is wrong. The outreach seat sends it to the 47
-providers within the existing daily cap and hold. The founder delivers
-the window stickers by hand. Each business is asked for one thing: a
-repost of their own card.
+Outreach already runs under the founder's rules of 16 November, and
+they stand. The saved "Stanley hello" sequence is sent as written. Every
+email is a draft the founder approves. Public bodies, members-only clubs
+and school programmes are not contacted. The one ask is the schedule.
+Nothing in this plan changes that without the founder.
 
-Email, ready for the sequence editor:
+The proposal is one more message, for the day the site is on. Until
+then nobody can be sent a link. It does not sell. It says: you are
+already listed, tell us what is wrong. If the founder adopts it, it goes
+into Pipeline → Sequences in the founder's own words and still waits in
+Approvals, one email at a time. The founder delivers the window stickers
+by hand. Each business is asked for one more thing: a repost of its own
+card.
+
+Proposed text:
 
 > **Subject:** You're on the Stanley kids' map. Did we get it right?
 >
@@ -203,7 +214,7 @@ Email, ready for the sequence editor:
 >
 > A Stanley parent, founder of Siu Tin Dei
 
-Target: 25 of 47 confirm by 3 January.
+Target: 25 providers confirm their listing by 3 January.
 
 ### 5.5 The Small World Sticker Trail (19 December to 3 January)
 
@@ -260,14 +271,18 @@ artwork; the plate takes the neighbourhood's name.
 
 ### 5.7 Saturate one village (5 to 24 December)
 
-HKD 1,500, about HKD 70 a day, on Facebook and Instagram, to adults
-within about two kilometres of Stanley Plaza. One creative at a time:
-the Thursday List. The objective is visits to the Stanley page.
+The founder authorised paid ads for the launch on 9 November, within
+the spend caps in Settings. This uses a small part of that: HKD 1,500,
+about HKD 70 a day, on Facebook and Instagram, to adults within about
+two kilometres of Stanley Plaza. One creative at a time: the Thursday
+List. The objective is visits to the Stanley page.
 
-The founder approves each boost. Until boosts sit behind the founder
-gate (§11, item 2), set the CMO's Meta tools to Propose in the console so
-that a boost waits in Approvals instead of running after its hold. Stop
-on Christmas Eve and read the numbers before spending again.
+The founder approves each boost. The brief now tells the board to
+propose a boost first (§10.1). That is an instruction to the seats, not
+a lock. Until boosts sit behind the founder gate (§11, item 2), set the
+CMO's Meta tools to Propose in the console so that a boost waits in
+Approvals instead of running after its hold. Stop on Christmas Eve and
+read the numbers before spending again.
 
 ## 6. Calendar
 
@@ -275,7 +290,7 @@ on Christmas Eve and read the numbers before spending again.
 | --- | --- | --- | --- |
 | Wed 2 Dec | Site on, quietly | Send to ten parents | CTO: launch checks (§10) |
 | Thu 3 to Fri 4 Dec | Clean slate | Delete the old posts. Approve the grid | COO: catalog fixes. CMO: nine cards and the first Thursday List |
-| Sat 5 Dec | Public launch | Two hours at Stanley Plaza | CMO: founder note and number card go out. Outreach: Founding 50 email starts |
+| Sat 5 Dec | Public launch | Two hours at Stanley Plaza | CMO: founder note and number card go out. Outreach: the "already listed" drafts wait in Approvals, if the founder adopts the email |
 | 5 to 20 Dec | Mark our homework | Buy the coffees | COO: fixes inside a day. CMO: "New this week" on Mondays |
 | By Fri 11 Dec | Trail partners | Twelve yeses | CMO: map and passport art. CFO: print quotes |
 | Thu 10, 17 Dec | Thursday List | Forward it | CMO: card and copy pack |
@@ -369,7 +384,7 @@ conversations, not from a guess.
 
 | Seat | Owns | Weekly output |
 | --- | --- | --- |
-| CEO | The goals, the gate, and what the founder must decide | Monday memo: last week against §8, three yes-or-no decisions, what the board will do without asking |
+| CEO | The goals, Repulse Bay readiness, and what the founder must decide | Monday memo: last week against §8, three yes-or-no decisions, what the board will do without asking |
 | CMO | The calendar, the creative, the Thursday List | Sunday 18:00 plan, in Approvals by 20:00. Monday readout |
 | COO | Listing quality and provider confirmations | Fix log. Confirmed count. Repulse Bay import |
 | CPO | The front door | Stanley first on the home page, "preview" label, correction link |
@@ -383,76 +398,84 @@ Sunday 20:00, the founder approves the week. Monday 09:00, the readout.
 Monday, a deep dive chaired by the CEO on one question (§10). Daily
 stand-ups stay short and report the count of confirmed providers first.
 
-**What the board may do without asking.** Fix a listing. Email a
-provider inside the cap. Draft anything. Import Repulse Bay candidates
-for review.
+**What the board may do without asking.** Fix a listing. Reply to a
+provider who wrote in, inside the reply policy. Draft anything. Import
+Repulse Bay candidates for review.
 
 **What always waits for the founder.** Every Facebook and Instagram
-post. Every boost. Anything printed. The Repulse Bay date.
+post. Every boost. Every outreach email. Anything printed. The Repulse
+Bay date.
 
-## 10. Paste-ready board inputs
+## 10. Board inputs
 
-Nothing here has been pushed to the live board. Each block is written to
-be pasted in the console as it stands.
+| Input | State on 2 December 2026 |
+| --- | --- |
+| Brief directives (§10.1) | Applied at 17:44 HKT |
+| CEO and CMO mandates (§10.2) | Applied at 17:44 HKT |
+| COO sentence and charter wording (§10.2) | Not applied. For the founder |
+| Content plan: pillars, voice, posts per week (§10.3) | Not applied. Owner only. Set it in Settings → Content plan once this pull request is deployed |
+| Focus areas and the first deep dive (§10.4, §10.5) | Not applied. For the founder |
 
-### 10.1 Brief: add at the end
+### 10.1 Brief: founder directives of 2 December
 
-The current brief still says the company is pre-launch, that Meta is not
-connected, and that launch waits for 1,000 listings in 18 districts.
-The board reads that at every meeting.
+The top of the brief still describes a company before launch. The
+founder directives of 9 and 16 November already overrode most of it:
+Meta is connected, the listing gate is met, paid ads are authorised for
+the Stanley launch, and outreach follows the "Stanley hello" rules.
+
+This block was added under them. It differs from the first draft of this
+plan in three places, because that draft was written without those
+directives in view.
+
+- It does not say the site is live. The site still showed "Coming soon"
+  when the block was applied, and the 16 November rule says not to call
+  it live until it is.
+- It keeps the ad authorisation of 9 November and asks only that each
+  boost is proposed to the founder first.
+- It does not replace the targets or the outreach rules. The targets in
+  §8 apply when the founder accepts this campaign.
 
 ```text
 Founder directives — 2026-12-02 (supersede anything above that conflicts)
 
-· We are live. The site opened in Stanley on 2 December 2026. The 1,000-listing
-  and 18-district launch gate is withdrawn. Meta is connected.
-· One neighbourhood at a time. Stanley now. Repulse Bay opens in January 2027,
-  on the gate in docs/marketing/2026-12-stanley-launch-campaign.md §8.
-  Listings outside the open neighbourhoods are a preview, not the product.
-· The board runs the website and proposes the next moves in marketing, sales
-  and technology. The CEO owns the goals and reports against them every Monday.
-· Nothing is published on Facebook or Instagram without the founder's approval.
-  This includes boosts.
-· Siu Tin Dei is a website and a directory. There is no app and no booking.
-  Never write that a family can book, sign up or download anything.
-· Voice: a Stanley parent writing to neighbours and to small local businesses.
-  Name real places from the catalog only. No invented names, prices, ages or times.
+· Go-live: the founder is switching siutindei.com on for Stanley on the evening of 2 December 2026. Until the "Coming soon" page is gone, the 2026-11-16 rule still holds. Open the page and check before you say the site is live or send a link to it.
+· One neighbourhood at a time. Stanley now. Repulse Bay opens in January 2027; the founder sets the date. Listings outside the open neighbourhoods are a preview, not the product.
+· The board runs the website and proposes the next moves in marketing, sales and technology. The CEO owns the goals and reports against them every Monday.
+· Nothing is published on Facebook or Instagram without the founder's approval. Boosts and ads stay authorised within the spend caps (2026-11-09), but each one is proposed to the founder first.
+· Siu Tin Dei is a website and a directory. There is no app and no booking. Never write that a family can book, sign up or download anything.
+· Voice: a Stanley parent writing to neighbours and to small local businesses. Name real places from the catalog only. No invented names, prices, ages or times.
 · Chinese is Hong Kong Traditional. Stanley is 赤柱. Repulse Bay is 淺水灣.
 · No photographs of children, ever. No personal data from children.
 · Founding listings are free. Do not offer paid placement before February 2027.
-· The launch campaign is docs/marketing/2026-12-stanley-launch-campaign.md.
-  The targets in its §8 replace the visitor and partnership targets above.
+· A launch campaign, "Stanley First", is with the founder for review (docs/marketing/2026-12-stanley-launch-campaign.md, pull request #749). Until the founder accepts it, the targets above and the outreach rules of 2026-11-16 stand as written.
 ```
 
-Also change "app" to "website" in the charter's vision. The seats quote
-it, and it is where "book in the app" came from.
+When the site is on, replace the first bullet with one line that says
+so and gives the date.
+
+To undo: delete the block in the brief editor.
+
+Still for the founder: change "app" to "website" in the charter's
+vision. The seats quote it, and it is where "book in the app" came from.
 
 ### 10.2 Members: mandates
 
-CEO:
+CEO, applied:
 
 ```text
-Run the company between the founder's decisions. Own the launch targets and
-the Repulse Bay gate. Every Monday, send the founder one page: last week
-against target, the three decisions only the founder can make (each a yes or
-no), and what the board will do this week without asking. Hold each seat to
-its number. Cut work that does not move a target. Always answer: are we
-winning Stanley, how do we know, and what is the one thing in the way?
+Run the company between the founder's decisions. Own the launch targets and the readiness of Repulse Bay for its January opening. Every Monday, send the founder one page: last week against target, the three decisions only the founder can make (each a yes or no), and what the board will do this week without asking. Hold each seat to its number. Cut work that does not move a target. Always answer: are we winning Stanley, how do we know, and what is the one thing in the way?
 ```
 
-CMO:
+CMO, applied:
 
 ```text
-Win one neighbourhood at a time. Own the campaign calendar, the Thursday
-List and every card. Write as a Stanley parent talking to neighbours and to
-small local businesses. Name only places in the catalog. Four feed posts a
-week that a parent would forward, not twenty-one that nobody sees. Submit the
-whole week for approval by Sunday 20:00. Report on Monday what each post did.
-Always answer: which family and which business are we talking to this week,
-what exactly do we say, and what did last week's posts do?
+Win one neighbourhood at a time. Own the campaign calendar, the Thursday List (one post every Thursday at 20:00: four things to do in the neighbourhood this weekend, from the catalog) and every card. Write as a Stanley parent talking to neighbours and to small local businesses. Name only places in the catalog. Four feed posts a week that a parent would forward, not twenty-one that nobody sees. Submit the whole week for approval by Sunday 20:00. Report on Monday what each post did. Always answer: which family and which business are we talking to this week, what exactly do we say, and what did last week's posts do?
 ```
 
-COO, one sentence to add:
+To undo either: open the member in the console and reset the mandate to
+its default.
+
+COO, one sentence to add. Not applied:
 
 ```text
 Own listing accuracy: every reported mistake is fixed within 24 hours, and
@@ -460,13 +483,21 @@ the count of providers who confirmed their listing is the first number in
 every stand-up.
 ```
 
-### 10.3 Settings: content
+### 10.3 Settings: content plan
+
+Not applied. Posts per week, pillars and voice are saved by an
+owner-only route that an API key may not call, and the console had no
+form for them. This pull request adds **Content plan** to Settings.
+Until it is deployed and saved, the Sunday plan still asks for 7
+Facebook posts, 7 Instagram posts and 7 stories.
 
 | Field | Value |
 | --- | --- |
+| Facebook | 4 |
+| Instagram | 4 |
+| Instagram story | 5 |
+| SEO article | 2 |
 | Pillars | `thursday list`, `meet the neighbour`, `new this week`, `seasonal guide`, `founder note`, `next stop` |
-| Per week | Facebook 4, Instagram 4, Instagram story 5, SEO 2 |
-| Windows | 10:00 and 20:00 HKT, unchanged |
 
 Voice:
 
