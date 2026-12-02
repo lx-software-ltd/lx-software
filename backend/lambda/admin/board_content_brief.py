@@ -29,10 +29,19 @@ TITLE_MAX = 70
 TITLE_ZH_MAX = 26
 REPEAT_DAYS = 14
 
+_US = r"(us|siu\s*tin\s*dei|siutindei|(the|our|this)\s+(site|website|app|platform))"
+_BOOK = (
+    r"bookings|booking\s+(is|opens?)|"
+    r"book\s+(it|them|this|an?|your|activities|classes|lessons|camps|sessions|tickets|places?|spots?)"
+)
+# Claims that the site takes bookings or has an app. "Book with the centre" is allowed.
 _NO_PRODUCT = re.compile(
-    r"\b(book(ing)?\s+(now|online|a\s+(spot|place|class)|through|via|in|on|with)\b|download\s+(the|our)\s+app|"
-    r"(in|on|through|via)\s+(the|our)\s+app\b|app\s+store|google\s+play|sign\s+up\s+(now|today|in|on))"
-    r"|下載.{0,8}(app|應用|程式)|(立即|即刻|線上|網上|馬上)(預約|報名|book)",
+    r"\bbook(ing|ings)?\s+(now|online|directly|here|today)\b"
+    rf"|\b({_BOOK})\b[^.!?\n]{{0,40}}\b(through|via|on|in|from|with)\s+{_US}\b"
+    r"|\b(the|our|an?|new|mobile)\s+app\b|\bapp\s+store\b|\bgoogle\s+play\b"
+    r"|\bsign\s+up\s+(now|today)\b|\b(create|register)\s+(an?\s+|your\s+)?account\b"
+    r"|下載.{0,8}(app|應用|程式)|(手機|流動)(app|應用程式|程式)"
+    r"|(立即|即刻|線上|網上|馬上|直接)(預約|報名|book)",
     re.I,
 )
 _ALIASES = {

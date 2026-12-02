@@ -74,11 +74,26 @@ class CheckTests(BoardTestCase):
         self.assertIn("赤柱", _problems(_with(copyZh="斯坦利市場好好玩")))
 
     def test_claims_about_an_app_or_bookings_are_refused(self) -> None:
-        for copy in ("Book now through Siu Tin Dei", "Download our app today", "Find it in the app"):
+        refused = (
+            "Book now through Siu Tin Dei",
+            "Download our app today",
+            "Find it in the app",
+            "New feature alert: Book activities directly from the app!",
+            "Bookings for the camp are open on our website",
+            "Create an account to save your favourites",
+        )
+        for copy in refused:
             with self.subTest(copy=copy):
                 self.assertIn("no app", _problems(_with(copyEn=copy)))
         self.assertIn("no app", _problems(_with(copyZh="立即預約試堂")))
-        self.assertEqual(_problems(_with(copyEn="A book corner for under-fives, on siutindei.com")), "")
+        allowed = (
+            "A book corner for under-fives, on siutindei.com",
+            "Book in advance with the centre. Find it on siutindei.com",
+            "No booking needed. Message the coach on WhatsApp",
+        )
+        for copy in allowed:
+            with self.subTest(copy=copy):
+                self.assertEqual(_problems(_with(copyEn=copy)), "")
 
     def test_the_link_is_a_real_page(self) -> None:
         for path in (
