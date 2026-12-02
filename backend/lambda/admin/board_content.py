@@ -84,7 +84,7 @@ def public_row(doc: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "contentId", "status", "channel", "pillar", "slotAt", "copyEn", "copyZh", "hashtags", "template",
         "fields", "linkPath", "linkWithUtm", "creativeKeys", "holdId", "platformPostId", "captionHash",
-        "performance", "deletedPostId", "deletedAt", "createdAt", "updatedAt",
+        "performance", "deletedPostId", "deletedAt", "createdAt", "updatedAt", "approvalId", "approvedAt", "lastError",
     )
     return {k: doc.get(k) for k in keys}
 
@@ -420,45 +420,10 @@ def on_plan_delivered(table: Any, settings: dict[str, Any], task: dict[str, Any]
 
 
 def schedule_publish(table: Any, settings: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
-    channel = str(doc.get("channel") or "")
-    if channel in assisted_channels(settings) or channel.startswith(ASSISTED_PREFIX):
-        doc["status"] = "scheduled"
-        doc["updatedAt"] = board_store.now_iso()
-        board_store.put_content(table, doc)
-        return doc
-    import board_tools
+    """Queue a rendered item for the founder's approval; nothing is published here."""
+    import board_publish_gate
 
-    ctx = board_tools.ToolContext(
-        table=table,
-        settings=settings,
-        persona_id="cmo",
-        display_name="CMO",
-        kind="task",
-        actor="persona",
-        seat_id="content-marketer",
-    )
-    outcome = board_tools.execute_call(
-        ctx,
-        board_tools.REGISTRY["content_publish"],
-        {
-            "contentId": doc["contentId"],
-            "slotAt": doc.get("slotAt") or "",
-            "channel": channel,
-            "reason": "calendar slot",
-        },
-    )
-    if outcome.status == "held":
-        doc["status"] = "scheduled"
-        doc["holdId"] = outcome.result.get("holdId")
-    elif outcome.status == "ok":
-        latest = board_store.get_content(table, str(doc["contentId"])) or doc
-        return latest
-    else:
-        doc["status"] = "scheduled"
-        doc["lastError"] = str((outcome.result or {}).get("error") or outcome.status)[:200]
-    doc["updatedAt"] = board_store.now_iso()
-    board_store.put_content(table, doc)
-    return doc
+    return board_publish_gate.request_publish(table, settings, doc)
 
 
 def _ig_count(table: Any) -> int:
@@ -629,7 +594,9 @@ def owner_put(table: Any, content_id: str, body: dict[str, Any]) -> dict[str, An
             doc.update(_published_fields(doc))
         else:
             _veto_lesson(table, doc, str(body.get("reason") or ""))
-    return _save(table, doc)
+    import board_publish_gate
+
+    return _save(table, board_publish_gate.after_owner_edit(table, doc))
 
 
 def assisted_due(table: Any, settings: dict[str, Any], *, now_iso: str | None = None) -> list[dict[str, Any]]:
@@ -861,7 +828,3 @@ def validate_publish(table: Any, args: dict[str, Any]) -> str | None:
     except ValueError:
         return f"slotAt {slot} is not a valid ISO timestamp"
     return None
-
-
-def op_publish(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
-    return publish(ctx.table, ctx.settings, str(args.get("contentId") or args.get("id") or ""))

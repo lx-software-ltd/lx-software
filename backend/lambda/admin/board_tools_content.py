@@ -32,9 +32,14 @@ def _content_get(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     return board_content.op_get(ctx, args)
 
 def _content_publish(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
-    import board_content
+    import board_publish_gate
 
-    return board_content.op_publish(ctx, args)
+    return board_publish_gate.run_content_publish(ctx, args)
+
+def _content_publish_preview(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any] | None:
+    import board_publish_gate
+
+    return board_publish_gate.preview(ctx, args)
 
 def _validate_content_publish(ctx: ToolContext, args: dict[str, Any]) -> str | None:
     import board_content
@@ -109,7 +114,12 @@ def ops() -> list[ToolOp]:
             name="content_publish",
             tool_id="content",
             kind="write",
-            description="Publish a scheduled calendar item to Facebook or Instagram. Held until slotAt.",
+            # Founder gate: never a hold. See board_publish_gate.
+            always_propose=True,
+            description=(
+                "Send a calendar item to the founder for approval. Nothing reaches Facebook or "
+                "Instagram until the founder approves it; an approved item goes out at slotAt."
+            ),
             parameters=_obj(
                 {
                     "contentId": _str_param("Content id.", max_len=40),
@@ -120,9 +130,10 @@ def ops() -> list[ToolOp]:
                 ["contentId"],
             ),
             run=_content_publish,
-            summarize=_summ("Published a calendar item"),
+            summarize=_summ("Publish a calendar item"),
             contexts=("chat", "meeting", "task"),
             validate=_validate_content_publish,
+            preview=_content_publish_preview,
             # Instagram is two Graph calls and Meta fetches the image in between.
             timeout_seconds=BOARD_TOOL_CALL_TIMEOUT_SLOW_SECONDS,
         ),

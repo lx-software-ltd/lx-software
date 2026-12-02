@@ -68,7 +68,7 @@ class ContentTests(BoardTestCase):
         ig_patch.start()
         self.addCleanup(ig_patch.stop)
 
-    def test_plan_json_creates_rows_and_hold(self) -> None:
+    def test_plan_json_creates_rows_and_approvals(self) -> None:
         freeze_board_daytime(self)
         # Noon HKT, a week out. validate_publish compares slotAt to the wall
         # clock, and the hold shifts any slot inside quiet hours [22, 8] HKT
@@ -114,12 +114,19 @@ class ContentTests(BoardTestCase):
         board_store.put_task(self.table, task)
         out = board_content.on_plan_delivered(self.table, self.settings, task)
         self.assertEqual(out["items"], 21)
-        rows = board_store.list_content(self.table, "scheduled")
-        self.assertGreaterEqual(len(rows), 21)
+        rows = board_store.list_content(self.table, "creative")
+        self.assertEqual(len(rows), 21)
+        self.assertEqual(board_store.list_holds(self.table, "scheduled"), [])
+        self.assertEqual([c for c in self.graph.calls if c[0] == "POST"], [])
+        pending = [a for a in board_store.list_approvals(self.table) if a.get("status") == "pending"]
+        self.assertEqual(len(pending), 21)
+        self.assertEqual({a["op"] for a in pending}, {"content_publish"})
+        fb = next(a for a in pending if a["arguments"]["channel"] == "facebook")
+        board_tools.decide_approval(self.table, self.settings, fb["approvalId"], approve=True, owner_sub="owner-sub")
         holds = board_store.list_holds(self.table, "scheduled")
-        fb = [h for h in holds if str(h.get("classKey") or "").startswith("publish:facebook")]
-        self.assertTrue(fb)
-        self.assertEqual(board_hk.parse_iso(fb[0]["executeAt"]), board_hk.parse_iso(slot))
+        self.assertEqual([h["classKey"] for h in holds], ["publish:facebook"])
+        self.assertEqual(board_hk.parse_iso(holds[0]["executeAt"]), board_hk.parse_iso(slot))
+        self.assertEqual([c for c in self.graph.calls if c[0] == "POST"], [])
 
     def test_publish_fakes_and_ig_cap(self) -> None:
         doc = board_content.upsert_item(
@@ -251,7 +258,18 @@ class ContentTests(BoardTestCase):
             },
         )
         doc = board_content.render_item(self.table, doc)
-        scheduled = board_content.schedule_publish(self.table, self.settings, doc)
+        waiting = board_content.schedule_publish(self.table, self.settings, doc)
+        self.assertFalse(waiting.get("holdId"))
+        future = (datetime.now(board_hk.HKT) + timedelta(days=2)).replace(hour=12, minute=0, second=0, microsecond=0)
+        board_tools.decide_approval(
+            self.table,
+            self.settings,
+            str(waiting["approvalId"]),
+            approve=True,
+            owner_sub="owner-sub",
+            arguments_override={"slotAt": future.isoformat()},
+        )
+        scheduled = board_store.get_content(self.table, doc["contentId"]) or {}
         hold_id = str(scheduled.get("holdId") or "")
         self.assertTrue(hold_id)
         with patch("board_budget.board_completion", side_effect=RuntimeError("no model")):

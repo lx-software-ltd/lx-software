@@ -107,23 +107,34 @@ class ExecuteCallHoldTests(BoardTestCase):
         os.environ["BOARD_STAFF_ENABLED"] = "true"
         self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
 
-    def test_act_publish_is_held_not_approval(self) -> None:
+    def test_act_write_with_hold_hours_is_held_not_approval(self) -> None:
         settings = _enable_staff(self.table)
-        op = _op("meta_propose_post")
+        settings["boundaries"]["holds"]["internal"] = 24
+        settings = board_store.save_settings(self.table, settings)
         outcome = board_tools.execute_call(
-            _ctx(self.table, settings, "cmo"),
-            op,
-            {"message": "Saturday swim in Sha Tin", "reason": "weekly spotlight"},
+            _ctx(self.table, settings, "ceo"),
+            _op("board_add_action"),
+            {"title": "Call ten providers", "detail": "Book the calls.", "priority": "now", "reason": "pipeline"},
         )
         self.assertEqual(outcome.status, "held")
         self.assertTrue(outcome.result.get("holdId"))
         self.assertIn("unless vetoed", outcome.summary)
         holds = board_store.list_holds(self.table, "scheduled")
         self.assertEqual(len(holds), 1)
-        self.assertEqual(holds[0]["op"], "meta_propose_post")
-        self.assertEqual(holds[0]["actionClass"], "publish")
+        self.assertEqual(holds[0]["op"], "board_add_action")
+        self.assertEqual(holds[0]["actionClass"], "internal")
         approvals = [a for a in board_store.list_approvals(self.table) if a.get("status") == "pending"]
         self.assertEqual(approvals, [])
+
+    def test_a_social_post_is_an_approval_even_at_act_with_staff_on(self) -> None:
+        settings = _enable_staff(self.table)
+        outcome = board_tools.execute_call(
+            _ctx(self.table, settings, "cmo"),
+            _op("meta_propose_post"),
+            {"message": "Saturday swim at Stanley Main Beach", "reason": "weekly spotlight"},
+        )
+        self.assertEqual(outcome.status, "pending_approval")
+        self.assertEqual(board_store.list_holds(self.table, "scheduled"), [])
 
     def test_mail_to_an_unknown_alias_errors_before_a_hold_is_created(self) -> None:
         settings = _enable_staff(self.table)
@@ -353,14 +364,19 @@ class HoldRouteTests(ToolsTestCase):
         self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
         _enable_staff(self.table)
 
-    def test_holds_and_veto_routes(self) -> None:
+    def _held_action(self) -> str:
         settings = board_store.load_settings(self.table)
+        settings["boundaries"]["holds"]["internal"] = 24
+        settings = board_store.save_settings(self.table, settings)
         outcome = board_tools.execute_call(
-            _ctx(self.table, settings, "cmo"),
-            _op("meta_propose_post"),
-            {"message": "Hi", "reason": "test"},
+            _ctx(self.table, settings, "ceo"),
+            _op("board_add_action"),
+            {"title": "Call ten providers", "detail": "Book the calls.", "priority": "now", "reason": "pipeline"},
         )
-        hold_id = outcome.result["holdId"]
+        return str(outcome.result["holdId"])
+
+    def test_holds_and_veto_routes(self) -> None:
+        hold_id = self._held_action()
         status, body = self.call("/v1/admin/siutindei/board/holds")
         self.assertEqual(status, 200)
         self.assertEqual(len(body["holds"]), 1)
@@ -371,13 +387,8 @@ class HoldRouteTests(ToolsTestCase):
         self.assertEqual(status, 404)
 
     def test_veto_class_and_boundaries_and_ramp(self) -> None:
-        settings = board_store.load_settings(self.table)
-        board_tools.execute_call(
-            _ctx(self.table, settings, "cmo"),
-            _op("meta_propose_post"),
-            {"message": "Hi", "reason": "test"},
-        )
-        status, body = self.call("/v1/admin/siutindei/board/holds/veto-class", "POST", {"classKey": "publish:facebook"})
+        self._held_action()
+        status, body = self.call("/v1/admin/siutindei/board/holds/veto-class", "POST", {"classKey": "internal"})
         self.assertEqual(status, 200)
         self.assertEqual(len(body["holds"]), 1)
         status, body = self.call("/v1/admin/siutindei/board/holds/veto-class", "POST", {})
@@ -391,7 +402,7 @@ class HoldRouteTests(ToolsTestCase):
         self.assertEqual(body["boundaries"]["holds"]["publish"], 12)
         status, body = self.call("/v1/admin/siutindei/board/ramp")
         self.assertEqual(status, 200)
-        self.assertTrue(any(r["classKey"] == "publish:facebook" for r in body["ramp"]))
+        self.assertTrue(any(r["classKey"] == "internal" for r in body["ramp"]))
 
     def test_disabled_env_returns_409(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "false"
@@ -421,21 +432,22 @@ class HoldSafetyTests(BoardTestCase):
     def test_hold_fails_when_breaker_tripped(self) -> None:
         settings = _enable_staff(self.table)
         settings["tools"]["globalMode"] = "act"
-        settings["boundaries"]["holds"]["publish"] = 24
+        settings["tools"]["matrix"]["newsletter"]["cmo"] = "act"
         settings = board_store.save_settings(self.table, settings)
-        outcome = board_tools.execute_call(
+        hold = board_holds.create_hold(
             _ctx(self.table, settings, "cmo"),
-            _op("meta_propose_post"),
-            {"message": "Hi", "reason": "test"},
+            _op("newsletter_send"),
+            {"issueId": "issue-1", "list": "parents", "reason": "monthly issue"},
+            action_class="publish",
+            class_key="publish:newsletter",
+            hours=24,
+            summary="Sent a newsletter issue",
         )
-        self.assertEqual(outcome.status, "held")
-        hold = board_store.get_hold(self.table, outcome.result["holdId"])
-        assert hold is not None
         hold["executeAt"] = "2020-01-01T00:00:00Z"
         board_store.put_hold(self.table, hold)
         import board_breakers
 
-        board_breakers.trip(self.table, "channel:facebook", "paused")
+        board_breakers.trip(self.table, "channel:newsletter", "paused")
         ran = board_holds.execute_due(self.table, settings, "2026-09-10T00:00:00Z")
         self.assertEqual(ran, 1)
         stored = board_store.get_hold(self.table, hold["holdId"])
