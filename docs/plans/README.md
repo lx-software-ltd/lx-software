@@ -18,3 +18,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-11-26-request-id-on-plain-text.md`](2026-11-26-request-id-on-plain-text.md) | Put the request id on newsletter, outreach, and Meta plain-text responses |
 | [`2026-11-27-dependabot-batch.md`](2026-11-27-dependabot-batch.md) | Open one pull request for routine Dependabot updates |
 | [`2026-12-02-social-publish-approval-gate.md`](2026-12-02-social-publish-approval-gate.md) | Facebook and Instagram posts need the founder's approval |
+| [`2026-12-02-brand-creatives-and-grounded-content-plan.md`](2026-12-02-brand-creatives-and-grounded-content-plan.md) | Redraw the social cards on the brand and ground the weekly plan in real listings |
