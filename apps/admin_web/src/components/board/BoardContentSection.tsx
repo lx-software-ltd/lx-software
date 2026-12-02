@@ -215,7 +215,7 @@ export function ContentDrawer({
       ) : null}
       {item.lastError ? <p className="small text-danger mb-2">{item.lastError}</p> : null}
       {previewUrl ? (
-        <img src={previewUrl} alt="Creative preview" className="img-fluid rounded mb-2" style={{ maxWidth: 240 }} />
+        <img src={previewUrl} alt="Creative preview" className="img-fluid rounded mb-2 d-block" style={{ maxWidth: 240 }} />
       ) : null}
       <label className="form-label small" htmlFor="c-en">Copy EN</label>
       <textarea id="c-en" className="form-control form-control-sm mb-2" rows={3} value={copyEn} onChange={(e) => setCopyEn(e.target.value)} />
