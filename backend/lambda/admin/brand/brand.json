@@ -1,1 +1,21 @@
-{"primary":"#FF6B35","accent":"#2EC4B6","text":"#1A1A1A","background":"#FFF8F0","logoPath":"brand/logo.png"}
+{
+  "site": "siutindei.com",
+  "logoMark": "logo-mark.png",
+  "wordmark": "wordmark.png",
+  "plate": "#ffffff",
+  "themes": {
+    "sun": {"bg": "#f5c51b", "ink": "#2e1d12", "soft": "#6b4e0e", "pop": "#fffaec", "line": "#2e1d12"},
+    "cream": {"bg": "#fffaec", "ink": "#2e1d12", "soft": "#8a7461", "pop": "#f5c51b", "line": "#2e1d12"},
+    "teal": {"bg": "#a6dcd3", "ink": "#2e1d12", "soft": "#57402e", "pop": "#fffaec", "line": "#2e1d12"},
+    "night": {"bg": "#241708", "ink": "#fffaec", "soft": "#f7de84", "pop": "#f5c51b", "line": "#120b04"},
+    "blush": {"bg": "#f2a0bf", "ink": "#2e1d12", "soft": "#57402e", "pop": "#fffaec", "line": "#2e1d12"},
+    "leaf": {"bg": "#8bc152", "ink": "#2e1d12", "soft": "#2e1d12", "pop": "#fffaec", "line": "#2e1d12"}
+  },
+  "templates": {
+    "spotlight": "sun",
+    "guide": "cream",
+    "seasonal": "teal",
+    "quote": "night",
+    "news": "blush"
+  }
+}
