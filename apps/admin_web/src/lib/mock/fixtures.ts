@@ -706,7 +706,7 @@ export const boardHoldsFixture: readonly BoardHold[] = [
     op: "meta_propose_post",
     toolId: "meta",
     arguments: { message: "Saturday swimming in Sha Tin — book on Siu Tin Dei.", reason: "Weekly spotlight." },
-    summary: "Propose Page post",
+    summary: "Propose Page post", approvedBy: "mock-owner",
     createdAt: isoDaysAgo(0),
     executeAt: new Date(TODAY.getTime() + 20 * 3_600_000).toISOString(),
   },

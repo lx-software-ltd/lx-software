@@ -10,6 +10,7 @@ from typing import Any
 
 import board_hk
 import board_mail
+import board_publish_gate
 import board_staff
 import board_store
 import board_tools
@@ -67,6 +68,8 @@ class HoldError(ValueError):
 
 def action_class_exempt(op: ToolOp) -> bool:
     """Writes that stay Approvals even when staff holds are on (R-37)."""
+    if op.name in board_publish_gate.SOCIAL_PUBLISH_OPS:
+        return True
     return getattr(op, "action_class", None) in ("code_production", "code_close", "catalog_import")
 
 
@@ -363,17 +366,10 @@ def _execute_one(table: Any, settings: dict[str, Any], hold: dict[str, Any]) -> 
         if reason:
             _finish_hold(table, hold, "failed", now, error=reason)
             return True
-    ctx = ToolContext(
-        table=table,
-        settings=settings,
-        persona_id=str(hold.get("personaId") or ""),
-        display_name=str(hold.get("displayName") or ""),
-        kind="hold",
-        task_id=str(hold.get("taskId") or ""),
-        seat_id=str(hold.get("seatId") or ""),
-        actor="hold",
-        internal=bool(hold.get("internal")),
-    )
+    ctx, refusal = board_publish_gate.hold_context(table, settings, hold)
+    if refusal:
+        _finish_hold(table, hold, "failed", now, error=refusal)
+        return True
     try:
         outcome = board_tools.execute_call(ctx, op, dict(hold.get("arguments") or {}))
     except Exception as exc:
@@ -392,7 +388,8 @@ def _execute_one(table: Any, settings: dict[str, Any], hold: dict[str, Any]) -> 
         call_id=outcome.call_id,
         result=_g if isinstance(_g := outcome.result, dict) else None,
     )
-    record_ramp(table, settings, str(hold.get("classKey") or ""), vetoed=False)
+    if not hold.get("approvedBy"):  # a founder-approved post says nothing about trust
+        record_ramp(table, settings, str(hold.get("classKey") or ""), vetoed=False)
     return True
 
 

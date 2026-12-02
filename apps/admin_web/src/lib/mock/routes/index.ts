@@ -5,10 +5,11 @@ import * as banking from "./banking";
 import * as board from "./board";
 import * as messages from "./messages";
 import * as content from "./content";
+import * as social from "./social";
 import * as linkedin from "./linkedin";
 import * as resume from "./resume";
 
-const modules = { admin, finance, banking, board, content, linkedin, resume, messages };
+const modules = { admin, finance, banking, board, content, linkedin, resume, messages, social };
 
 export const mockRoutes: readonly MockRoute[] = [
   {
@@ -135,6 +136,11 @@ export const mockRoutes: readonly MockRoute[] = [
   {
     pattern: new RegExp('^/v1/admin/siutindei/board/approvals$'),
     handler: modules.board.handleB4,
+  },
+  {
+    method: "POST",
+    pattern: new RegExp('^/v1/admin/siutindei/board/approvals/'),
+    handler: modules.social.handleApprovalDecision,
   },
   {
     pattern: new RegExp('^/v1/admin/siutindei/board/meetings$'),
@@ -371,8 +377,18 @@ export const mockRoutes: readonly MockRoute[] = [
     handler: modules.board.handleB54,
   },
   {
+    method: "POST",
+    pattern: new RegExp('^/v1/admin/siutindei/board/content$'),
+    handler: modules.social.handleContentRequestApproval,
+  },
+  {
     pattern: new RegExp('^/v1/admin/siutindei/board/content$'),
     handler: modules.board.handleB55,
+  },
+  {
+    method: "GET",
+    pattern: new RegExp('^/v1/admin/siutindei/board/content/'),
+    handler: modules.social.handleContentCreative,
   },
   {
     pattern: new RegExp('^/v1/admin/siutindei/board/content/'),

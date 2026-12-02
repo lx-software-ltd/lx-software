@@ -1,0 +1,164 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { adminFetchJson } from "../../lib/apiAdminClient";
+import type { BoardApproval, BoardHold, BoardSocialPreview } from "../../lib/boardModel";
+import { BoardApprovalsList } from "./BoardApprovalsList";
+import { BoardHoldsList } from "./BoardHoldsList";
+
+vi.mock("../../lib/apiAdminClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/apiAdminClient")>();
+  return { ...actual, adminFetchJson: vi.fn() };
+});
+
+const AHEAD = "2099-01-05T04:00:00.000Z";
+const PASSED = "2020-01-05T04:00:00.000Z";
+
+function preview(overrides: Partial<BoardSocialPreview> = {}): BoardSocialPreview {
+  return {
+    kind: "social",
+    contentId: "cnt-9",
+    channel: "instagram",
+    slotAt: AHEAD,
+    caption: "Pottery for ages 4 to 8 on Stanley Main Street.\n\n赤柱大街陶藝班",
+    title: "Pottery for ages 4 to 8",
+    pillar: "neighbourhood",
+    template: "spotlight",
+    linkPath: "/en/activities",
+    creativeCount: 2,
+    ...overrides,
+  };
+}
+
+function approval(card: BoardSocialPreview, overrides: Partial<BoardApproval> = {}): BoardApproval {
+  return {
+    approvalId: "apr-post",
+    status: "pending",
+    personaId: "cmo",
+    displayName: "CMO",
+    toolId: "content",
+    toolLabel: "Content",
+    op: "content_publish",
+    kind: "write",
+    arguments: { contentId: card.contentId, slotAt: card.slotAt, channel: card.channel, reason: "calendar slot" },
+    summary: "Publish a calendar item",
+    reason: "calendar slot",
+    context: { kind: "task" },
+    createdAt: "2026-12-02T00:00:00Z",
+    updatedAt: "2026-12-02T00:00:00Z",
+    preview: card,
+    ...overrides,
+  };
+}
+
+function renderApprovals(row: BoardApproval) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <BoardApprovalsList
+        approvals={[row]}
+        members={[]}
+        isLoading={false}
+        isDeciding={false}
+        onDecide={vi.fn()}
+        onOpenMeeting={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+describe("a Facebook or Instagram post in Approvals", () => {
+  beforeEach(() => {
+    vi.mocked(adminFetchJson).mockReset();
+    vi.mocked(adminFetchJson).mockImplementation(async (path: string) => ({ url: `https://assets.example${path}` }));
+  });
+
+  it("shows the pictures, the caption, the channel and the slot instead of the argument table", async () => {
+    renderApprovals(approval(preview()));
+
+    expect(screen.getByText("Instagram post")).toBeInTheDocument();
+    expect(screen.getByText(/Pottery for ages 4 to 8 on Stanley Main Street/)).toBeInTheDocument();
+    expect(await screen.findByAltText("Instagram post picture 1 of 2")).toHaveAttribute(
+      "src",
+      expect.stringContaining("/content/cnt-9/creative/0"),
+    );
+    expect(await screen.findByAltText("Instagram post picture 2 of 2")).toBeInTheDocument();
+    expect(screen.getByText(/Only the first picture is posted/)).toBeInTheDocument();
+    expect(screen.queryByText("contentId")).not.toBeInTheDocument();
+  });
+
+  it("says approving schedules a post whose slot is still ahead", () => {
+    renderApprovals(approval(preview()));
+
+    expect(screen.getByRole("button", { name: "Approve and schedule" })).toBeInTheDocument();
+    expect(screen.getByText(/Approving schedules it for the slot/)).toBeInTheDocument();
+  });
+
+  it("warns that approving publishes at once when the slot has passed", () => {
+    renderApprovals(approval(preview({ channel: "instagram_story", slotAt: PASSED, creativeCount: 1, caption: "" })));
+
+    expect(screen.getByText("Instagram story")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve and publish now" })).toBeInTheDocument();
+    expect(screen.getByText(/The slot has passed. Approving publishes it now/)).toBeInTheDocument();
+  });
+
+  it("tells the owner to render the picture before approving when there is none", () => {
+    renderApprovals(approval(preview({ creativeCount: 0 })));
+
+    expect(screen.getByText(/has no picture yet/)).toBeInTheDocument();
+    expect(adminFetchJson).not.toHaveBeenCalled();
+  });
+
+  it("shows when a decided post goes out", () => {
+    renderApprovals(
+      approval(preview(), {
+        status: "executed",
+        decidedAt: "2026-12-02T01:00:00Z",
+        result: { ok: true, scheduled: true, holdId: "hold-1", executeAt: AHEAD },
+      }),
+    );
+
+    fireEvent.click(screen.getByLabelText("Show decided (1)"));
+
+    expect(screen.getByText(/goes out/)).toBeInTheDocument();
+    expect(screen.queryByText(/Approving schedules it/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("an approved post waiting for its slot", () => {
+  beforeEach(() => {
+    vi.mocked(adminFetchJson).mockReset();
+    vi.mocked(adminFetchJson).mockResolvedValue({ url: "https://assets.example/creative.png" });
+  });
+
+  it("is listed with its preview and marked as approved by the owner", async () => {
+    const hold: BoardHold = {
+      holdId: "hold-1",
+      status: "scheduled",
+      actionClass: "publish",
+      classKey: "publish:instagram",
+      personaId: "cmo",
+      displayName: "CMO",
+      op: "content_publish",
+      toolId: "content",
+      arguments: { contentId: "cnt-9" },
+      summary: "Publish the approved instagram post",
+      createdAt: "2026-12-02T00:00:00Z",
+      executeAt: AHEAD,
+      preview: preview(),
+      approvedBy: "owner-sub",
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BoardHoldsList holds={[hold]} isLoading={false} isVetoing={false} onVeto={vi.fn()} onVetoClass={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText(/approved by you/)).toBeInTheDocument();
+    expect(screen.getByText(/Pottery for ages 4 to 8 on Stanley Main Street/)).toBeInTheDocument();
+    expect(await screen.findByAltText("Instagram post picture 1 of 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Approving schedules it/)).not.toBeInTheDocument();
+  });
+});

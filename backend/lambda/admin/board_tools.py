@@ -1764,9 +1764,9 @@ def decide_approval(
 
 def _resume_waiting_staff(table: Any, settings: dict[str, Any], approval: dict[str, Any]) -> None:
     try:
-        import board_staff
+        import board_publish_gate
 
-        board_staff.resume_after_approval(table, settings, approval)
+        board_publish_gate.after_decision(table, settings, approval)
     except Exception as exc:
         _log_event("warning", tag="board_staff_resume_after_approval_failed", error=str(exc)[:200])
 

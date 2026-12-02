@@ -5,6 +5,7 @@ from __future__ import annotations
 import board_meta
 import board_meta_inbox
 import board_meta_media
+import board_publish_gate
 from board_tools_core import (
     REASON_PARAM,
     ToolOp,
@@ -140,7 +141,7 @@ def ops() -> list[ToolOp]:
                 },
                 ["message", "reason"],
             ),
-            run=board_meta.op_propose_post,
+            run=board_publish_gate.founder_only(board_meta.op_propose_post),
             summarize=_summ("Propose Page post"),
             preview=lambda ctx, args: board_meta.owner_preview_message(ctx, args, op="meta_propose_post"),
         ),
@@ -149,7 +150,7 @@ def ops() -> list[ToolOp]:
             tool_id="meta",
             kind="write",
             always_propose=True,
-            description="Draft an Instagram story from an image URL.",
+            description="Draft an Instagram story from an image URL. Publishes only after the founder approves.",
             parameters=_obj(
                 {
                     "imageUrl": _str_param("Public image URL.", max_len=500),
@@ -158,7 +159,7 @@ def ops() -> list[ToolOp]:
                 },
                 ["imageUrl", "reason"],
             ),
-            run=board_meta.op_propose_story,
+            run=board_publish_gate.founder_only(board_meta.op_propose_story),
             summarize=_summ("Propose Instagram story"),
             preview=lambda ctx, args: board_meta.owner_preview_message(ctx, args, op="meta_propose_story"),
         ),

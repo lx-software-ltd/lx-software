@@ -43,6 +43,13 @@ class WireFormatCasesTest(unittest.TestCase):
         self.assertEqual(wire["by_status"], {"drafted": 3, "past_due": 2})
         self.assertEqual(wire_format.from_wire(wire, contract), value)
 
+    def test_per_week_channel_ids_round_trip(self) -> None:
+        contract = json.loads((_ADMIN / "contracts" / "wire-format.json").read_text(encoding="utf-8"))
+        value = {"perWeek": {"facebook": 4, "instagram": 4, "instagram_story": 5, "seo": 2}}
+        wire = wire_format.to_wire(value, contract)
+        self.assertEqual(wire, {"per_week": {"facebook": 4, "instagram": 4, "instagram_story": 5, "seo": 2}})
+        self.assertEqual(wire_format.from_wire(wire, contract), value)
+
     def test_map_field_data_keys_are_not_camelized(self) -> None:
         contract = json.loads((_ADMIN / "contracts" / "wire-format.json").read_text(encoding="utf-8"))
         got = wire_format.from_wire(

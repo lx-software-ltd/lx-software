@@ -1,4 +1,4 @@
-import type { BoardContentItem } from "./types";
+import type { BoardContentItem } from "./social";
 
 /** Only a post the board itself published can be removed; hand-posted items carry "manual". */
 export function canDeletePost(item: BoardContentItem): boolean {

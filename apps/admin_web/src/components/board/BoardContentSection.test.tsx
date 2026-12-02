@@ -68,3 +68,40 @@ describe("ContentDrawer delete post", () => {
     expect(screen.queryByRole("button", { name: "Delete post" })).toBeNull();
   });
 });
+
+describe("ContentDrawer approval state", () => {
+  function renderWaiting(item: BoardContentItem) {
+    const onRequestApproval = vi.fn();
+    render(
+      <ContentDrawer
+        item={item}
+        error={null}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onRender={vi.fn()}
+        onDeletePost={vi.fn()}
+        onRequestApproval={onRequestApproval}
+      />,
+    );
+    return onRequestApproval;
+  }
+
+  it("says an item in Approvals is not posted until the owner approves it", () => {
+    renderWaiting({ ...published, status: "creative", platformPostId: undefined, approvalId: "apr-7" });
+    expect(screen.getByText(/awaiting approval/)).toBeTruthy();
+    expect(screen.getByText(/Nothing is posted until you approve it. It waits in Approvals as apr-7/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send for approval" })).toBeNull();
+  });
+
+  it("shows why an item failed and sends it back to Approvals on request", () => {
+    const onRequestApproval = renderWaiting({
+      ...published,
+      status: "failed",
+      platformPostId: undefined,
+      lastError: "changed after the founder approved it; approve it again",
+    });
+    expect(screen.getByText(/changed after the founder approved it/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    expect(onRequestApproval).toHaveBeenCalledTimes(1);
+  });
+});

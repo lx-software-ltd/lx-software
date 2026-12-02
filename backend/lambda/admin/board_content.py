@@ -84,7 +84,7 @@ def public_row(doc: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "contentId", "status", "channel", "pillar", "slotAt", "copyEn", "copyZh", "hashtags", "template",
         "fields", "linkPath", "linkWithUtm", "creativeKeys", "holdId", "platformPostId", "captionHash",
-        "performance", "deletedPostId", "deletedAt", "createdAt", "updatedAt",
+        "performance", "deletedPostId", "deletedAt", "createdAt", "updatedAt", "approvalId", "approvedAt", "lastError",
     )
     return {k: doc.get(k) for k in keys}
 
@@ -143,30 +143,21 @@ def upsert_item(table: Any, item: dict[str, Any], *, status: str = "drafted") ->
 
 
 def render_item(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
+    import board_content_brief
+
     channel = str(doc.get("channel") or "facebook")
-    fields = dict(doc.get("fields") or {})
-    fields.setdefault("title", (doc.get("copyEn") or doc.get("copyZh") or "Siu Tin Dei")[:80])
-    copy_zh = doc.get("copyZh")
-    copy_en = doc.get("copyEn")
-    body_src = copy_zh if channel.endswith("xiaohongshu") else copy_en
-    fields.setdefault("body", (body_src if isinstance(body_src, str) else "")[:200])
-    fields.setdefault("pillar", doc.get("pillar") or "")
+    fields = board_content_brief.card_fields(doc, board_store.load_settings(table))
     template = str(doc.get("template") or "spotlight")
-    keys: list[str] = []
     cid = str(doc["contentId"])
     if channel == "instagram_story":
-        png = board_creative.render_story(template, fields, lang="zh-HK" if doc.get("copyZh") and not doc.get("copyEn") else "en")
-        key = f"board/{BOARD_KEY}/content/{cid}/0.png"
-        board_staff._blob_put(key, png)  # noqa: SLF001
-        keys.append(key)
+        cards = [board_creative.render_story(template, fields, lang="zh-HK" if doc.get("copyZh") and not doc.get("copyEn") else "en")]
     else:
-        en = board_creative.render_card(template, fields, lang="en")
-        zh = board_creative.render_card(template, {**fields, "title": fields.get("titleZh") or fields.get("title"), "body": doc.get("copyZh") or fields.get("body")}, lang="zh-HK")
-        key0 = f"board/{BOARD_KEY}/content/{cid}/0.png"
-        key1 = f"board/{BOARD_KEY}/content/{cid}/1.png"
-        board_staff._blob_put(key0, en)  # noqa: SLF001
-        board_staff._blob_put(key1, zh)  # noqa: SLF001
-        keys.extend([key0, key1])
+        # The Instagram feed shows 4:5 at full width. Facebook stays square.
+        tall = channel == "instagram"
+        cards = [board_creative.render_card(template, fields, lang=lang, portrait=tall) for lang in ("en", "zh-HK")]
+    keys = [f"board/{BOARD_KEY}/content/{cid}/{index}.png" for index in range(len(cards))]
+    for key, png in zip(keys, cards, strict=True):
+        board_staff._blob_put(key, png)  # noqa: SLF001
     doc["creativeKeys"] = keys
     doc["status"] = "creative"
     doc["updatedAt"] = board_store.now_iso()
@@ -188,44 +179,6 @@ def caption_for(doc: dict[str, Any], settings: dict[str, Any]) -> str:
     else:
         parts = [en, zh]
     return "\n\n".join(p for p in parts if p)
-
-
-def _plan_context(table: Any, settings: dict[str, Any]) -> str:
-    chunks: list[str] = []
-    perf: list[dict[str, Any]] = []
-    for row in board_store.list_content(table, "published", limit=40):
-        if row.get("performance"):
-            perf.append(
-                {
-                    "contentId": row.get("contentId"),
-                    "channel": row.get("channel"),
-                    "pillar": row.get("pillar"),
-                    "performance": row.get("performance"),
-                }
-            )
-    if perf:
-        chunks.append("Last week's per-item performance:\n" + json.dumps(perf[:20], default=str)[:1500])
-    readout = board_store.get_cache(table, "content:readout")
-    if readout and isinstance(readout.get("payload"), dict):
-        chunks.append("Last readout:\n" + json.dumps(readout["payload"], default=str)[:800])
-    try:
-        import board_research
-
-        holidays = board_research.op_edb_holidays(type("Ctx", (), {"table": table, "settings": settings})(), {})
-        chunks.append("Upcoming EDB holidays:\n" + json.dumps(holidays, default=str)[:1200])
-    except Exception as exc:
-        _log_event("info", tag="board_content_holidays_skipped", error=str(exc)[:200])
-    try:
-        import board_product
-
-        catalog = board_product.op_catalog_health(type("Ctx", (), {"table": table, "settings": settings})(), {})
-        chunks.append("Catalog health:\n" + json.dumps(catalog, default=str)[:1500])
-    except Exception as exc:
-        _log_event("info", tag="board_content_catalog_skipped", error=str(exc)[:200])
-    gaps = board_store.get_cache(table, "intel:gaps")
-    if gaps and isinstance(gaps.get("payload"), dict):
-        chunks.append("Latest market gaps:\n" + json.dumps(gaps["payload"], default=str)[:800])
-    return "\n\n".join(chunks)
 
 
 _STAGE_MAX_ITEMS = 40
@@ -327,7 +280,12 @@ def op_stage_items(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
         cleaned.append(cleaned_item)
     if not cleaned:
         return {"error": "each item needs slotAt and channel"}
-    return stage_items(task_id, cleaned)
+    import board_content_brief
+
+    kept, rejected = board_content_brief.screen(ctx.table, ctx.settings, cleaned)
+    if not kept:
+        return {"error": "no item passed the checks; fix them and stage again", "rejected": rejected}
+    return {**stage_items(task_id, kept), **({"rejected": rejected} if rejected else {})}
 
 
 def merge_plan_deliverable(task_id: str, deliverable: str) -> str:
@@ -372,11 +330,12 @@ def plan_week(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:
     if find_open_event_task(table, "duty", f"content-plan:{today}"):
         return None
     cfg = content_cfg(settings)
+    import board_content_brief
     import board_content_pause
 
     if board_content_pause.skip_plan(cfg):
         return None
-    brief = board_content_pause.plan_brief(cfg, _plan_context(table, settings))
+    brief = board_content_brief.full_brief(table, settings, cfg)
     try:
         return board_staff.create_task(
             table,
@@ -407,58 +366,26 @@ def on_plan_delivered(table: Any, settings: dict[str, Any], task: dict[str, Any]
                 parsed = json.loads(text[start : end + 1])
             except json.JSONDecodeError:
                 parsed = {}
+    import board_content_brief
+
     items = _g if isinstance(_g := parsed.get("items"), list) else []
-    created = 0
-    for raw in items:
-        if not isinstance(raw, dict):
-            continue
+    # The plan makes new rows only: an id from the model could overwrite an approved one.
+    fresh = [{key: value for key, value in raw.items() if key != "contentId"} for raw in items if isinstance(raw, dict)]
+    kept, rejected = board_content_brief.screen(table, settings, fresh)
+    for raw in kept:
         doc = upsert_item(table, raw, status="drafted")
         doc = render_item(table, doc)
         schedule_publish(table, settings, doc)
-        created += 1
-    return {"items": created}
+    if rejected:
+        _log_event("warning", tag="board_content_plan_items_refused", count=len(rejected), first=str(rejected[0])[:300])
+    return {"items": len(kept), "refused": len(rejected)}
 
 
 def schedule_publish(table: Any, settings: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
-    channel = str(doc.get("channel") or "")
-    if channel in assisted_channels(settings) or channel.startswith(ASSISTED_PREFIX):
-        doc["status"] = "scheduled"
-        doc["updatedAt"] = board_store.now_iso()
-        board_store.put_content(table, doc)
-        return doc
-    import board_tools
+    """Queue a rendered item for the founder's approval; nothing is published here."""
+    import board_publish_gate
 
-    ctx = board_tools.ToolContext(
-        table=table,
-        settings=settings,
-        persona_id="cmo",
-        display_name="CMO",
-        kind="task",
-        actor="persona",
-        seat_id="content-marketer",
-    )
-    outcome = board_tools.execute_call(
-        ctx,
-        board_tools.REGISTRY["content_publish"],
-        {
-            "contentId": doc["contentId"],
-            "slotAt": doc.get("slotAt") or "",
-            "channel": channel,
-            "reason": "calendar slot",
-        },
-    )
-    if outcome.status == "held":
-        doc["status"] = "scheduled"
-        doc["holdId"] = outcome.result.get("holdId")
-    elif outcome.status == "ok":
-        latest = board_store.get_content(table, str(doc["contentId"])) or doc
-        return latest
-    else:
-        doc["status"] = "scheduled"
-        doc["lastError"] = str((outcome.result or {}).get("error") or outcome.status)[:200]
-    doc["updatedAt"] = board_store.now_iso()
-    board_store.put_content(table, doc)
-    return doc
+    return board_publish_gate.request_publish(table, settings, doc)
 
 
 def _ig_count(table: Any) -> int:
@@ -629,7 +556,9 @@ def owner_put(table: Any, content_id: str, body: dict[str, Any]) -> dict[str, An
             doc.update(_published_fields(doc))
         else:
             _veto_lesson(table, doc, str(body.get("reason") or ""))
-    return _save(table, doc)
+    import board_publish_gate
+
+    return _save(table, board_publish_gate.after_owner_edit(table, doc))
 
 
 def assisted_due(table: Any, settings: dict[str, Any], *, now_iso: str | None = None) -> list[dict[str, Any]]:
@@ -861,7 +790,3 @@ def validate_publish(table: Any, args: dict[str, Any]) -> str | None:
     except ValueError:
         return f"slotAt {slot} is not a valid ISO timestamp"
     return None
-
-
-def op_publish(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
-    return publish(ctx.table, ctx.settings, str(args.get("contentId") or args.get("id") or ""))

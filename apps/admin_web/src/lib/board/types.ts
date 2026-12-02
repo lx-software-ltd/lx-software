@@ -3,6 +3,7 @@ import type {
   BoardStaffModelTier, BoardTaskOrigin, BoardTaskStatus, BoardToolGlobalMode, BoardToolLevel,
 } from "../contracts/generated";
 import type { BoardReviewSample } from "./reviewSample";
+import type { BoardContentItem, BoardSocialPreview } from "./social";
 
 export type {
   BoardActionClass,
@@ -171,6 +172,9 @@ export type BoardHold = {
   readonly vetoBy?: string;
   readonly vetoReason?: string;
   readonly result?: Readonly<Record<string, unknown>>;
+  /** Set when the owner approved this write and it only waits for its time. */
+  readonly approvedBy?: string;
+  readonly approvalId?: string;
 };
 
 
@@ -550,7 +554,7 @@ export type BoardPhishingPreview = {
 };
 
 
-export type BoardApprovalPreview = BoardMailPreview | BoardPhishingPreview | { readonly error: string };
+export type BoardApprovalPreview = BoardMailPreview | BoardPhishingPreview | BoardSocialPreview | { readonly error: string };
 
 
 export type ApprovalEditField = {
@@ -964,24 +968,6 @@ export type BoardStagingSyncResult = {
   readonly before?: BoardStagingPreview;
   readonly preview?: BoardStagingPreview;
   readonly error?: string;
-};
-
-
-export type BoardContentItem = {
-  readonly contentId: string;
-  readonly status?: string;
-  readonly channel?: string;
-  readonly pillar?: string;
-  readonly slotAt?: string;
-  readonly copyEn?: string;
-  readonly copyZh?: string;
-  readonly hashtags?: readonly string[];
-  readonly template?: string;
-  readonly holdId?: string;
-  readonly platformPostId?: string;
-  readonly deletedPostId?: string;
-  readonly creativeKeys?: readonly string[];
-  readonly performance?: Readonly<Record<string, unknown>>;
 };
 
 

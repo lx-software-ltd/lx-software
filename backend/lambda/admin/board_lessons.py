@@ -155,6 +155,19 @@ def create_from_veto(table: Any, hold: dict[str, Any], *, class_once: bool = Fal
     )
 
 
+def create_from_rejection(table: Any, approval: dict[str, Any], *, subject: str, class_key: str) -> dict[str, Any]:
+    """Draft a lesson from the founder's own words. No model call: a decision is an HTTP request."""
+    return _write(
+        table,
+        kind="veto",
+        subject=subject,
+        class_key=class_key,
+        what=str(approval.get("summary") or approval.get("op") or "rejected proposal"),
+        instruction=str(approval.get("note") or "").strip(),
+        source_ref=str(approval.get("approvalId") or ""),
+    )
+
+
 def create_from_correction(table: Any, call_id: str, note: str) -> dict[str, Any]:
     settings = board_store.load_settings(table)
     call = board_store.get_tool_call(table, call_id) or {"callId": call_id}

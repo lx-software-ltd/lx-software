@@ -13,15 +13,33 @@ export type BoardBoundariesCardProps = {
 
 const HOLD_CLASSES = BOARD_STAFF_ACTION_CLASSES.filter((cls) => cls !== "never" && cls !== "code_production");
 
+function keywordLines(keywords: readonly string[]): string {
+  return keywords.join("\n");
+}
+
+/** Empty lines are kept while typing and dropped here, so Enter starts a real line. */
+function keywordsFromLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
 export function BoardBoundariesCard({ boundaries, version, isSaving, errorMessage, onSave }: BoardBoundariesCardProps) {
   const [draft, setDraft] = useState<BoardBoundaries>(boundaries);
+  const [keywordsText, setKeywordsText] = useState(keywordLines(boundaries.escalation.keywords));
   const queryStamp = `${version ?? ""}:${JSON.stringify(boundaries)}`;
   const [seenStamp, setSeenStamp] = useState(queryStamp);
   if (queryStamp !== seenStamp) {
     setSeenStamp(queryStamp);
     setDraft(boundaries);
+    setKeywordsText(keywordLines(boundaries.escalation.keywords));
   }
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(boundaries);
+  const pending: BoardBoundaries = {
+    ...draft,
+    escalation: { ...draft.escalation, keywords: keywordsFromLines(keywordsText) },
+  };
+  const isDirty = JSON.stringify(pending) !== JSON.stringify(boundaries);
 
   return (
     <AdminEditorSection
@@ -29,7 +47,7 @@ export function BoardBoundariesCard({ boundaries, version, isSaving, errorMessag
       description="Hold windows, reply policy and escalation keywords. A hold of 0 hours means the write runs immediately when the member is at Act."
       footer={
         <>
-          <button type="button" className="btn btn-primary" disabled={!isDirty || isSaving} onClick={() => onSave(draft, version)}>
+          <button type="button" className="btn btn-primary" disabled={!isDirty || isSaving} onClick={() => onSave(pending, version)}>
             {isSaving ? "Saving…" : "Save boundaries"}
           </button>
           {errorMessage ? <span className="small text-danger">{errorMessage}</span> : null}
@@ -143,24 +161,16 @@ export function BoardBoundariesCard({ boundaries, version, isSaving, errorMessag
               }))
             }
           />
-          <h3 className="h6">Escalation keywords</h3>
+          <h3 className="h6" id="board-escalation-keywords-label">
+            Escalation keywords
+          </h3>
           <textarea
             id="board-escalation-keywords"
+            aria-labelledby="board-escalation-keywords-label"
             className="form-control"
             rows={4}
-            value={draft.escalation.keywords.join("\n")}
-            onChange={(ev) =>
-              setDraft((d) => ({
-                ...d,
-                escalation: {
-                  ...d.escalation,
-                  keywords: ev.target.value
-                    .split("\n")
-                    .map((line) => line.trim())
-                    .filter(Boolean),
-                },
-              }))
-            }
+            value={keywordsText}
+            onChange={(ev) => setKeywordsText(ev.target.value)}
           />
           <div className="form-text">One keyword per line. Matched in English and Chinese.</div>
         </div>

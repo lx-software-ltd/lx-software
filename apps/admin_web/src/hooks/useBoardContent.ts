@@ -27,6 +27,23 @@ export function contentPutMutationOptions(qc: QueryClient) {
   };
 }
 
+/** Re-queues an existing item for the owner: the server re-renders it and opens an approval. */
+export function contentRequestApprovalMutationOptions(qc: QueryClient) {
+  return {
+    mutationFn: async (contentId: string) => {
+      const res = await adminFetchJson<{ item: BoardContentItem }>(boardContentPath(), {
+        method: "POST",
+        body: JSON.stringify({ contentId }),
+      });
+      return res.item;
+    },
+    onSuccess: () => {
+      // The root prefix covers the calendar and the approvals list.
+      void qc.invalidateQueries({ queryKey: BOARD_QUERY_KEY });
+    },
+  };
+}
+
 export function useBoardContent() {
   const qc = useQueryClient();
   const list = useQuery({
@@ -46,6 +63,7 @@ export function useBoardContent() {
     },
   });
   const update = useMutation(contentPutMutationOptions(qc));
+  const requestApproval = useMutation(contentRequestApprovalMutationOptions(qc));
   const render = useMutation({
     mutationFn: async (contentId: string) => {
       const res = await adminFetchJson<{ item: BoardContentItem }>(boardContentRenderPath(contentId), { method: "POST" });
@@ -71,6 +89,7 @@ export function useBoardContent() {
     error: list.error,
     create,
     update,
+    requestApproval,
     render,
     deletePost,
   };

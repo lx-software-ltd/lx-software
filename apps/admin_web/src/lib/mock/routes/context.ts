@@ -7,6 +7,8 @@
  * Never enable in a production build: `isAdminMockEnabled()` is the only gate.
  */
 import { messageApprovalsFixture } from "../messageApprovals";
+import { socialApprovalsFixture, socialContentFixture } from "../socialApprovals";
+import { contentSettingsFixture } from "../contentPlan";
 import type {
   HouseFinanceData,
   FinancePersistedState,
@@ -200,14 +202,14 @@ function initialMockState(): MockState {
     tasks: structuredClone(boardTasksFixture),
     actions: structuredClone(boardActionsFixture) as BoardAction[],
     holds: structuredClone(boardHoldsFixture) as BoardHold[],
-    boundaries: structuredClone(DEFAULT_BOARD_BOUNDARIES),
+    boundaries: { ...structuredClone(DEFAULT_BOARD_BOUNDARIES), content: structuredClone(contentSettingsFixture) },
     lessons: structuredClone(boardLessonsFixture) as BoardLesson[],
     breakers: structuredClone(boardBreakersFixture) as BoardBreaker[],
     watches: structuredClone(boardWatchesFixture) as BoardWatch[],
     prospects: structuredClone(boardProspectsFixture) as BoardProspect[],
     sequences: {},
-    content: structuredClone(boardContentFixture) as BoardContentItem[],
-    approvals: structuredClone([...boardApprovalsFixture, ...messageApprovalsFixture]) as BoardApproval[],
+    content: structuredClone([...boardContentFixture, ...socialContentFixture]) as BoardContentItem[],
+    approvals: structuredClone([...socialApprovalsFixture, ...boardApprovalsFixture, ...messageApprovalsFixture]) as BoardApproval[],
     settings: structuredClone(boardOverviewFixture.settings) as BoardSettings,
     staging: {
       status: "diverged",
