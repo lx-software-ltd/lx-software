@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import board_creative
@@ -53,7 +54,8 @@ class CardTests(unittest.TestCase):
 
     def test_a_card_renders_from_no_fields_and_from_odd_ones(self) -> None:
         odd = {"title": None, "chips": "Free | Ages 3–5", "items": "not a list", "theme": "nope", "sticker": "nope"}
-        for fields in ({}, odd, {"title": "🎉 Party ✓ →"}):
+        cases: tuple[dict[str, Any], ...] = ({}, odd, {"title": "🎉 Party ✓ →"})
+        for fields in cases:
             for template in (*board_creative.TEMPLATES, "unknown"):
                 with self.subTest(template=template, fields=fields):
                     self.assertEqual(_open(board_creative.render_card(template, fields)).size, (1080, 1080))
@@ -125,9 +127,9 @@ class TypeTests(unittest.TestCase):
         self.assertGreater(_stem_width("cjk", 700), _stem_width("cjk", 300) * 1.5)
 
     def test_a_headline_takes_the_largest_size_that_fits_its_box(self) -> None:
-        box = {"width": 900, "height": 420, "sizes": tuple(range(190, 57, -6))}
-        short = board_creative_text.fit("Free today", **box)
-        long = board_creative_text.fit(LONG["title"], **box)
+        sizes = tuple(range(190, 57, -6))
+        short = board_creative_text.fit("Free today", width=900, height=420, sizes=sizes)
+        long = board_creative_text.fit(LONG["title"], width=900, height=420, sizes=sizes)
         self.assertEqual(short.size, 190)
         self.assertLess(long.size, short.size)
         for block in (short, long):
@@ -135,14 +137,15 @@ class TypeTests(unittest.TestCase):
             self.assertLessEqual(block.height, 420)
 
     def test_the_type_shrinks_a_little_to_keep_an_emphasised_phrase_on_one_line(self) -> None:
-        box = {"width": 900, "height": 600, "sizes": tuple(range(190, 57, -6))}
-        plain = board_creative_text.fit("Repulse Bay, you're next.", **box)
-        marked = board_creative_text.fit("Repulse Bay, *you're next.*", **box)
+        sizes = tuple(range(190, 57, -6))
+        plain = board_creative_text.fit("Repulse Bay, you're next.", width=900, height=600, sizes=sizes)
+        marked = board_creative_text.fit("Repulse Bay, *you're next.*", width=900, height=600, sizes=sizes)
         self.assertLess(marked.size, plain.size)
         self.assertGreaterEqual(marked.size, plain.size * board_creative_text.KEEP_TOGETHER)
         self.assertEqual([[word.text for word in line] for line in marked.lines][-1], ["you're", "next."])
         # A phrase too long for one line at any near size keeps the big type and breaks.
-        long = board_creative_text.fit("Now at *the Stanley Plaza amphitheatre stage tonight*", **box)
+        phrase = "Now at *the Stanley Plaza amphitheatre stage tonight*"
+        long = board_creative_text.fit(phrase, width=900, height=600, sizes=sizes)
         self.assertGreater(sum(1 for line in long.lines if line[0].em), 1)
 
     def test_text_that_cannot_fit_is_cut_with_an_ellipsis_inside_the_box(self) -> None:

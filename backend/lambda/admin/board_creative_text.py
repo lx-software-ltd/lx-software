@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -56,8 +56,8 @@ def _set_weight(face: ImageFont.FreeTypeFont, weight: int) -> None:
     for axis in axes:
         name = axis.get("name")
         label = name.decode("ascii", "ignore") if isinstance(name, bytes) else str(name)
-        low, high = float(axis["minimum"]), float(axis["maximum"])
-        want = float(weight) if label.lower() == "weight" else float(axis.get("default", low))
+        low, high = float(axis.get("minimum") or 0), float(axis.get("maximum") or 0)
+        want = float(weight) if label.lower() == "weight" else float(axis.get("default") or low)
         values.append(min(max(want, low), high))
     face.set_variation_by_axes(values)
 
@@ -243,13 +243,13 @@ def _balance(items: list[Word], size: int, weight: int, max_width: float, count:
     for used in range(1, count + 1):
         for end in range(used, total + 1):
             for start in range(used - 1, end):
-                width = widths.get((start, end))
+                span = widths.get((start, end))
                 before = best[start][used - 1]
-                if width is None or before == worst:
+                if span is None or before == worst:
                     continue
                 alone = end - start == 1 and total > count
                 splits = start > 0 and units[start - 1][-1].em and units[start][0].em
-                cost = (before[0] + alone + splits, max(before[1], width), before[2] + width * width)
+                cost = (before[0] + alone + splits, max(before[1], span), before[2] + span * span)
                 if cost < best[end][used] or (cost == best[end][used] and used == count):
                     best[end][used] = cost
                     cut[end][used] = start
@@ -344,18 +344,19 @@ def fit(
     items = words(value)
     chinese = has_cjk("".join(word.text for word in items))
     leading = 1.2 if chinese else 1.06
-    box = {
-        "width": width,
-        "height": height,
-        "sizes": sizes,
-        "weight": weight,
-        "max_lines": max_lines,
-        "leading": leading,
-        "balance": balance,
-    }
-    best = _largest(items, **box)
+    largest = partial(
+        _largest,
+        width=width,
+        height=height,
+        sizes=sizes,
+        weight=weight,
+        max_lines=max_lines,
+        leading=leading,
+        balance=balance,
+    )
+    best = largest(items)
     if chinese:
-        phrased = _largest(words(value, phrases=True), **box)
+        phrased = largest(words(value, phrases=True))
         if phrased and (best is None or phrased.size >= best.size * 0.75):
             return phrased
     if best:
