@@ -1254,7 +1254,8 @@ The statement panel asks before uploading a repeated filename. A job that
 already failed the old already-imported check stays failed. Download that
 PDF from Assets and import it again. Inbound mail deletes the raw message
 once the job is queued, so the Assets copy is the one to re-parse. Set
-`lxsoftware:StatementParseNotifyEmail` to get a mail from
+`lxsoftware:StatementParseNotifyEmail` (production:
+`CDK_PARAM_STATEMENT_PARSE_NOTIFY_EMAIL` environment secret) to get a mail from
 `statements@inbound.lx-software.com` when a parse job succeeds or fails.
 
 The Evolve Sprouts stack still owns its bucket, topic, queue, role and
