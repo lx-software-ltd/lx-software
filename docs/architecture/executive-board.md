@@ -986,8 +986,43 @@ on the owner's **Scheduled** list.
 An **Approval** is "the founder must say yes"; a **hold** is "the founder
 may say no". They stay separate lists (**Approvals** and **Approvals →
 Scheduled (veto to stop)**). When staff is on, `always_propose` publish
-ops become 24 h holds; `code_production` and `code_close` stay Approvals
-(`action_class_exempt`).
+ops become 24 h holds, except the three that post to Facebook or
+Instagram. `code_production`, `code_close`, `catalog_import` and those
+three stay Approvals (`action_class_exempt`).
+
+**Founder gate for Facebook and Instagram (`board_publish_gate.py`).**
+`content_publish`, `meta_propose_post` and `meta_propose_story` are
+Approvals at every level, with staff on or off. `holds.publish`,
+`holdOverrides.publish:*` and the trust ramp do not open the gate, and
+the publish functions refuse every actor but the owner. Comment replies,
+DMs, WhatsApp, ads, boosts, store release notes and the newsletter are
+not part of the gate and keep their own rules.
+
+- The Approval shows the post as it would go out: the pictures, the
+  caption, the channel the item is posted to and the slot. The preview
+  carries a digest of the channel, pillar, copy, hashtags, template,
+  card fields and link path.
+- Approving before the slot creates a hold at `slotAt` stamped
+  `approvedBy`. Approving within two minutes of the slot, or after it,
+  publishes at once. `validate_publish` still refuses a slot more than
+  a day old.
+- A decision is refused when any open card for the item shows a digest
+  other than the row's. Pending cards are redrawn and a fresh Approval
+  is opened. An owner edit in **Content** redraws the pending cards, so
+  the owner's own edit does not cost a second click.
+- At the slot the hold runs as the approving owner when the digest still
+  matches what was approved, the tool level still allows `propose`, the
+  kill switches are on and no breaker is tripped. A lower level does
+  not cancel an approved post. A changed row goes back to Approvals. An
+  owner edit keeps the approval only when nobody else changed the row
+  first. An approved post is not counted on the trust ramp.
+- A publish hold without `approvedBy` (created before the gate) is
+  turned into an Approval when it comes due, and nothing is posted.
+- Rejecting marks the calendar item `vetoed`; a note is kept as an
+  unconfirmed lesson for the seat without a model call. An Approval
+  that expires marks the item `vetoed` without a lesson. A failure sets
+  the item to `failed` with `lastError`; **Send for approval** in
+  **Content** opens a new Approval.
 
 ### 8.2 Trust ramp
 
@@ -1181,14 +1216,17 @@ deliverable, which writes
 `content#` rows; each item gets a Pillow-rendered card (1080×1080 feed,
 1080×1920 story; templates `spotlight`, `guide`, `seasonal`, `quote`,
 `news`; Noto Sans + Noto Sans TC from `backend/lambda/admin/fonts/`,
-brand tokens in `brand/brand.json`). At `scheduled`, `content_publish`
-runs as the CMO with class `publish:{channel}` and `executeAt =
-max(slotAt, now + hold hours)`; execution posts to the Page (photo +
+brand tokens in `brand/brand.json`). A rendered item stays at `creative`
+with an `approvalId` until the owner approves it (§8.1, founder gate):
+`content_publish` is proposed by the `content-marketer` seat and waits in
+**Approvals**. Approval moves the item to `scheduled` with a hold of class
+`publish:{channel}` at `slotAt`; execution posts to the Page (photo +
 message), Instagram (container + `media_publish`) or a story, respecting
 `igPublishesPerDay` 25 and `postsPerChannelPerDay` 2, and stores
-`platformPostId` and UTM parameters. Assisted channels (Xiaohongshu,
-Facebook groups) appear on the daily review as copy packs with **Mark
-posted**. A published Facebook item shows **Delete post** (owner JWT only,
+`platformPostId` and UTM parameters. A feed item renders an English and
+a Chinese card; only the first is posted. Assisted channels (Xiaohongshu,
+Facebook groups) are never proposed: they go straight to `scheduled` and
+appear on the daily review as copy packs with **Mark posted**. A published Facebook item shows **Delete post** (owner JWT only,
 `POST /content/{id}/delete-post`): it sends `DELETE /{platformPostId}`,
 marks the item `vetoed` and keeps the removed id in `deletedPostId`.
 Instagram media cannot be deleted through the Graph API, so the console
@@ -1399,7 +1437,7 @@ DynamoDB access, settings normalisation), `board_personas.py`,
 `board_pii.py`, `board_routes.py` (all `/v1/admin/siutindei/board/*` handlers),
 `board_public_api.py` (API-key mirror rules). Tools and connectors:
 `board_tools.py` plus the modules in §6. Autonomy: `board_staff.py`,
-`board_holds.py`, `board_breakers.py`, `board_triage.py`,
+`board_holds.py`, `board_publish_gate.py`, `board_breakers.py`, `board_triage.py`,
 `board_policy.py`, `board_templates.py`, `board_review.py`,
 `board_review_gaps.py` (today's live config-gap list),
 `board_lessons.py`, `board_duties.py`, `board_config_gaps.py`,

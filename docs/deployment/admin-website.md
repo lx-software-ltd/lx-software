@@ -905,6 +905,9 @@ others on from **Staff** (or `PUT /v1/admin/siutindei/board/staff/{id}`):
 4. **Content:** activate `content-marketer` and `growth-specialist`; drop
    logo and colours into `backend/lambda/admin/brand/`; Meta App Review
    for `pages_manage_posts` / `instagram_content_publish` is an owner task.
+   Every Facebook and Instagram post or story waits in **Approvals** with
+   its picture and caption, at any level, and goes out at its slot only
+   after the owner approves it (architecture doc §8.1, founder gate).
    Raise **Concurrent tasks** to 6 after the first stable week.
 5. **Newsletter / duties:** set `PublicSiteOrigins`; confirm the
    `lxsoftware` stack output `AdminApiBaseUrl` is the live admin HTTP API; activate
