@@ -491,22 +491,38 @@ form for them. This pull request adds **Content plan** to Settings.
 Until it is deployed and saved, the Sunday plan still asks for 7
 Facebook posts, 7 Instagram posts and 7 stories.
 
+Two faults came out while building the form, and both are fixed here.
+The story count could not be saved at all: it was stored under a name
+nothing reads. And the voice was stored but never shown to the seat that
+writes the plan.
+
 | Field | Value |
 | --- | --- |
-| Facebook | 4 |
-| Instagram | 4 |
-| Instagram story | 5 |
-| SEO article | 2 |
-| Pillars | `thursday list`, `meet the neighbour`, `new this week`, `seasonal guide`, `founder note`, `next stop` |
+| Facebook posts | 4 |
+| Instagram posts | 4 |
+| Instagram stories | 5 |
+| SEO articles | 2 |
 
-Voice:
+Pillars, one per line:
+
+```text
+thursday list
+meet the neighbour
+new this week
+seasonal guide
+founder note
+next stop
+```
+
+Voice. The weekly brief has 4,000 characters for everything, so each
+line here costs a listing. The rules on booking, apps, invented facts
+and Traditional Chinese are already fixed in the brief and checked on
+every item, so they are not repeated:
 
 ```text
 A Stanley parent writing to neighbours. Name the place, the street and the
 day. Short sentences. No "best", no superlatives, no exclamation marks.
-"We" for the site; "I" only in a founder note. If a fact is not in the
-listing, leave it out. Never say book, app or sign up: we are a directory.
-Chinese is Hong Kong Traditional with a Cantonese ear. Stanley is 赤柱.
+"We" for the site; "I" only in a founder note. Chinese with a Cantonese ear.
 Thursday 20:00 is always the Thursday List on the guide template: four
 things to do this weekend, from the catalog.
 ```
