@@ -36,18 +36,6 @@ def social_sentence(cfg: dict[str, Any]) -> str:
     return f"Social week is {total} items ({', '.join(parts)}); seo items are extra."
 
 
-def plan_brief(cfg: dict[str, Any], context: str) -> str:
-    return (
-        'Plan next week\'s content calendar as JSON {"items":[...]} with slotAt, channel, '
-        f"pillar, copyEn, copyZh, hashtags, template, fields, linkPath. Pillars: {cfg.get('pillars')}. "
-        f"Per week: {cfg.get('perWeek')}. Windows HKT: {cfg.get('windowsHkt')}. "
-        f"{social_sentence(cfg)} "
-        "Stage it with content_stage_items in batches of at most 6 items, then task_finish "
-        'with {"items":[]}. Staged items are merged into the deliverable. Do not put the '
-        "full week in one task_finish. Do not invent photos of children.\n\n" + context
-    )
-
-
 def published_recently(table: Any, *, days: int = 7) -> bool:
     """True when a published item is inside the window.
 

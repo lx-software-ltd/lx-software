@@ -21,30 +21,36 @@ def _content_list(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
 
     return board_content.op_list(ctx, args)
 
+
 def _content_stage_items(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_content
 
     return board_content.op_stage_items(ctx, args)
+
 
 def _content_get(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_content
 
     return board_content.op_get(ctx, args)
 
+
 def _content_publish(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_publish_gate
 
     return board_publish_gate.run_content_publish(ctx, args)
+
 
 def _content_publish_preview(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any] | None:
     import board_publish_gate
 
     return board_publish_gate.preview(ctx, args)
 
+
 def _validate_content_publish(ctx: ToolContext, args: dict[str, Any]) -> str | None:
     import board_content
 
     return board_content.validate_publish(ctx.table, args)
+
 
 def ops() -> list[ToolOp]:
     return [
@@ -53,7 +59,12 @@ def ops() -> list[ToolOp]:
             tool_id="content",
             kind="read",
             description="List calendar items, optionally filtered by status.",
-            parameters=_obj({"status": _str_param("Content status.", max_len=20), "limit": _int_param("Max rows.", minimum=1, maximum=80)}),
+            parameters=_obj(
+                {
+                    "status": _str_param("Content status.", max_len=20),
+                    "limit": _int_param("Max rows.", minimum=1, maximum=80),
+                }
+            ),
             run=_content_list,
             summarize=_summ("Listed calendar items"),
             contexts=("chat", "meeting", "task"),
@@ -66,7 +77,8 @@ def ops() -> list[ToolOp]:
                 "Save up to 6 content-calendar items on this task. Call it once per batch "
                 "(facebook, then instagram, then stories) instead of putting the whole week "
                 "in task_finish. Items with the same slotAt and channel replace earlier ones. "
-                "task_finish merges staged items into the deliverable."
+                "task_finish merges staged items into the deliverable. An item that breaks a "
+                "content rule is not saved: it comes back under rejected with the reason."
             ),
             parameters=_obj(
                 {
@@ -85,7 +97,10 @@ def ops() -> list[ToolOp]:
                                 "template": _str_param("Card template.", max_len=40),
                                 "fields": {
                                     "type": "object",
-                                    "description": "Template fields such as title, body, and titleZh.",
+                                    "description": (
+                                        "What the card shows: title, titleZh, kicker, kickerZh, chips, chipsZh, "
+                                        "listing, area, sticker, deck, items, credit, number, unit."
+                                    ),
                                     "additionalProperties": True,
                                 },
                                 "linkPath": _str_param("Site path.", max_len=120),
