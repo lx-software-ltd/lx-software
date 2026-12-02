@@ -1,6 +1,6 @@
 # Plan: Brand creatives and a weekly plan grounded in real listings
 
-**Status**: Draft
+**Status**: Implemented
 **Zone**: yellow
 
 ## Goal
@@ -28,8 +28,14 @@ This change:
   card fields, inside the existing 4,000-character brief.
 - Checks each staged item in code: Traditional Chinese only, the
   neighbourhood's proper Chinese name, no booking or app claims, a real site
-  path, a headline short enough to read, and no repeat of a recent headline.
-  A failed item goes back to the seat with the reason.
+  path, a headline short enough to read, a spotlight that names a listing on
+  the site, and no repeat of a recent headline on the same channel. A failed
+  item goes back to the seat with the reason. A plan can no longer overwrite
+  an existing calendar row by naming its id.
+- Reads the field spellings the seat has used (`title_zh`, `body_zh`) and
+  stops printing the caption on the card.
+- Gives spotlight cards a different brand colour each day, so neighbouring
+  posts on the Instagram grid differ even when the seat repeats a template.
 
 ## Non-goals
 
@@ -48,8 +54,10 @@ This change:
 ## Files
 
 - `backend/lambda/admin/board_creative.py`: templates and layout.
-- `backend/lambda/admin/board_creative_kit.py` (new): brand tokens, fonts,
-  mixed-script text, and the drawn parts (plate, pill, chips, sticker, footer).
+- `backend/lambda/admin/board_creative_text.py` (new): fonts, mixed-script
+  text, emphasis, and fitting a headline to its box.
+- `backend/lambda/admin/board_creative_kit.py` (new): brand tokens and the
+  drawn parts (plate, pill, chips, sticker, footer).
 - `backend/lambda/admin/brand/brand.json`, `brand/logo-mark.png`,
   `brand/wordmark.png`, `brand/stickers/*.png`: brand assets from the
   company's own product repository. `brand/logo.png` is removed.
@@ -60,7 +68,7 @@ This change:
   and the card text to the new module. The file gets shorter.
 - `backend/lambda/admin/board_content_pause.py`: `plan_brief` moves out.
 - `backend/lambda/admin/board_tools_content.py`: the `fields` description
-  names the card fields.
+  names the card fields, and the tool says a refused item comes back.
 - Tests: `test_board_creative.py`, `test_board_content_brief.py` (new), and
   the existing content tests.
 - `scripts/file-length-allowlist.txt`: lower `board_content.py`.
@@ -70,9 +78,11 @@ This change:
 
 ## Invariants this change preserves
 
-- `board_creative.TEMPLATES`, `render_card`, `render_story`, `wrap_text` and
-  `_pick_font` keep their names and signatures. Cards stay 1080 by 1080 and
-  stories 1080 by 1920, PNG.
+- `board_creative.TEMPLATES`, `render_card` and `render_story` keep their
+  names and arguments. Facebook cards stay 1080 by 1080 and stories 1080 by
+  1920, PNG. Instagram feed cards become 1080 by 1350, the 4:5 shape the
+  feed shows at full width. `wrap_text` and `_pick_font` had no caller
+  outside the tests and are replaced by `board_creative_text.fit`.
 - A card renders from any fields, including none. Unknown templates fall back
   to `spotlight`. A missing asset never raises.
 - Nothing is published without the founder's approval. The checks only refuse

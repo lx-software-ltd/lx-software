@@ -1204,7 +1204,7 @@ and rises by 20 every 7 days to 100 while complaint rate < 0.1 % and
 bounce rate < 5 %. **Pipeline** section (funnel, table, drawer, CSV import,
 sequences editor, stats).
 
-### 10.3 Content (`board_content.py`, `board_creative.py`)
+### 10.3 Content (`board_content.py`, `board_content_brief.py`, `board_creative.py`)
 
 Sunday 18:00 HKT (`…-board-content-plan`) a `senior` `content-marketer`
 task plans the week from `boundaries.content` (pillars, voice, per-week
@@ -1212,11 +1212,70 @@ counts, windows 10:00 / 20:00 HKT, assisted channels). The social sentence
 is built from `content.perWeek`. The duty is skipped when facebook,
 instagram, instagram_story, and seo are all 0. It stages items
 with `content_stage_items` and `task_finish` merges them into the JSON
-deliverable, which writes
-`content#` rows; each item gets a Pillow-rendered card (1080×1080 feed,
-1080×1920 story; templates `spotlight`, `guide`, `seasonal`, `quote`,
-`news`; Noto Sans + Noto Sans TC from `backend/lambda/admin/fonts/`,
-brand tokens in `brand/brand.json`). A rendered item stays at `creative`
+deliverable, which writes `content#` rows.
+
+**The brief is grounded in the catalog (`board_content_brief.py`).** The
+task brief is capped at 4,000 characters. It carries the voice (a parent
+in the neighbourhood, writing to neighbours), the card fields, and the
+rules, then the real listings: imported candidates in the focus areas
+(`catalog.focusAreas`), one line each, in an order that rotates by ISO
+week so a long catalog is covered over several weeks. Performance, the
+last readout and the school holidays follow while room remains. Listings
+added by hand in the admin console are not in the brief; only the
+board's imported candidates are.
+
+**Every item is checked before it is saved.** `content_stage_items` and
+the delivered plan both run `board_content_brief.screen`. A refused item
+is not saved; staging returns it under `rejected` with the reasons so
+the seat can fix it in the same task. The checks are deterministic:
+
+| Check | Refused when |
+| --- | --- |
+| Script | A character is Simplified-only (in GB2312 and not in Big5-HKSCS), or Stanley is written 斯坦利. |
+| Product claims | The copy says families can book, sign up, or use an app. The site is a directory. |
+| Link | `linkPath` is not a path on the product site (`/activities`, `/activity`, `/search`, `/about`, with an optional locale). |
+| Headline | A social item has no `fields.title`, the title is over 70 characters, or `fields.titleZh` is over 26. |
+| Grounding | A `spotlight` item does not name a catalog listing in `fields.listing`. Skipped while the catalog is empty. |
+| Repeats | The same channel carried the same headline in the last 14 days, or earlier in the same plan. |
+
+A `contentId` supplied by the model is dropped, so a plan can never
+overwrite an existing row.
+
+**Cards (`board_creative.py`, `board_creative_kit.py`,
+`board_creative_text.py`).** Each item gets Pillow-rendered cards in the
+brand's Small World look: Facebook 1080×1080, Instagram feed 1080×1350,
+story 1080×1920 with every word inside the Instagram safe area
+(`STORY_SAFE`, y 270 to 1580). Templates are `spotlight`, `guide`,
+`seasonal`, `quote` and `news`. The card prints a headline, not the
+caption. Fields:
+
+| Field | Use |
+| --- | --- |
+| `title`, `titleZh` | Headline. `*word*` marks the phrase that gets the highlight box. In Chinese, a space marks a preferred line break. |
+| `kicker`, `kickerZh` | Small label over the headline. Defaults to the pillar on the English card. |
+| `deck`, `deckZh` | One optional supporting sentence. |
+| `chips`, `chipsZh` | Up to four short facts. |
+| `area`, `areaZh` | The street-sign plate. Defaults to the first focus area. |
+| `listing` | The catalog name a `spotlight` is about. Checked, not printed. |
+| `sticker` | One of the files in `brand/stickers/`, or `none`. Defaults to a stable choice from the headline. |
+| `theme` | `sun`, `cream`, `teal`, `night`, `blush`, `leaf`. A `spotlight` rotates by day when unset. |
+| `items`, `itemsZh` | `guide` rows: `{title, note}`, up to five (six on a story). |
+| `credit`, `creditZh` | `quote` attribution. |
+| `number`, `unit`, `unitZh` | The big figure on a `news` card. |
+
+The seat's older spellings (`title_zh`, `body_zh`, `description`) are
+read. An item with no `fields.title` falls back to the first sentence of
+its caption. Type is Fredoka (OFL, standing in for the licensed display
+face) and Noto Sans TC from `backend/lambda/admin/fonts/`; the weight
+axis is set by name because axis order differs between the two files.
+`board_creative_text.fit` picks the largest size that fits, balances
+the lines, and gives up to a fifth of the size to keep an emphasised
+phrase on one line. Colours, the logo mark, the wordmark and the sticker
+set are in `backend/lambda/admin/brand/` (`brand.json` holds the
+tokens), so a new neighbourhood needs no new artwork: the plate takes
+its name from `board_catalog_focus`.
+
+A rendered item stays at `creative`
 with an `approvalId` until the owner approves it (§8.1, founder gate):
 `content_publish` is proposed by the `content-marketer` seat and waits in
 **Approvals**. Approval moves the item to `scheduled` with a hold of class
@@ -1224,7 +1283,7 @@ with an `approvalId` until the owner approves it (§8.1, founder gate):
 message), Instagram (container + `media_publish`) or a story, respecting
 `igPublishesPerDay` 25 and `postsPerChannelPerDay` 2, and stores
 `platformPostId` and UTM parameters. A feed item renders an English and
-a Chinese card; only the first is posted. Assisted channels (Xiaohongshu,
+a Chinese card; only the first (English) is posted. Assisted channels (Xiaohongshu,
 Facebook groups) are never proposed: they go straight to `scheduled` and
 appear on the daily review as copy packs with **Mark posted**. A published Facebook item shows **Delete post** (owner JWT only,
 `POST /content/{id}/delete-post`): it sends `DELETE /{platformPostId}`,
@@ -1443,7 +1502,11 @@ DynamoDB access, settings normalisation), `board_personas.py`,
 `board_lessons.py`, `board_duties.py`, `board_config_gaps.py`,
 `board_dmarc_gaps.py`, `board_progress.py` (listing /
 partnership progress snapshot), `board_catalog.py`,
-`board_catalog_import.py`. Tests are
+`board_catalog_import.py`. Content: `board_content.py`,
+`board_content_brief.py` (grounded brief, item checks, card fields),
+`board_content_pause.py`, `board_creative.py` (templates),
+`board_creative_kit.py` (brand drawing), `board_creative_text.py`
+(fonts and line fitting). Tests are
 `test_board*.py` with `FakeTable` and fakes for every external API.
 
 **SPA (`apps/admin_web/src/components/board/`).** `ExecutiveBoardTab`
