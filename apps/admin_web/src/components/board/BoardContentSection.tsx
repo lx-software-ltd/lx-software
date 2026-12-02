@@ -8,7 +8,13 @@ import {
 } from "../ui";
 import { useBoardContent } from "../../hooks/useBoardContent";
 import { adminFetchJson, getAdminApiErrorMessage } from "../../lib/apiAdminClient";
-import { boardContentCreativePath, canDeletePost, type BoardContentItem } from "../../lib/boardModel";
+import {
+  boardContentCreativePath,
+  canDeletePost,
+  canRequestApproval,
+  contentStatusLabel,
+  type BoardContentItem,
+} from "../../lib/boardModel";
 
 function errorText(err: unknown): string | null {
   if (!err) return null;
@@ -103,12 +109,12 @@ export function BoardContentSection() {
                   {item.slotAt?.slice(0, 16) || "—"}
                 </button>
                 <AdminDataTableCellMeta>
-                  {item.channel} · {item.status}
+                  {item.channel} · {contentStatusLabel(item)}
                 </AdminDataTableCellMeta>
               </AdminCell>
               <AdminCell column="channel">{item.channel}</AdminCell>
               <AdminCell column="pillar">{item.pillar}</AdminCell>
-              <AdminCell column="status">{item.status}</AdminCell>
+              <AdminCell column="status">{contentStatusLabel(item)}</AdminCell>
             </tr>
           ))
         )}
@@ -117,12 +123,17 @@ export function BoardContentSection() {
         <ContentDrawer
           key={selected.contentId}
           item={selected}
-          error={errorText(calendar.update.error) ?? errorText(calendar.deletePost.error)}
-          busy={calendar.deletePost.isPending}
+          error={
+            errorText(calendar.update.error) ??
+            errorText(calendar.deletePost.error) ??
+            errorText(calendar.requestApproval.error)
+          }
+          busy={calendar.deletePost.isPending || calendar.requestApproval.isPending}
           onClose={() => setSelectedId(null)}
           onSave={(body) => calendar.update.mutate({ contentId: selected.contentId, body })}
           onRender={() => calendar.render.mutate(selected.contentId)}
           onDeletePost={() => calendar.deletePost.mutate(selected.contentId)}
+          onRequestApproval={() => calendar.requestApproval.mutate(selected.contentId)}
         />
       ) : null}
       <AdminEditorSection title="Assisted packs">
@@ -156,6 +167,7 @@ export function ContentDrawer({
   onSave,
   onRender,
   onDeletePost,
+  onRequestApproval,
 }: {
   readonly item: BoardContentItem;
   readonly error: string | null;
@@ -164,6 +176,7 @@ export function ContentDrawer({
   readonly onSave: (body: Record<string, unknown>) => void;
   readonly onRender: () => void;
   readonly onDeletePost: () => void;
+  readonly onRequestApproval?: () => void;
 }) {
   const [copyEn, setCopyEn] = useState(item.copyEn ?? "");
   const [copyZh, setCopyZh] = useState(item.copyZh ?? "");
@@ -192,11 +205,15 @@ export function ContentDrawer({
         <button type="button" className="btn-close" aria-label="Close item" onClick={onClose} />
       </div>
       <p className="small mb-2">
-        Slot {item.slotAt} · {item.status}
+        Slot {item.slotAt} · {contentStatusLabel(item)}
         {item.holdId ? ` · hold ${item.holdId}` : ""}
         {item.platformPostId ? ` · post ${item.platformPostId}` : ""}
         {item.deletedPostId ? ` · deleted post ${item.deletedPostId}` : ""}
       </p>
+      {item.status === "creative" && item.approvalId ? (
+        <p className="small mb-2">Nothing is posted until you approve it. It waits in Approvals as {item.approvalId}.</p>
+      ) : null}
+      {item.lastError ? <p className="small text-danger mb-2">{item.lastError}</p> : null}
       {previewUrl ? (
         <img src={previewUrl} alt="Creative preview" className="img-fluid rounded mb-2" style={{ maxWidth: 240 }} />
       ) : null}
@@ -207,6 +224,11 @@ export function ContentDrawer({
       <div className="d-flex flex-wrap gap-2">
         <button type="button" className="btn btn-sm btn-primary" onClick={() => onSave({ copyEn, copyZh })}>Save copy</button>
         <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onRender}>Re-render</button>
+        {onRequestApproval && canRequestApproval(item) ? (
+          <button type="button" className="btn btn-sm btn-outline-primary" disabled={busy} onClick={onRequestApproval}>
+            Send for approval
+          </button>
+        ) : null}
         <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => onSave({ status: "vetoed" })}>Veto</button>
         {canDeletePost(item) && !confirmDelete ? (
           <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>Delete post</button>

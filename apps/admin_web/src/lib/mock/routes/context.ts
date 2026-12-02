@@ -7,6 +7,7 @@
  * Never enable in a production build: `isAdminMockEnabled()` is the only gate.
  */
 import { messageApprovalsFixture } from "../messageApprovals";
+import { socialApprovalsFixture, socialContentFixture } from "../socialApprovals";
 import type {
   HouseFinanceData,
   FinancePersistedState,
@@ -206,8 +207,8 @@ function initialMockState(): MockState {
     watches: structuredClone(boardWatchesFixture) as BoardWatch[],
     prospects: structuredClone(boardProspectsFixture) as BoardProspect[],
     sequences: {},
-    content: structuredClone(boardContentFixture) as BoardContentItem[],
-    approvals: structuredClone([...boardApprovalsFixture, ...messageApprovalsFixture]) as BoardApproval[],
+    content: structuredClone([...boardContentFixture, ...socialContentFixture]) as BoardContentItem[],
+    approvals: structuredClone([...socialApprovalsFixture, ...boardApprovalsFixture, ...messageApprovalsFixture]) as BoardApproval[],
     settings: structuredClone(boardOverviewFixture.settings) as BoardSettings,
     staging: {
       status: "diverged",

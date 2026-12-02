@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { DateTimeDisplay } from "../ui";
 import { MailPreviewCard } from "./BoardApprovalsList";
-import { isMailPreview, type BoardHold } from "../../lib/boardModel";
+import { BoardSocialPostPreview } from "./BoardSocialPostPreview";
+import { isMailPreview, isSocialPreview, type BoardHold } from "../../lib/boardModel";
 
 export type BoardHoldsListProps = {
   readonly holds: readonly BoardHold[];
@@ -63,7 +64,8 @@ export function BoardHoldsList({
         )}
         <p className="text-muted small">
           These writes already passed the boundaries and will run at the time shown unless you veto.
-          They are not Approvals: you do not need to say yes.
+          They are not Approvals: you do not need to say yes. A Facebook or Instagram post is listed
+          here only after you approved it, while it waits for its slot.
         </p>
         {errorMessage ? <div className="alert alert-danger py-2 small">{errorMessage}</div> : null}
         {isLoading ? <div className="text-muted small">Loading scheduled writes…</div> : null}
@@ -91,9 +93,13 @@ export function BoardHoldsList({
                       <div className="fw-semibold">{hold.summary || hold.op}</div>
                       <div className="small text-muted">
                         {hold.displayName || hold.personaId} · executes in {countdown(hold.executeAt, nowMs)} (
-                        <DateTimeDisplay iso={hold.executeAt} />)
+                        <DateTimeDisplay iso={hold.executeAt} />){hold.approvedBy ? " · approved by you" : ""}
                       </div>
-                      {isMailPreview(hold.preview) ? (
+                      {isSocialPreview(hold.preview) ? (
+                        <div className="mt-2">
+                          <BoardSocialPostPreview preview={hold.preview} nowMs={nowMs} />
+                        </div>
+                      ) : isMailPreview(hold.preview) ? (
                         <div className="mt-2">
                           <MailPreviewCard preview={hold.preview} onOpenThread={onOpenMailThread} />
                         </div>

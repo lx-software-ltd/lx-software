@@ -5,8 +5,10 @@ import {
   approvalEditableFields,
   isMailPreview,
   isPhishingPreview,
+  isSocialPreview,
   memberLabel,
   PHASE_LABELS,
+  socialSlotPassed,
   type BoardApproval,
   type BoardApprovalPreview,
   type BoardMailPreview,
@@ -16,6 +18,7 @@ import {
 import { BOARD_MAX_APPROVAL_NOTE_LEN } from "../../lib/contracts/generated";
 import type { ApprovalDecisionVariables } from "../../hooks/useBoardApprovals";
 import { BoardCopyableId } from "./BoardCopyableId";
+import { BoardSocialPostPreview } from "./BoardSocialPostPreview";
 
 export type BoardApprovalsListProps = {
   readonly approvals: readonly BoardApproval[];
@@ -74,6 +77,13 @@ function hasMessagePreview(preview: BoardApprovalPreview | undefined): boolean {
   if (isMailPreview(preview)) return true;
   if (!preview || !("to" in preview) || !Array.isArray(preview.to)) return false;
   return (preview as { kind?: string }).kind === "meta" && preview.to.length > 0;
+}
+
+/** A post says what approving does: it is scheduled for its slot, or goes out now when the slot has passed. */
+function approveLabel(a: BoardApproval, isEditing: boolean, nowMs: number): string {
+  if (isEditing) return "Approve edited";
+  if (!isSocialPreview(a.preview)) return "Approve";
+  return socialSlotPassed(String(a.arguments.slotAt ?? a.preview.slotAt), nowMs) ? "Approve and publish now" : "Approve and schedule";
 }
 
 function phoneLinkOf(preview: BoardMailPreview): string {
@@ -146,6 +156,7 @@ export function BoardApprovalsList({
   const [rawJsonMode, setRawJsonMode] = useState(false);
   const [argsDraft, setArgsDraft] = useState("");
   const [argsError, setArgsError] = useState<string | null>(null);
+  const [nowMs] = useState(() => Date.now());
 
   const pending = useMemo(() => approvals.filter((a) => a.status === "pending"), [approvals]);
   const decided = useMemo(
@@ -228,7 +239,7 @@ export function BoardApprovalsList({
               from meeting{a.context.phase ? ` (${PHASE_LABELS[a.context.phase] ?? a.context.phase})` : ""}
             </button>
           ) : (
-            <span>from chat</span>
+            <span>{isSocialPreview(a.preview) ? "from the content calendar" : "from chat"}</span>
           )}
         </div>
         {a.reason ? (
@@ -252,6 +263,11 @@ export function BoardApprovalsList({
         {editingArgsId !== a.approvalId && isPhishingPreview(a.preview) ? (
           <div className="mt-2">
             <PhishingPreviewCard preview={a.preview} />
+          </div>
+        ) : null}
+        {editingArgsId !== a.approvalId && isSocialPreview(a.preview) ? (
+          <div className="mt-2">
+            <BoardSocialPostPreview preview={a.preview} isPending={isPending} nowMs={nowMs} />
           </div>
         ) : null}
         {editingArgsId !== a.approvalId && a.preview && !isMailPreview(a.preview) && !isPhishingPreview(a.preview) && "error" in a.preview ? (
@@ -300,7 +316,7 @@ export function BoardApprovalsList({
               </>
             )}
           </div>
-        ) : hasMessagePreview(a.preview) || isPhishingPreview(a.preview) ? null : (
+        ) : hasMessagePreview(a.preview) || isPhishingPreview(a.preview) || isSocialPreview(a.preview) ? null : (
           <div className="mt-2">
             <ArgumentsTable args={a.arguments} />
           </div>
@@ -319,7 +335,7 @@ export function BoardApprovalsList({
             <div className="d-flex flex-wrap gap-2">
               <button type="button" className="btn btn-sm btn-success" disabled={isDeciding} onClick={() => approve(a)}>
                 <i className="bi bi-check2 me-1" aria-hidden="true" />
-                {editingArgsId === a.approvalId ? "Approve edited" : "Approve"}
+                {approveLabel(a, editingArgsId === a.approvalId, nowMs)}
               </button>
               <button
                 type="button"
@@ -353,6 +369,11 @@ export function BoardApprovalsList({
               </span>
             ) : null}
             {a.errorMessage ? <span className="text-danger">{a.errorMessage}</span> : null}
+            {a.result && a.result.scheduled === true && typeof a.result.executeAt === "string" ? (
+              <span>
+                goes out <DateTimeDisplay iso={a.result.executeAt} />
+              </span>
+            ) : null}
             {a.result && typeof a.result.url === "string" ? (
               <a href={a.result.url} target="_blank" rel="noreferrer">
                 open result <i className="bi bi-box-arrow-up-right" aria-hidden="true" />
@@ -384,8 +405,9 @@ export function BoardApprovalsList({
         </div>
         <p className="text-muted small">
           Members at the <strong>Propose</strong> level queue their writes here instead of doing them, and emails to
-          anyone outside your allow-list land here even at <strong>Act</strong>. Approving runs the action exactly as
-          shown (edit it first if you want to change it); rejecting tells the member why.
+          anyone outside your allow-list land here even at <strong>Act</strong>. Every Facebook and Instagram post waits
+          here at any level. Approving runs the action exactly as shown (edit it first if you want to change it);
+          rejecting tells the member why.
         </p>
         {errorMessage ? <div className="alert alert-danger py-2 small">{errorMessage}</div> : null}
         {isLoading ? (

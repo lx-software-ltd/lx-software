@@ -205,6 +205,19 @@
   font-family: inherit;
 }
 
+.board-social-creative {
+  display: block;
+  width: 10rem;
+  max-width: 40vw;
+  height: auto;
+  background: var(--bs-body-bg);
+}
+
+.board-social-creative-missing {
+  width: 10rem;
+  max-width: 40vw;
+}
+
 .board-markdown pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
