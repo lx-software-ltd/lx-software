@@ -842,15 +842,17 @@ matching row wins:
 | Company | `Organization` | `Project` |
 |---------|----------------|-----------|
 | Siu Tin Dei | `LX Software` | `Siu Tin Dei` |
+| Finding Alpha | `LX Software` | `Finding Alpha` |
 | Evolve Sprouts | `Evolve Sprouts` | any |
 | LX Software | `LX Software` | anything else |
 
 Untagged resources land in **Unallocated**. AWS's invoice PDF is one
 account total; the internal split is **LX Software → Dashboard → AWS**
 (`GET /v1/admin/aws/usage`, last complete UTC month by default) and **Download
-allocation PDF** (`GET /v1/admin/aws/usage/pdf`). Keep tagging new stacks with
-`cdk.Tags` and never rotate the tag keys (Cost Explorer only groups by
-activated tags; a key change orphans history).
+allocation PDF** (`GET /v1/admin/aws/usage/pdf`). The card lists LX Software,
+Evolve Sprouts, Siu Tin Dei, Finding Alpha, then Unallocated. Keep tagging new
+stacks with `cdk.Tags` and never rotate the tag keys (Cost Explorer only groups
+by activated tags; a key change orphans history).
 
 ### Schedules and invoke permissions
 

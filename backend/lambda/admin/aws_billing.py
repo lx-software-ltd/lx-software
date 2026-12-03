@@ -2,13 +2,14 @@
 
 LX Software pays one AWS invoice for this account. Cost Explorer UnblendedCost
 grouped by the active cost-allocation tags ``Organization`` and ``Project`` is
-the source of the company split (Siu Tin Dei, Evolve Sprouts, LX Software).
+the source of the company split (Siu Tin Dei, Finding Alpha, Evolve Sprouts, LX Software).
 AWS's own invoice PDF is still one account total; ``GET /v1/admin/aws/usage/pdf`` is
 the internal allocation PDF.
 
 Tag map (first matching company in ``contracts/aws-billing.json`` wins):
 
 - Organization=LX Software and Project=Siu Tin Dei → Siu Tin Dei
+- Organization=LX Software and Project=Finding Alpha → Finding Alpha
 - Organization=Evolve Sprouts → Evolve Sprouts
 - Organization=LX Software (any other Project) → LX Software
 - anything else (Personal, untagged) → Unallocated
@@ -37,9 +38,17 @@ UNALLOCATED_ID = "unallocated"
 UNALLOCATED_LABEL = "Unallocated"
 OWNER_LABELS: dict[str, str] = {
     "siuTinDei": "Siu Tin Dei",
+    "findingAlpha": "Finding Alpha",
     "lxSoftware": "LX Software",
     "evolveSprouts": "Evolve Sprouts",
 }
+# Dashboard and allocation PDF order. Catalog row order still controls matching.
+_DISPLAY_ORDER: tuple[str, ...] = (
+    "lxSoftware",
+    "evolveSprouts",
+    "siuTinDei",
+    "findingAlpha",
+)
 _MAX_RANGE_DAYS = 93
 _DATE_FMT = "%Y-%m-%d"
 
@@ -183,6 +192,24 @@ def _catalog_companies() -> list[dict[str, Any]]:
     return out
 
 
+def _ordered_company_ids(buckets: dict[str, dict[str, Any]]) -> list[str]:
+    """Catalog companies in display order, then other extras, Unallocated last."""
+    catalog_ids = {row["id"] for row in _catalog_companies()}
+    ordered = [cid for cid in _DISPLAY_ORDER if cid in buckets]
+    extras = [cid for cid in buckets if cid not in ordered and cid != UNALLOCATED_ID]
+    extras.sort(
+        key=lambda cid: (
+            0 if cid in catalog_ids else 1,
+            -float(buckets[cid]["usd"]),
+            cid,
+        )
+    )
+    ordered.extend(extras)
+    if UNALLOCATED_ID in buckets:
+        ordered.append(UNALLOCATED_ID)
+    return ordered
+
+
 def split_groups(groups: list[dict[str, Any]]) -> dict[str, Any]:
     buckets = {row["id"]: row for row in _catalog_companies()}
     for group in groups:
@@ -202,19 +229,14 @@ def split_groups(groups: list[dict[str, Any]]) -> dict[str, Any]:
         projects = bucket["projects"]
         projects[project_key] = float(projects.get(project_key) or 0) + usd
     total = sum(float(row["usd"]) for row in buckets.values())
-    ordered_ids = [row["id"] for row in _catalog_companies()]
-    extra_ids = [cid for cid in buckets if cid not in ordered_ids]
-    extra_ids.sort(key=lambda cid: (-float(buckets[cid]["usd"]), cid))
     companies: list[dict[str, Any]] = []
-    for company_id in ordered_ids + extra_ids:
+    for company_id in _ordered_company_ids(buckets):
         bucket = buckets[company_id]
         usd = round(float(bucket["usd"]), 2)
         share = (usd / total) if total else 0.0
         project_rows = [
             {"id": name, "label": name, "usd": round(amount, 2)}
-            for name, amount in sorted(
-                bucket["projects"].items(), key=lambda item: (-item[1], item[0])
-            )
+            for name, amount in sorted(bucket["projects"].items(), key=lambda item: (-item[1], item[0]))
             if abs(amount) >= 0.005
         ]
         companies.append(
@@ -240,9 +262,7 @@ def fetch_usage(
 ) -> dict[str, Any]:
     start, end_inclusive, ce_end = resolve_range(from_day, to_day)
     try:
-        groups = _collect_groups(
-            ce or _ce(), start.strftime(_DATE_FMT), ce_end.strftime(_DATE_FMT)
-        )
+        groups = _collect_groups(ce or _ce(), start.strftime(_DATE_FMT), ce_end.strftime(_DATE_FMT))
     except ClientError as exc:
         message = exc.response.get("Error", {}).get("Message", str(exc))
         raise AwsBillingError(f"Cost Explorer: {message}") from exc
@@ -291,16 +311,12 @@ def render_allocation_pdf(payload: dict[str, Any]) -> bytes:
             continue
         usd = float(company.get("usd") or 0)
         share = float(company.get("share") or 0) * 100
-        lines.append(
-            f"{company.get('label') or company.get('id')}  USD {usd:.2f}  ({share:.1f}%)"
-        )
+        lines.append(f"{company.get('label') or company.get('id')}  USD {usd:.2f}  ({share:.1f}%)")
         projects = _g if isinstance(_g := company.get("projects"), list) else []
         for project in projects:
             if not isinstance(project, dict):
                 continue
-            lines.append(
-                f"  {project.get('label') or project.get('id')}  USD {float(project.get('usd') or 0):.2f}"
-            )
+            lines.append(f"  {project.get('label') or project.get('id')}  USD {float(project.get('usd') or 0):.2f}")
         lines.append("")
     return board_invoice_pdf.render_text_pdf(lines)
 

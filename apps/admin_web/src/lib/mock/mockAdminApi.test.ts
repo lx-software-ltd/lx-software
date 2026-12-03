@@ -64,9 +64,13 @@ describe("mockAdminFetch", () => {
     expect(body.from).toBe("2026-07-01");
     expect(body.to).toBe("2026-07-31");
     expect(body.payer.id).toBe("lxSoftware");
-    expect(body.companies.map((row) => row.id)).toEqual(
-      expect.arrayContaining(["siuTinDei", "evolveSprouts", "lxSoftware"]),
-    );
+    expect(body.companies.map((row) => row.id)).toEqual([
+      "lxSoftware",
+      "evolveSprouts",
+      "siuTinDei",
+      "findingAlpha",
+      "unallocated",
+    ]);
     const pdf = await mockAdminFetch("/v1/admin/aws/usage/pdf");
     expect(pdf.ok).toBe(true);
     expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
