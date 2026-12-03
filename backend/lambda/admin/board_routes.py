@@ -58,13 +58,11 @@ ALLOW_LIST_EMAIL_RE = re.compile(r"^(?:[a-z0-9._%+\-]+)?@[a-z0-9.\-]+\.[a-z]{2,}
 ALLOW_LIST_PHONE_RE = re.compile(r"^\+?\d{8,15}$")
 
 
-def handle_board_route(
-    event: dict[str, Any], method: str, path: str, user_sub: str | None
-) -> dict[str, Any] | None:
+def handle_board_route(event: dict[str, Any], method: str, path: str, user_sub: str | None) -> dict[str, Any] | None:
     """Return a response for board routes, or None when the path is not ours."""
     if path != BOARD_BASE_PATH and not path.startswith(BOARD_BASE_PATH + "/"):
         return None
-    rest = [p for p in path[len(BOARD_BASE_PATH):].split("/") if p]
+    rest = [p for p in path[len(BOARD_BASE_PATH) :].split("/") if p]
 
     if not rest:
         if method == "GET":
@@ -220,6 +218,7 @@ def handle_board_route(
 
     if head == "messages":
         import board_routes_messages
+
         return board_routes_messages.handle(event, method, rest, user_sub)
 
     return not_found()
@@ -638,7 +637,9 @@ def validate_settings(body: Any, current: dict[str, Any]) -> dict[str, Any]:
     if "boundaries" in body:
         if not isinstance(body.get("boundaries"), dict):
             raise ValueError("boundaries must be an object")
-        out["boundaries"] = board_store.normalize_boundaries({**(current.get("boundaries") or {}), **body["boundaries"]})
+        out["boundaries"] = board_store.normalize_boundaries(
+            {**(current.get("boundaries") or {}), **body["boundaries"]}
+        )
     return out
 
 
@@ -691,18 +692,20 @@ def _staff_route(event: dict[str, Any], method: str, rest: list[str], user_sub: 
                 return _json_response(400, {"message": str(exc)})
             board_store.save_staff_override(table, seat_id, patch)
             _audit(user_sub, "BOARD_STAFF_PUT", seat_id, event)
-            return _json_response(200, {"seat": next((s for s in board_staff.seats(table) if s["id"] == seat_id), None)})
+            return _json_response(
+                200, {"seat": next((s for s in board_staff.seats(table) if s["id"] == seat_id), None)}
+            )
         if method == "DELETE":
             board_store.delete_staff_override(table, seat_id)
             _audit(user_sub, "BOARD_STAFF_RESET", seat_id, event)
-            return _json_response(200, {"seat": next((s for s in board_staff.seats(table) if s["id"] == seat_id), None)})
+            return _json_response(
+                200, {"seat": next((s for s in board_staff.seats(table) if s["id"] == seat_id), None)}
+            )
         return method_not_allowed()
     return not_found()
 
 
-def _owner_revision_event_ref(
-    table: Any, body: dict[str, Any]
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+def _owner_revision_event_ref(table: Any, body: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Build ``eventRef`` from ``prNumber`` or an engineer ``pr`` brief that cites ``PR #n``."""
     pr_raw = body.get("prNumber")
     issue_raw = body.get("issueNumber")
@@ -715,12 +718,11 @@ def _owner_revision_event_ref(
             return None, _json_response(400, {"message": "prNumber must be an integer"})
         if pr_number <= 0:
             return None, _json_response(400, {"message": "prNumber must be a positive integer"})
-    elif board_code.is_engineer_owner_seat(str(body.get("assignee") or "")) and str(
-        body.get("deliverableType") or ""
-    ) == "pr":
-        hinted_pr, hinted_issue = board_code.parse_owner_revision_mention(
-            str(body.get("brief") or "")
-        )
+    elif (
+        board_code.is_engineer_owner_seat(str(body.get("assignee") or ""))
+        and str(body.get("deliverableType") or "") == "pr"
+    ):
+        hinted_pr, hinted_issue = board_code.parse_owner_revision_mention(str(body.get("brief") or ""))
         if hinted_pr:
             pr_number = hinted_pr
             if issue_raw in (None, "") and hinted_issue:
@@ -751,7 +753,9 @@ def _tasks_route(event: dict[str, Any], method: str, rest: list[str], user_sub: 
                 limit = 100
             limit = max(1, min(200, limit))
             tasks = board_staff.list_tasks_for_api(table, status=status, assignee=assignee, limit=limit)
-            return _json_response(200, {"tasks": [board_staff.public_task(t) for t in tasks], "counts": board_staff.staff_counts(table)})
+            return _json_response(
+                200, {"tasks": [board_staff.public_task(t) for t in tasks], "counts": board_staff.staff_counts(table)}
+            )
         if method == "POST":
             if not board_staff.enabled(settings):
                 return _staff_disabled()
@@ -770,9 +774,7 @@ def _tasks_route(event: dict[str, Any], method: str, rest: list[str], user_sub: 
                 if open_task and open_task.get("status") in board_staff.NON_TERMINAL_STATUSES:
                     return _json_response(409, {"message": "A staff task is already working on that action"})
             try:
-                brief = board_code.append_owner_revision_brief(
-                    str(body.get("brief") or ""), event_ref
-                )
+                brief = board_code.append_owner_revision_brief(str(body.get("brief") or ""), event_ref)
                 task = board_staff.create_task(
                     table,
                     settings,
@@ -1030,7 +1032,11 @@ def _watchlist_route(event: dict[str, Any], method: str, rest: list[str], user_s
         return method_not_allowed()
     if len(rest) == 2 and rest[1] == "suppressed":
         suppress_body = _parse_json_body(event) if method in ("POST", "DELETE") else None
-        hosts = [str(h) for h in ((suppress_body or {}).get("hosts") or []) if str(h).strip()] if isinstance(suppress_body, dict) else []
+        hosts = (
+            [str(h) for h in ((suppress_body or {}).get("hosts") or []) if str(h).strip()]
+            if isinstance(suppress_body, dict)
+            else []
+        )
         if method == "GET":
             return _json_response(200, {"suppressedHosts": board_watch.suppressed_hosts(table)})
         if method in ("POST", "DELETE"):
@@ -1040,7 +1046,12 @@ def _watchlist_route(event: dict[str, Any], method: str, rest: list[str], user_s
                 current = board_watch.suppress_hosts(table, hosts, name="owner")
             else:
                 current = board_watch.unsuppress_hosts(table, hosts)
-            _audit(user_sub, "BOARD_WATCH_SUPPRESS" if method == "POST" else "BOARD_WATCH_UNSUPPRESS", ",".join(hosts)[:200], event)
+            _audit(
+                user_sub,
+                "BOARD_WATCH_SUPPRESS" if method == "POST" else "BOARD_WATCH_UNSUPPRESS",
+                ",".join(hosts)[:200],
+                event,
+            )
             return _json_response(200, {"suppressedHosts": current})
         return method_not_allowed()
     if len(rest) == 2:
@@ -1194,57 +1205,9 @@ def _outreach_route(event: dict[str, Any], method: str, rest: list[str], user_su
 def _content_route(event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
     if not board_staff.env_enabled():
         return _staff_disabled()
-    import board_content
+    import board_content_http
 
-    try:
-        return _content_dispatch(board_content, event, method, rest, user_sub)
-    except board_content.ContentError as exc:
-        return _json_response(400, {"message": str(exc)})
-    except KeyError:
-        return _json_response(404, {"message": "Content not found"})
-
-
-def _content_dispatch(content: Any, event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
-    table = board_store.records_table()
-    settings = board_store.load_settings(table)
-    qs = parse_qs(event.get("rawQueryString") or "")
-
-    def saved(doc: dict[str, Any], audit: str) -> dict[str, Any]:
-        _audit(user_sub, audit, str(doc.get("contentId") or ""), event)
-        return _json_response(200, {"item": content.public_row(doc)})
-
-    if len(rest) == 1 and method == "GET":
-        status, start, end = ((qs.get(k) or [""])[0] for k in ("status", "from", "to"))
-        rows = content.list_for_api(table, status=status or None, start=start, end=end)
-        return _json_response(200, {"items": rows, "assisted": content.assisted_due(table, settings)})
-    if len(rest) == 1 and method == "POST":
-        doc = content.render_item(table, content.upsert_item(table, _parse_json_body(event), status="drafted"))
-        return saved(content.schedule_publish(table, settings, doc), "BOARD_CONTENT_CREATE")
-    if len(rest) == 1:
-        return method_not_allowed()
-    row = board_store.get_content(table, rest[1])
-    if not row:
-        raise KeyError(rest[1])
-    if len(rest) == 2 and method == "GET":
-        return _json_response(200, {"item": content.public_row(row)})
-    if len(rest) == 2 and method == "PUT":
-        return saved(content.owner_put(table, rest[1], _parse_json_body(event)), "BOARD_CONTENT_PUT")
-    if len(rest) == 2:
-        return method_not_allowed()
-    if len(rest) == 3 and rest[2] == "delete-post" and method == "POST":
-        return saved(content.delete_post(table, rest[1]), "BOARD_CONTENT_DELETE_POST")
-    if len(rest) == 3 and rest[2] == "render" and method == "POST":
-        return saved(content.render_item(table, row), "BOARD_CONTENT_RENDER")
-    if len(rest) == 4 and rest[2] == "creative" and method == "GET":
-        try:
-            index = int(rest[3])
-        except ValueError:
-            return not_found()
-        keys = list(row.get("creativeKeys") or [])
-        if index < 0 or index >= len(keys):
-            return _json_response(404, {"message": "Creative not found"})
-        return _json_response(200, {"url": content.presigned_url(str(keys[index])), "key": keys[index]})
-    return not_found()
+    return board_content_http.content_route(event, method, rest, user_sub)
 
 
 def _code_route(event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
@@ -1307,7 +1270,9 @@ def _catalog_route(event: dict[str, Any], method: str, rest: list[str], user_sub
             out = board_catalog_import.owner_requeue(table, _parse_json_body(event))
         except board_catalog_import.CatalogImportError as exc:
             return _json_response(409, {"message": str(exc)})
-        _audit(user_sub, "BOARD_CATALOG_REQUEUE", str(out.get("taskId") or out.get("task", {}).get("taskId") or ""), event)
+        _audit(
+            user_sub, "BOARD_CATALOG_REQUEUE", str(out.get("taskId") or out.get("task", {}).get("taskId") or ""), event
+        )
         return _json_response(200, out)
     if len(rest) == 2 and rest[1] == "reimport" and method == "POST":
         try:
@@ -1392,7 +1357,15 @@ def _catalog_route(event: dict[str, Any], method: str, rest: list[str], user_sub
             return _json_response(400, {"message": str(exc)})
         _audit(user_sub, "BOARD_CATALOG_CANDIDATE_ADD", str(out.get("candidateId") or ""), event)
         if out.get("skipped"):
-            return _json_response(200, {"candidate": None, "skipped": True, "reason": out.get("reason"), "candidateId": out.get("candidateId")})
+            return _json_response(
+                200,
+                {
+                    "candidate": None,
+                    "skipped": True,
+                    "reason": out.get("reason"),
+                    "candidateId": out.get("candidateId"),
+                },
+            )
         return _json_response(201, {"candidate": out})
     if len(rest) == 3 and rest[1] == "candidates" and rest[2] == "bulk" and method == "POST":
         import board_catalog_candidates
@@ -1438,7 +1411,9 @@ def _catalog_route(event: dict[str, Any], method: str, rest: list[str], user_sub
         }
         invoked = board_async.try_invoke_event(payload)
         if not invoked:
-            _log_event("warning", tag="board_catalog_discovery_enqueue_deferred", reason="invoke_timeout_or_unavailable")
+            _log_event(
+                "warning", tag="board_catalog_discovery_enqueue_deferred", reason="invoke_timeout_or_unavailable"
+            )
         _audit(user_sub, "BOARD_CATALOG_DISCOVERY", "run", event)
         return _json_response(200, {"ok": True, "queued": True, "invoked": invoked})
     return not_found()

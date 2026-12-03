@@ -388,3 +388,61 @@ class PublicBoardWriteTests(BoardTestCase):
         self.assertEqual(status, 403)
         self.assertEqual(body["message"], "Forbidden")
         self.assertEqual(body["reason"], "not_allowlisted")
+
+    def test_full_scope_removes_a_closed_content_row(self) -> None:
+        import board_content
+        import board_store
+
+        table = board_store.records_table()
+        published = board_content.upsert_item(
+            table,
+            {"channel": "facebook", "slotAt": "2026-11-05T02:00:00Z", "copyEn": "Old"},
+            status="published",
+        )
+        path = f"/v1/partner/siutindei/board/content/{published['contentId']}"
+        status, body = self.public_call(path, "DELETE", scopes="siutindei-board-ops")
+        self.assertEqual(status, 403)
+        self.assertEqual(body["reason"], "scope")
+        self.assertIsNotNone(board_store.get_content(table, published["contentId"]))
+        status, body = self.public_call(path, "DELETE", scopes="siutindei-board-full", write="0")
+        self.assertEqual(status, 403)
+        self.assertEqual(body["reason"], "key_read_only")
+        status, body = self.public_call(path, "DELETE", scopes="siutindei-board-full")
+        self.assertEqual(status, 200, msg=body)
+        self.assertEqual(body["ok"], True)
+        self.assertIsNone(board_store.get_content(table, published["contentId"]))
+        waiting = board_content.upsert_item(
+            table,
+            {"channel": "instagram_story", "slotAt": "2026-12-02T06:00:00Z", "copyEn": "Keep"},
+            status="scheduled",
+        )
+        status, body = self.public_call(
+            f"/v1/partner/siutindei/board/content/{waiting['contentId']}",
+            "DELETE",
+            scopes="siutindei-board-full",
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("no live post", body["message"])
+        live = board_content.upsert_item(
+            table,
+            {"channel": "facebook", "slotAt": "2026-11-07T02:00:00Z", "copyEn": "Live"},
+            status="published",
+        )
+        live["platformPostId"] = "fb-live"
+        board_store.put_content(table, live)
+        status, body = self.public_call(
+            f"/v1/partner/siutindei/board/content/{live['contentId']}",
+            "DELETE",
+            scopes="siutindei-board-full",
+        )
+        self.assertEqual(status, 400)
+        kept = board_store.get_content(table, live["contentId"])
+        self.assertIsNotNone(kept)
+        assert kept is not None
+        self.assertEqual(kept["platformPostId"], "fb-live")
+        status, body = self.public_call(
+            "/v1/partner/siutindei/board/content/missing",
+            "DELETE",
+            scopes="siutindei-board-full",
+        )
+        self.assertEqual(status, 404)

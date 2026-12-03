@@ -223,4 +223,5 @@ export const ROUTES: readonly AdminApiRoute[] = [
   { path: "/v1/admin/finance/history", methods: [GET], auth: "jwt" },
   { path: "/v1/partner/finance/history", methods: [GET], auth: "apiKey", throttle: HISTORY_READ_THROTTLE },
   { path: "/v1/admin/finance/move-expense", methods: [POST], auth: "jwt" },
+  { path: "/v1/admin/siutindei/board/content/{id}", methods: [DELETE], auth: "jwt" },
 ];

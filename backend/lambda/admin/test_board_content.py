@@ -318,6 +318,98 @@ class ContentTests(BoardTestCase):
         self.assertIn("Instagram", str(ctx.exception))
         self.assertEqual(_nn(board_store.get_content(self.table, ig["contentId"]))["status"], "published")
 
+    def test_remove_item_keeps_a_live_published_post(self) -> None:
+        import board_content_remove
+
+        quiet = board_content.upsert_item(
+            self.table,
+            {"channel": "facebook", "slotAt": "2026-11-05T02:00:00Z", "copyEn": "Old"},
+            status="published",
+        )
+        manual = board_content.upsert_item(
+            self.table,
+            {"channel": "instagram", "slotAt": "2026-11-06T02:00:00Z", "copyEn": "By hand"},
+            status="published",
+        )
+        manual["platformPostId"] = "manual"
+        board_store.put_content(self.table, manual)
+        live = board_content.upsert_item(
+            self.table,
+            {"channel": "facebook", "slotAt": "2026-11-07T02:00:00Z", "copyEn": "Live"},
+            status="published",
+        )
+        live["platformPostId"] = "fb-live"
+        board_store.put_content(self.table, live)
+        vetoed = board_content.upsert_item(
+            self.table,
+            {"channel": "instagram", "slotAt": "2026-11-08T02:00:00Z", "copyEn": "No"},
+            status="vetoed",
+        )
+        vetoed["platformPostId"] = "ig-gone"
+        board_store.put_content(self.table, vetoed)
+        waiting = board_content.upsert_item(
+            self.table,
+            {"channel": "instagram_story", "slotAt": "2026-12-02T06:00:00Z", "copyEn": "Keep"},
+            status="scheduled",
+        )
+        board_content_remove.remove_item(self.table, quiet["contentId"])
+        board_content_remove.remove_item(self.table, manual["contentId"])
+        board_content_remove.remove_item(self.table, vetoed["contentId"])
+        self.assertIsNone(board_store.get_content(self.table, quiet["contentId"]))
+        self.assertIsNone(board_store.get_content(self.table, manual["contentId"]))
+        self.assertIsNone(board_store.get_content(self.table, vetoed["contentId"]))
+        with self.assertRaises(board_content.ContentError):
+            board_content_remove.remove_item(self.table, live["contentId"])
+        self.assertEqual(_nn(board_store.get_content(self.table, live["contentId"]))["platformPostId"], "fb-live")
+        with self.assertRaises(board_content.ContentError):
+            board_content_remove.remove_item(self.table, waiting["contentId"])
+        with self.assertRaises(KeyError):
+            board_content_remove.remove_item(self.table, "missing")
+
+    def test_remove_item_refuses_when_the_row_changes(self) -> None:
+        import board_content_remove
+
+        doc = board_content.upsert_item(
+            self.table,
+            {"channel": "facebook", "slotAt": "2026-11-05T02:00:00Z", "copyEn": "Old"},
+            status="published",
+        )
+        original = self.table.delete_item
+
+        def delete_item(
+            Key: dict[str, Any],
+            ConditionExpression: str | None = None,
+            ExpressionAttributeNames: dict[str, str] | None = None,
+            ExpressionAttributeValues: dict[str, Any] | None = None,
+            **_: Any,
+        ) -> dict[Any, Any]:
+            row = self.table.items[self.table._key(Key)]
+            row["status"] = "published"
+            row["platformPostId"] = "fb-live"
+            return original(
+                Key,
+                ConditionExpression=ConditionExpression,
+                ExpressionAttributeNames=ExpressionAttributeNames,
+                ExpressionAttributeValues=ExpressionAttributeValues,
+            )
+
+        self.table.delete_item = delete_item  # type: ignore[assignment]
+        with self.assertRaises(board_content.ContentError) as ctx:
+            board_content_remove.remove_item(self.table, doc["contentId"])
+        self.assertIn("changed", str(ctx.exception))
+        self.assertEqual(_nn(board_store.get_content(self.table, doc["contentId"]))["platformPostId"], "fb-live")
+
+    def test_owner_jwt_removes_a_vetoed_row(self) -> None:
+        doc = board_content.upsert_item(
+            self.table,
+            {"channel": "facebook", "slotAt": "2026-11-05T02:00:00Z", "copyEn": "Old"},
+            status="vetoed",
+        )
+        status, body = self.call(f"/v1/admin/siutindei/board/content/{doc['contentId']}", "DELETE")
+        self.assertEqual(status, 200, msg=body)
+        self.assertEqual(body["ok"], True)
+        self.assertIsNone(board_store.get_content(self.table, doc["contentId"]))
+
     def test_stage_items_are_merged_into_task_finish(self) -> None:
         task = board_staff.create_task(
             self.table,

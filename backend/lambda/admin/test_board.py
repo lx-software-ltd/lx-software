@@ -148,8 +148,25 @@ class FakeTable:
         self.items[key] = dict(Item)
         return {}
 
-    def delete_item(self, Key: dict[str, Any], **_: Any) -> dict:
-        self.items.pop(self._key(Key), None)
+    def delete_item(
+        self,
+        Key: dict[str, Any],
+        ConditionExpression: str | None = None,
+        ExpressionAttributeNames: dict[str, str] | None = None,
+        ExpressionAttributeValues: dict[str, Any] | None = None,
+        **_: Any,
+    ) -> dict:
+        key = self._key(Key)
+        item = self.items.get(key)
+        if ConditionExpression is not None and not self._evaluate(
+            ConditionExpression,
+            item or {},
+            ExpressionAttributeNames or {},
+            ExpressionAttributeValues or {},
+        ):
+            raise self._conditional_error()
+        if item is not None:
+            self.items.pop(key, None)
         return {}
 
     def query(

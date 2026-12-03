@@ -113,8 +113,13 @@ class PathClassTests(unittest.TestCase):
             # allowed beside that list, not by editing it.
             self.assertTrue(board_public_api.write_blocked("POST", posts))
             self.assertTrue(board_public_api.write_blocked("DELETE", posts + "/li_abc"))
-            self.assertTrue(board_public_api.write_blocked("POST", board_public_api.PUBLIC_BOARD_PREFIX + "/content/c1/delete-post"))
-            self.assertFalse(board_public_api.write_blocked("PUT", board_public_api.PUBLIC_BOARD_PREFIX + "/content/c1"))
+            content_item = board_public_api.PUBLIC_BOARD_PREFIX + "/content/c1"
+            self.assertTrue(board_public_api.write_blocked("POST", content_item + "/delete-post"))
+            self.assertFalse(board_public_api.write_blocked("PUT", content_item))
+            self.assertFalse(board_public_api.write_blocked("DELETE", content_item))
+            self.assertIsNone(board_public_api.write_deny_reason("DELETE", content_item, write_ctx, full))
+            self.assertEqual(board_public_api.write_deny_reason("DELETE", content_item, write_ctx, ops), "scope")
+            self.assertEqual(board_public_api.write_deny_reason("DELETE", content_item, read_ctx, full), "key_read_only")
             self.assertIsNone(
                 board_public_api.write_deny_reason("POST", posts, write_ctx, linkedin)
             )
