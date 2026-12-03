@@ -1775,6 +1775,19 @@ paths:
                 $ref: "#/components/schemas/Object"
         default:
           $ref: "#/components/responses/Problem"
+    delete:
+      summary: id
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: JSON object. Field names are snake_case.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Object"
+        default:
+          $ref: "#/components/responses/Problem"
   "/v1/admin/siutindei/board/content/{id}/render":
     parameters:
       - name: id

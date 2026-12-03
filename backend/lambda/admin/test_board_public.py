@@ -422,7 +422,21 @@ class PublicBoardWriteTests(BoardTestCase):
             scopes="siutindei-board-full",
         )
         self.assertEqual(status, 400)
-        self.assertIn("published or vetoed", body["message"])
+        self.assertIn("no live post", body["message"])
+        live = board_content.upsert_item(
+            table,
+            {"channel": "facebook", "slotAt": "2026-11-07T02:00:00Z", "copyEn": "Live"},
+            status="published",
+        )
+        live["platformPostId"] = "fb-live"
+        board_store.put_content(table, live)
+        status, body = self.public_call(
+            f"/v1/partner/siutindei/board/content/{live['contentId']}",
+            "DELETE",
+            scopes="siutindei-board-full",
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(board_store.get_content(table, live["contentId"])["platformPostId"], "fb-live")
         status, body = self.public_call(
             "/v1/partner/siutindei/board/content/missing",
             "DELETE",

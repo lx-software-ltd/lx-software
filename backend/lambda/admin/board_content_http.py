@@ -1,0 +1,70 @@
+"""HTTP for the content calendar. Kept out of board_routes so that file can stay formatted."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs
+
+import board_content
+import board_content_remove
+import board_store
+from http_common import _audit, _json_response, _parse_json_body, method_not_allowed, not_found
+
+
+def content_route(event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
+    try:
+        return _dispatch(event, method, rest, user_sub)
+    except board_content.ContentError as exc:
+        return _json_response(400, {"message": str(exc)})
+    except KeyError:
+        return _json_response(404, {"message": "Content not found"})
+
+
+def _dispatch(event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
+    table = board_store.records_table()
+    settings = board_store.load_settings(table)
+    qs = parse_qs(event.get("rawQueryString") or "")
+
+    def saved(doc: dict[str, Any], audit: str) -> dict[str, Any]:
+        _audit(user_sub, audit, str(doc.get("contentId") or ""), event)
+        return _json_response(200, {"item": board_content.public_row(doc)})
+
+    if len(rest) == 1 and method == "GET":
+        status, start, end = ((qs.get(k) or [""])[0] for k in ("status", "from", "to"))
+        rows = board_content.list_for_api(table, status=status or None, start=start, end=end)
+        return _json_response(200, {"items": rows, "assisted": board_content.assisted_due(table, settings)})
+    if len(rest) == 1 and method == "POST":
+        doc = board_content.render_item(
+            table, board_content.upsert_item(table, _parse_json_body(event), status="drafted")
+        )
+        return saved(board_content.schedule_publish(table, settings, doc), "BOARD_CONTENT_CREATE")
+    if len(rest) == 1:
+        return method_not_allowed()
+    # Delete reads the row once, inside remove_item, and conditions the delete.
+    if len(rest) == 2 and method == "DELETE":
+        board_content_remove.remove_item(table, rest[1])
+        _audit(user_sub, "BOARD_CONTENT_DELETE", rest[1], event)
+        return _json_response(200, {"ok": True})
+    row = board_store.get_content(table, rest[1])
+    if not row:
+        raise KeyError(rest[1])
+    if len(rest) == 2 and method == "GET":
+        return _json_response(200, {"item": board_content.public_row(row)})
+    if len(rest) == 2 and method == "PUT":
+        return saved(board_content.owner_put(table, rest[1], _parse_json_body(event)), "BOARD_CONTENT_PUT")
+    if len(rest) == 2:
+        return method_not_allowed()
+    if len(rest) == 3 and rest[2] == "delete-post" and method == "POST":
+        return saved(board_content.delete_post(table, rest[1]), "BOARD_CONTENT_DELETE_POST")
+    if len(rest) == 3 and rest[2] == "render" and method == "POST":
+        return saved(board_content.render_item(table, row), "BOARD_CONTENT_RENDER")
+    if len(rest) == 4 and rest[2] == "creative" and method == "GET":
+        try:
+            index = int(rest[3])
+        except ValueError:
+            return not_found()
+        keys = list(row.get("creativeKeys") or [])
+        if index < 0 or index >= len(keys):
+            return _json_response(404, {"message": "Creative not found"})
+        return _json_response(200, {"url": board_content.presigned_url(str(keys[index])), "key": keys[index]})
+    return not_found()

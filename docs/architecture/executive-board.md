@@ -1309,11 +1309,14 @@ appear on the daily review as copy packs with **Mark posted**. A published Faceb
 `POST /content/{id}/delete-post`): it sends `DELETE /{platformPostId}`,
 marks the item `vetoed` and keeps the removed id in `deletedPostId`.
 Instagram media cannot be deleted through the Graph API, so the console
-asks the owner to delete in the app and veto. A write-enabled
-`siutindei-board-full` key may `DELETE /v1/partner/siutindei/board/content/{id}`
-for a `published` or `vetoed` row. That drops the calendar row and does not
-call Meta. An ops-only key is refused. Idea, drafted, creative, scheduled
-and failed rows stay. Monday 09:00 HKT (`…-board-content-readout`) a
+asks the owner to delete in the app and veto. The owner JWT and a
+write-enabled `siutindei-board-full` key may
+`DELETE /content/{id}` for a `vetoed` row, or a `published` row whose
+`platformPostId` is empty or `manual`. A published row that still has a
+live post id stays, so `delete-post` and the weekly readout can still see
+it. The delete does not call Meta. It is conditional on that status, so a
+change between the read and the delete is refused. An ops-only key is
+refused. Idea, drafted, creative, scheduled and failed rows stay. Monday 09:00 HKT (`…-board-content-readout`) a
 `growth-specialist` task pulls post insights and `web_sessions` by
 campaign, writes `performance` per item and may `meta_boost_post` within
 caps. The readout is skipped when none of the newest published rows was
