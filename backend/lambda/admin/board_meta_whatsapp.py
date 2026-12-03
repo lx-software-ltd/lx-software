@@ -61,6 +61,7 @@ def connect(table: Any, body: dict[str, Any]) -> dict[str, Any]:
         "platformType": str(number.get("platform_type") or ""),
     }
     board_store.put_cache(table, _STATE, state, ttl_seconds=_KEEP_SECONDS)
+    table.delete_item(Key=board_store.cache_key("meta:whatsapp-disconnected"))
     _log_event("info", tag="board_meta_whatsapp_connected", wabaId=waba, onBusinessApp=state["onBusinessApp"])
     return {"ok": True, "subscribed": bool(subscribed.get("success", True)), **status(table)}
 
@@ -91,7 +92,12 @@ def _run_steps(table: Any, phone: str, record: dict[str, Any]) -> dict[str, Any]
         try:
             record[name] = _smb(phone, sync_type)
         except board_meta.MetaError as exc:
-            record[name] = {"syncType": sync_type, "ok": False, "error": str(exc)[:300]}
+            record[name] = {
+                "syncType": sync_type,
+                "ok": False,
+                "error": str(exc)[:300],
+                "failedAt": board_store.now_iso(),
+            }
             board_store.put_cache(table, _SYNC, record, ttl_seconds=_KEEP_SECONDS)
             if _HISTORY_DECLINED in str(exc):
                 board_store.put_cache(table, "meta:wa-history", {"declined": True}, ttl_seconds=90 * 86400)
@@ -110,7 +116,9 @@ def phone_link(number: str, text: str) -> str:
 def _number(waba: str, phone: str) -> dict[str, Any]:
     """The phone number as Meta lists it under the account. Raises when it is not there."""
     try:
-        rows = board_meta.graph_pages("GET", f"{waba}/phone_numbers", {"fields": _NUMBER_FIELDS + _COEXISTENCE_FIELDS}, limit=50)
+        rows = board_meta.graph_pages(
+            "GET", f"{waba}/phone_numbers", {"fields": _NUMBER_FIELDS + _COEXISTENCE_FIELDS}, limit=50
+        )
     except board_meta.MetaError as exc:
         if "nonexisting field" not in str(exc):
             raise
@@ -118,7 +126,9 @@ def _number(waba: str, phone: str) -> dict[str, Any]:
     for row in rows:
         if str(row.get("id") or "") == phone:
             return row
-    raise board_meta.MetaError(f"Meta does not list phone number id {phone} under WhatsApp Business account {waba}", status=400)
+    raise board_meta.MetaError(
+        f"Meta does not list phone number id {phone} under WhatsApp Business account {waba}", status=400
+    )
 
 
 def _done(record: dict[str, Any]) -> bool:

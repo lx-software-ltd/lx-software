@@ -44,58 +44,62 @@ export function BoardMessagesView({ errorText }: { readonly errorText: (err: unk
   const threads = list.data?.threads ?? [];
 
   return (
-    <div className="row g-3">
-      <div className="col-12">
-        <BoardMessagesConnections errorText={errorText} />
-      </div>
-      <div className="col-12 col-lg-5">
-        <div className="btn-group btn-group-sm mb-2" role="group" aria-label="Channel">
-          {CHANNELS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`btn ${channel === item.id ? "btn-primary" : "btn-outline-secondary"}`}
-              onClick={() => setChannel(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        {list.isLoading ? <p className="text-muted">Loading messages…</p> : null}
-        {list.error ? <p className="text-danger">{errorText(list.error)}</p> : null}
-        {!list.isLoading && threads.length === 0 ? <p className="text-muted">No messages stored yet.</p> : null}
-        <div className="list-group">
-          {threads.map((item) => (
-            <button
-              key={item.threadId}
-              type="button"
-              className={`list-group-item list-group-item-action ${activeId === item.threadId ? "active" : ""}`}
-              onClick={() => {
-                setActiveId(item.threadId);
-                if (item.unread) markRead.mutate(item.threadId);
-              }}
-            >
-              <div className="d-flex justify-content-between gap-2">
-                <span className="fw-semibold">{threadTitle(item)}</span>
-                <span className="small">{channelLabel(item.channel)}</span>
+    <div className="board-messages">
+      <BoardMessagesConnections errorText={errorText} threads={threads} />
+      <div className="card shadow-sm mb-4">
+        <div className="card-body">
+          <div className="row g-3">
+            <div className="col-12 col-lg-5">
+              <div className="btn-group btn-group-sm mb-2" role="group" aria-label="Channel">
+                {CHANNELS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`btn ${channel === item.id ? "btn-primary" : "btn-outline-secondary"}`}
+                    onClick={() => setChannel(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
-              <div className="small text-truncate">{item.lastText || "(no text)"}</div>
-              {item.unread ? <span className="badge text-bg-primary">unread</span> : null}
-            </button>
-          ))}
+              {list.isLoading ? <p className="text-muted">Loading messages…</p> : null}
+              {list.error ? <p className="text-danger">{errorText(list.error)}</p> : null}
+              {!list.isLoading && threads.length === 0 ? <p className="text-muted">No messages stored yet.</p> : null}
+              <div className="list-group">
+                {threads.map((item) => (
+                  <button
+                    key={item.threadId}
+                    type="button"
+                    className={`list-group-item list-group-item-action ${activeId === item.threadId ? "active" : ""}`}
+                    onClick={() => {
+                      setActiveId(item.threadId);
+                      if (item.unread) markRead.mutate(item.threadId);
+                    }}
+                  >
+                    <div className="d-flex justify-content-between gap-2">
+                      <span className="fw-semibold">{threadTitle(item)}</span>
+                      <span className="small">{channelLabel(item.channel)}</span>
+                    </div>
+                    <div className="small text-truncate">{item.lastText || "(no text)"}</div>
+                    {item.unread ? <span className="badge text-bg-primary">unread</span> : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="col-12 col-lg-7">
+              {thread.data ? (
+                <ul className="list-group">
+                  {thread.data.messages.map((message) => (
+                    <MessageRow key={message.messageId} message={message} threadId={thread.data.thread.threadId} errorText={errorText} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted">Choose a thread to read it.</p>
+              )}
+              {thread.error ? <p className="text-danger">{errorText(thread.error)}</p> : null}
+            </div>
+          </div>
         </div>
-      </div>
-      <div className="col-12 col-lg-7">
-        {thread.data ? (
-          <ul className="list-group">
-            {thread.data.messages.map((message) => (
-              <MessageRow key={message.messageId} message={message} threadId={thread.data.thread.threadId} errorText={errorText} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted">Choose a thread to read it.</p>
-        )}
-        {thread.error ? <p className="text-danger">{errorText(thread.error)}</p> : null}
       </div>
     </div>
   );

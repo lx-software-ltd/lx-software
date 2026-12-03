@@ -31,3 +31,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-03-openrouter-missing-choices.md`](2026-12-03-openrouter-missing-choices.md) | Report the provider error when OpenRouter returns no choices |
 | [`2026-12-03-pipeline-skip-known-orgs.md`](2026-12-03-pipeline-skip-known-orgs.md) | Skip pipeline duplicates and organisations already in siutindei |
 | [`2026-12-03-pipeline-hide-suppressed.md`](2026-12-03-pipeline-hide-suppressed.md) | Hide suppressed prospects from the Pipeline All view |
+| [`2026-12-03-messages-tab-fixes.md`](2026-12-03-messages-tab-fixes.md) | White message cards, WhatsApp errors that clear, Instagram last received |
