@@ -3,6 +3,7 @@ import {
   AdminCell,
   AdminCreateButton,
   AdminDataTable,
+  AdminDataTableCellMeta,
   AdminDataTableEmptyRow,
   AdminEditorPanel,
   AdminExpandableRow,
@@ -43,6 +44,44 @@ const CANDIDATE_COLUMNS = [
   { key: "seen", header: "Seen", priority: "secondary" as const },
   { key: "ops", header: <span className="visually-hidden">Operations</span>, className: "text-end" },
 ] as const;
+
+function externalPageHref(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  return url.href;
+}
+
+function WatchPageLink({ url }: { readonly url: string }) {
+  const href = externalPageHref(url);
+  if (!href) return <>{url}</>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>
+      {url.trim()}
+    </a>
+  );
+}
+
+function WatchPageLinks({ urls }: { readonly urls: readonly string[] }) {
+  const shown = urls.slice(0, 2);
+  if (shown.length === 0) return <>—</>;
+  return (
+    <>
+      {shown.map((url, index) => (
+        <span key={`${index}:${url}`}>
+          {index > 0 ? " · " : null}
+          <WatchPageLink url={url} />
+        </span>
+      ))}
+    </>
+  );
+}
 
 function emptyForm(): BoardWatchWrite {
   return { name: "", kind: "competitor", urls: [""], district: "", appIds: { ios: "", android: "" }, socialHandles: [] };
@@ -303,11 +342,18 @@ export function BoardMarketSection() {
                       not readable · {unreadables.length} page{unreadables.length === 1 ? "" : "s"}
                     </div>
                   ) : null}
+                  {watch.urls.length > 0 ? (
+                    <AdminDataTableCellMeta>
+                      <WatchPageLinks urls={watch.urls} />
+                    </AdminDataTableCellMeta>
+                  ) : null}
                 </AdminCell>
                 <AdminCell column="kind">{watch.kind}</AdminCell>
                 <AdminCell column="district">{watch.district || "—"}</AdminCell>
                 <AdminCell column="urls">
-                  <span className="small">{watch.urls.slice(0, 2).join(" · ")}</span>
+                  <span className="small">
+                    <WatchPageLinks urls={watch.urls} />
+                  </span>
                 </AdminCell>
                 <AdminCell column="ops">
                   <AdminRowActions
@@ -384,9 +430,16 @@ export function BoardMarketSection() {
         ) : (
           candidates.map((watch) => (
             <tr key={watch.watchId}>
-              <AdminCell column="name">{watch.name}</AdminCell>
+              <AdminCell column="name">
+                {watch.name}
+                {watch.urls[0] ? (
+                  <AdminDataTableCellMeta>
+                    <WatchPageLink url={watch.urls[0]} />
+                  </AdminDataTableCellMeta>
+                ) : null}
+              </AdminCell>
               <AdminCell column="url">
-                <span className="small">{watch.urls[0]}</span>
+                <span className="small">{watch.urls[0] ? <WatchPageLink url={watch.urls[0]} /> : "—"}</span>
               </AdminCell>
               <AdminCell column="seen">{(watch.seenWeeks ?? []).length} weeks</AdminCell>
               <AdminCell column="ops">
