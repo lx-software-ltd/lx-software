@@ -32,4 +32,10 @@ describe("matchesProspectDistrict", () => {
     expect(matchesProspectDistrict("Sha Tin", "Sou")).toBe(false);
     expect(matchesProspectDistrict(undefined, "Sou")).toBe(false);
   });
+
+  it("matches a neighbourhood typed in the district box", () => {
+    expect(matchesProspectDistrict("Southern", "Stanley", "Stanley")).toBe(true);
+    expect(matchesProspectDistrict("Southern", "stan", "Stanley")).toBe(true);
+    expect(matchesProspectDistrict("Sha Tin", "Stanley")).toBe(false);
+  });
 });

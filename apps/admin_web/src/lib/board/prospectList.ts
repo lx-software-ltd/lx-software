@@ -5,9 +5,13 @@ export function matchesProspectStage(stage: string | undefined, selected: string
   return value === selected;
 }
 
-/** District filter matches a partial, case-insensitive name. "Sou" matches Southern. */
-export function matchesProspectDistrict(district: string | undefined, query: string): boolean {
+/** District box matches a partial district or neighbourhood name. "Sou" matches Southern. "Stanley" matches that neighbourhood. */
+export function matchesProspectDistrict(
+  district: string | undefined,
+  query: string,
+  neighbour?: string,
+): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return (district || "").toLowerCase().includes(needle);
+  return [district, neighbour].some((value) => (value || "").toLowerCase().includes(needle));
 }

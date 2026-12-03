@@ -1,4 +1,4 @@
-"""Pipeline neighbour column and partial district filter."""
+"""Pipeline neighbourhood column. The staff district filter is the full name."""
 
 from __future__ import annotations
 
@@ -40,10 +40,18 @@ class NeighbourLabelTests(unittest.TestCase):
             "Central",
         )
 
-    def test_a_stored_neighbour_wins(self) -> None:
+    def test_a_stored_neighbour_is_shown_only_when_it_fits_the_district(self) -> None:
+        self.assertEqual(
+            board_prospect_neighbour.neighbour_label({"district": "Southern", "neighbour": "Stanley"}),
+            "Stanley",
+        )
         self.assertEqual(
             board_prospect_neighbour.neighbour_label({"district": "Sha Tin", "neighbour": "Stanley"}),
-            "Stanley",
+            "",
+        )
+        self.assertEqual(
+            board_prospect_neighbour.neighbour_label({"district": "Sha Tin", "neighbour": "Harbour Steps"}),
+            "Harbour Steps",
         )
 
     def test_an_update_keeps_stanley_until_the_district_changes(self) -> None:
@@ -83,18 +91,32 @@ class ProspectNeighbourTests(BoardTestCase):
         )
         self.assertEqual(shown["neighbour"], "Repulse Bay")
 
-    def test_district_filter_matches_a_partial_name(self) -> None:
-        board_prospects.upsert(
-            self.table,
-            name="Stanley Swim Club",
-            type="provider",
-            district="Southern",
-            website="https://swim.example",
+    def test_a_moved_row_hides_the_old_neighbour(self) -> None:
+        shown = board_prospects.public_row(
+            {"prospectId": "moved", "name": "Club", "district": "Sha Tin", "neighbour": "Stanley"}
         )
-        board_prospects.upsert(
-            self.table, name="Sha Tin Playhouse", type="venue", district="Sha Tin", website="https://play.example"
+        self.assertEqual(shown["neighbour"], "")
+
+    def test_district_filter_is_the_full_name(self) -> None:
+        rows = (
+            ("Stanley Swim Club", "Southern", "https://swim.example"),
+            ("Sha Tin Playhouse", "Sha Tin", "https://play.example"),
+            ("Sham Shui Po Hall", "Sham Shui Po", "https://sham.example"),
+            ("Wan Chai Centre", "Wan Chai", "https://wanchai.example"),
+            ("Tsuen Wan Hall", "Tsuen Wan", "https://tsuenwan.example"),
         )
-        southern = [row["name"] for row in board_prospects.list_for_api(self.table, district="Sou")["prospects"]]
-        sha = [row["name"] for row in board_prospects.list_for_api(self.table, district="sha")["prospects"]]
-        self.assertEqual(southern, ["Stanley Swim Club"])
-        self.assertEqual(sha, ["Sha Tin Playhouse"])
+        for name, district, website in rows:
+            board_prospects.upsert(self.table, name=name, type="venue", district=district, website=website)
+
+        def names(district: str) -> set[str]:
+            return {row["name"] for row in board_prospects.list_for_api(self.table, district=district)["prospects"]}
+
+        self.assertEqual(names("Sha"), set())
+        self.assertEqual(names("sha"), set())
+        self.assertEqual(names("Sou"), set())
+        self.assertEqual(names("Wan"), set())
+        self.assertEqual(names("Sha Tin"), {"Sha Tin Playhouse"})
+        self.assertEqual(names("Sham Shui Po"), {"Sham Shui Po Hall"})
+        self.assertEqual(names("Wan Chai"), {"Wan Chai Centre"})
+        self.assertEqual(names("Tsuen Wan"), {"Tsuen Wan Hall"})
+        self.assertEqual(names("Southern"), {"Stanley Swim Club"})

@@ -51,10 +51,10 @@ function renderPipeline() {
 }
 
 describe("BoardPipelineSection", () => {
-  it("shows Neighbour between District and Score", () => {
+  it("shows Neighbourhood between District and Score", () => {
     renderPipeline();
     const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
-    expect(headers).toEqual(["Name", "Type", "District", "Neighbour", "Stage", "Score"]);
+    expect(headers).toEqual(["Name", "Type", "District", "Neighbourhood", "Stage", "Score"]);
     expect(screen.getByRole("cell", { name: "Stanley" })).toBeInTheDocument();
   });
 
@@ -63,6 +63,15 @@ describe("BoardPipelineSection", () => {
     renderPipeline();
     await user.type(screen.getByLabelText("District"), "Sou");
     expect(screen.getByRole("cell", { name: /Stanley Swim Club/ })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /Sha Tin Playhouse/ })).not.toBeInTheDocument();
+  });
+
+  it("matches a neighbourhood typed in the district box", async () => {
+    const user = userEvent.setup();
+    renderPipeline();
+    await user.type(screen.getByLabelText("District"), "Stanley");
+    expect(screen.getByRole("cell", { name: /Stanley Swim Club/ })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Stanley" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: /Sha Tin Playhouse/ })).not.toBeInTheDocument();
   });
 });

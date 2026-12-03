@@ -11,13 +11,15 @@ import board_hk
 def neighbour_label(row: dict[str, Any]) -> str:
     """Neighbourhood display name, such as Stanley, else empty.
 
-    A stored ``neighbour`` wins. Otherwise the catalog area named by the
-    address, an area id, coordinates, or a district argument that is itself
-    a neighbourhood. Stanley maps to Southern; the word Southern is not a
-    neighbourhood. Stanley Street in Central is not Stanley.
+    A stored ``neighbour`` is shown when it still belongs to the row's
+    district. Otherwise the catalog area named by the address, an area id,
+    coordinates, or a district argument that is itself a neighbourhood.
+    Stanley maps to Southern; the word Southern is not a neighbourhood.
+    Stanley Street in Central is not Stanley.
     """
+    district_text = str(row.get("district") or "").strip()
     stored = str(row.get("neighbour") or "").strip()
-    if stored:
+    if stored and _fits_district(stored, district_text):
         return stored
     raw = _g if isinstance(_g := row.get("raw"), dict) else {}
     hinted: dict[str, Any] = {}
@@ -27,7 +29,6 @@ def neighbour_label(row: dict[str, Any]) -> str:
             value = raw.get(key)
         if value not in (None, ""):
             hinted[key] = value
-    district_text = str(row.get("district") or "").strip()
     canonical = board_hk.canonical_district(district_text) if district_text else "unknown"
     if canonical != "unknown":
         hinted["district"] = canonical
@@ -42,6 +43,21 @@ def neighbour_label(row: dict[str, Any]) -> str:
     if claimed and claimed != "unknown" and str(area.get("district") or "") != claimed:
         return ""
     return str(area.get("name") or "")
+
+
+def _fits_district(name: str, district: str) -> bool:
+    """True when a stored neighbourhood still sits in the row's district.
+
+    An unknown district, or a name that is not a catalog area, is left as stored.
+    Stanley in Sha Tin is not shown.
+    """
+    area = board_catalog_focus.area_by_id(board_catalog_focus.area_from_text(name))
+    if not area:
+        return True
+    claimed = board_hk.canonical_district(district) if str(district or "").strip() else "unknown"
+    if claimed in {"", "unknown"}:
+        return True
+    return str(area.get("district") or "") == claimed
 
 
 def neighbour_for_upsert(district: str, raw: dict[str, Any] | None) -> str:

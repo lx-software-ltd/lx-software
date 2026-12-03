@@ -549,7 +549,7 @@ def list_for_api(
     if ptype:
         rows = [r for r in rows if str(r.get("type") or "") == ptype]
     if district:
-        rows = [r for r in rows if district.strip().lower() in str(r.get("district") or "").lower()]
+        rows = [r for r in rows if str(r.get("district") or "") == district]
     return {
         "prospects": [public_row(r) for r in rows[:limit]],
         "nextCursor": next_cursor,

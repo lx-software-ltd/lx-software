@@ -28,7 +28,7 @@ const COLUMNS = [
   { key: "name", header: "Name" },
   { key: "type", header: "Type", priority: "secondary" as const },
   { key: "district", header: "District", priority: "secondary" as const },
-  { key: "neighbour", header: "Neighbour", priority: "secondary" as const },
+  { key: "neighbour", header: "Neighbourhood", priority: "secondary" as const },
   { key: "stage", header: "Stage" },
   { key: "score", header: "Score", priority: "secondary" as const },
 ] as const;
@@ -68,7 +68,7 @@ export function BoardPipelineSection() {
     return pipeline.prospects.filter((p) => {
       if (!matchesProspectStage(p.stage, stage)) return false;
       if (ptype && p.type !== ptype) return false;
-      if (!matchesProspectDistrict(p.district, district)) return false;
+      if (!matchesProspectDistrict(p.district, district, p.neighbour)) return false;
       if (min !== null && !Number.isNaN(min) && (p.score ?? 0) < min) return false;
       if (!q) return true;
       return [p.name, p.district, p.neighbour, p.website, p.stage].join(" ").toLowerCase().includes(q);

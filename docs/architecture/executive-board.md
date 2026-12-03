@@ -1237,7 +1237,9 @@ bounce rate < 5 %. **Pipeline** section (funnel, table, drawer, CSV import,
 sequences editor, stats). The table's All view omits `suppressed`;
 choosing that stage still lists merged and suppressed rows. The table
 shows the neighbourhood (Stanley) between district and score. The district
-filter matches a partial name, so Sou lists Southern.
+box matches a partial district or neighbourhood name, so Sou lists Southern
+and Stanley lists that neighbourhood. The staff list takes the full district
+name. A stored neighbourhood is shown only when it still belongs to that district.
 
 ### 10.3 Content (`board_content.py`, `board_content_brief.py`, `board_creative.py`)
 
