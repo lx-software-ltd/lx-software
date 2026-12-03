@@ -200,7 +200,7 @@ def match_organisation(rows: list[dict[str, Any]], name: str, district: str) -> 
     A district on both sides must match. An unknown prospect district skips
     only when exactly one organisation has that name.
     """
-    want = board_catalog_candidates.norm_name(name)
+    want = board_catalog_candidates.norm_name(board_hk.brand(name))
     if not want:
         return None
     prospect_district = _canon_district(district)
@@ -209,7 +209,7 @@ def match_organisation(rows: list[dict[str, Any]], name: str, district: str) -> 
     for row in rows:
         if not _known_row(row):
             continue
-        if board_catalog_candidates.norm_name(str(row.get("name") or "")) != want:
+        if board_catalog_candidates.norm_name(board_hk.brand(str(row.get("name") or ""))) != want:
             continue
         org_id = str(row.get("organization_id") or row.get("organizationId") or "")
         if org_id not in districts:

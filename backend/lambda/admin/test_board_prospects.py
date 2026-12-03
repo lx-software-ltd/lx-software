@@ -357,6 +357,37 @@ class QualifyTests(BoardTestCase):
         self.assertTrue(created)
         self.assertEqual(row["name"], "Play Room")
 
+    def test_a_venue_suffix_matches_the_ingested_brand_in_that_district(self) -> None:
+        with patch(
+            "board_product.load_organisations",
+            return_value=[
+                {
+                    "organization_id": "org-art",
+                    "name": "Harbour Art House (Stanley Plaza Studio)",
+                    "district": "Southern",
+                }
+            ],
+        ):
+            outcome = board_prospects.upsert(
+                self.table,
+                name="Harbour Art House (Stanley Plaza)",
+                type="provider",
+                district="Southern",
+                website="https://harbour-art.example",
+            )
+            other, created = board_prospects.upsert(
+                self.table,
+                name="Harbour Art House (Sai Kung)",
+                type="provider",
+                district="Sai Kung",
+                website="https://harbour-art-sk.example",
+            )
+        self.assertFalse(outcome.created)
+        self.assertIsNone(outcome.row)
+        self.assertEqual(outcome.organization_id, "org-art")
+        self.assertTrue(created)
+        self.assertEqual(other["district"], "Sai Kung")
+
     def test_a_different_district_in_siutindei_does_not_skip(self) -> None:
         with patch(
             "board_product.load_organisations",

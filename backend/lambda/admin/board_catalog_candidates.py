@@ -40,7 +40,7 @@ def norm_name(value: str) -> str:
 
 
 def listing_key(name: str, district: str) -> str:
-    return f"{norm_name(name)}|{board_hk.district_from_address(district) if district else ''}"[:160]
+    return f"{norm_name(board_hk.brand(name))}|{board_hk.district_from_address(district) if district else ''}"[:160]
 
 
 def geohash_approx(lat: Any, lng: Any, *, metres: int = 50) -> str:
