@@ -27,8 +27,8 @@ describe("statementOwners", () => {
     expect(isStatementBookKey("evolveSprouts")).toBe(true);
     expect(isStatementBookKey("morrison")).toBe(false);
     expect(isMirroredStatementBook("evolveSprouts")).toBe(true);
-    expect(isMirroredStatementBook("siuTinDei")).toBe(false);
     expect(isMirroredStatementBook("findingAlpha")).toBe(false);
+    expect(isMirroredStatementBook("siuTinDei")).toBe(false);
   });
 
   it("builds parse paths for houses and statement books", () => {

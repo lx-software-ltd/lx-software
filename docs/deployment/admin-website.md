@@ -968,6 +968,7 @@ The Finding Alpha page is the statement book `findingAlpha` at
 `/findingalpha`. Dashboard, Expenses, and Gains are editable and stored at
 `FINANCE#book#findingAlpha`. `GET` and `PUT` are `/v1/admin/findingalpha`.
 Statement import is `/v1/admin/findingalpha/parse-statement`.
+An expense on LX Software, Siu Tin Dei, or Finding Alpha can move to either of the other two from **Move to…** on the Expenses row. That calls `POST /v1/admin/finance/move-expense` with `from`, `to`, and `lineId`. The line keeps its id, amounts, currency, and attachments. Gains stay where they were recorded. Evolve Sprouts is refused. The Executive Board still totals only the Siu Tin Dei book, so a line that moves onto or off Siu Tin Dei changes that total. The move route goes out with the admin stack deploy.
 
 ### Evolve Sprouts finance (Aurora Data API)
 

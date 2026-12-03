@@ -13,6 +13,13 @@ export const FINDING_ALPHA_BOOK_KEY: StatementBookKey = "findingAlpha";
 export const LX_SOFTWARE_BOOK_KEY: StatementBookKey = "lxSoftware";
 export const EVOLVE_SPROUTS_BOOK_KEY: StatementBookKey = "evolveSprouts";
 
+/** Expenses can move among these books. Evolve Sprouts stays on its own ledger. */
+export const MOVABLE_EXPENSE_BOOKS: readonly StatementBookKey[] = [
+  LX_SOFTWARE_BOOK_KEY,
+  SIU_TIN_DEI_BOOK_KEY,
+  FINDING_ALPHA_BOOK_KEY,
+];
+
 export const STATEMENT_BOOK_DISPLAY_LABEL = STATEMENT_BOOK_LABELS;
 
 /** Product books on the main dashboard: LX Software, then the remaining books. */
