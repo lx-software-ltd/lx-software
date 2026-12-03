@@ -10,13 +10,12 @@ import {
 } from "./context";
 import type { FinancePersistedState, HouseFinanceData, HouseStatementLine } from "../../financeModel";
 import type { MirroredBookSummary } from "../../mirroredBook";
-import { STATEMENT_BOOK_LABELS } from "../../financeTypes";
+import { STATEMENT_BOOK_LABELS, type StatementBookKey } from "../../financeTypes";
 import {
   MOVABLE_EXPENSE_BOOKS,
   isMirroredStatementBook,
   isStatementBookKey,
   statementBookApiPath,
-  type StatementBookKey,
 } from "../../statementOwners";
 
 export function handleF0(ctx: MockCtx): Response | null {

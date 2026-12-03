@@ -3,11 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AdminDialog } from "./ui";
 import { adminFetchJson, getAdminApiErrorMessage } from "../lib/apiAdminClient";
 import type { HouseFinanceData, HouseStatementLine } from "../lib/financeModel";
+import type { StatementBookKey } from "../lib/financeTypes";
 import { keys } from "../lib/queryKeys";
 import {
   MOVABLE_EXPENSE_BOOKS,
   STATEMENT_BOOK_DISPLAY_LABEL,
-  type StatementBookKey,
 } from "../lib/statementOwners";
 
 type MoveResponse = {
