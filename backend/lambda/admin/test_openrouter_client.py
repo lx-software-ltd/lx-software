@@ -1105,7 +1105,7 @@ class TestOpenRouterFallbacksAndRetries(unittest.TestCase):
         self.assertEqual(calls[1]["provider"]["ignore"], ["xAI"])
         self.assertTrue(calls[1]["provider"]["allow_fallbacks"])
 
-    def test_chat_completion_keeps_partial_content_and_tool_calls(self) -> None:
+    def test_chat_completion_rejects_text_beside_a_provider_error(self) -> None:
         bodies = [
             {
                 "id": "gen-partial",
@@ -1115,13 +1115,14 @@ class TestOpenRouterFallbacksAndRetries(unittest.TestCase):
             {
                 "id": "gen-reason",
                 "error": {"code": 502, "message": "Provider disconnected"},
-                "choices": [{"message": {"content": "", "reasoning": "the answer"}}],
+                "choices": [{"message": {"content": "", "reasoning": "the answer"}, "finish_reason": "error"}],
             },
             {
                 "id": "gen-tool",
                 "error": {"code": 502, "message": "late"},
                 "choices": [
                     {
+                        "finish_reason": "error",
                         "message": {
                             "content": None,
                             "tool_calls": [
@@ -1131,33 +1132,175 @@ class TestOpenRouterFallbacksAndRetries(unittest.TestCase):
                                     "function": {"name": "task_finish", "arguments": "{}"},
                                 }
                             ],
-                        }
+                        },
                     }
                 ],
             },
-            {"choices": [{"message": {"content": ""}}]},
         ]
-        seen: list[str] = []
+        calls = {"n": 0}
 
         def fake_post_json(**_kwargs: Any) -> str:
-            return json.dumps(bodies[len(seen)])
+            body = bodies[calls["n"]]
+            calls["n"] += 1
+            return json.dumps(body)
 
         with (
             patch.object(openrouter_client, "post_json", fake_post_json),
             patch.dict("os.environ", {"OPENROUTER_API_KEY": "sk-env"}, clear=False),
         ):
-            for _body in bodies:
-                completion = openrouter_client.chat_completion(
+            for body in bodies:
+                with self.assertRaises(openrouter_client.OpenRouterError) as ctx:
+                    openrouter_client.chat_completion(
+                        messages=[{"role": "user", "content": "hi"}],
+                        model="m",
+                        secrets_client=None,
+                        timeout=8,
+                        max_retries=0,
+                    )
+                self.assertEqual(ctx.exception.status, 502)
+                self.assertIn(str(body["id"]), str(ctx.exception))
+                self.assertNotIn("partial answer", str(ctx.exception))
+                self.assertNotIn("the answer", str(ctx.exception))
+
+    def test_chat_completion_rejects_finish_reason_error_without_an_envelope(self) -> None:
+        def fake_post_json(**_kwargs: Any) -> str:
+            return json.dumps(
+                {
+                    "id": "gen-cut",
+                    "choices": [
+                        {"message": {"role": "assistant", "content": "truncated answer"}, "finish_reason": "error"}
+                    ],
+                }
+            )
+
+        with (
+            patch.object(openrouter_client, "post_json", fake_post_json),
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "sk-env"}, clear=False),
+        ):
+            with self.assertRaises(openrouter_client.OpenRouterError) as ctx:
+                openrouter_client.chat_completion(
                     messages=[{"role": "user", "content": "hi"}],
                     model="m",
                     secrets_client=None,
                     timeout=8,
                     max_retries=0,
                 )
-                seen.append(completion.text or "")
-                if completion.tool_calls:
-                    seen[-1] = completion.tool_calls[0].name
-        self.assertEqual(seen, ["partial answer", "the answer", "task_finish", ""])
+        self.assertEqual(ctx.exception.status, 502)
+        self.assertEqual(str(ctx.exception), "OpenRouter response finished with error (gen-cut)")
+        self.assertNotIn("truncated answer", str(ctx.exception))
+
+    def test_chat_completion_credit_error_beside_partial_text_stays_402(self) -> None:
+        """A 402 in a 200 still has status 402, so the staff step trips the budget breaker."""
+
+        def fake_post_json(**_kwargs: Any) -> str:
+            return json.dumps(
+                {
+                    "id": "gen-credits",
+                    "error": {"code": 402, "message": "This request requires more credits"},
+                    "choices": [{"message": {"content": "partial answer"}, "finish_reason": "error"}],
+                }
+            )
+
+        with (
+            patch.object(openrouter_client, "post_json", fake_post_json),
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "sk-env"}, clear=False),
+        ):
+            with self.assertRaises(openrouter_client.OpenRouterError) as ctx:
+                openrouter_client.chat_completion(
+                    messages=[{"role": "user", "content": "hi"}],
+                    model="m",
+                    secrets_client=None,
+                    timeout=8,
+                    max_retries=0,
+                    fallback_models=["b"],
+                )
+        self.assertEqual(ctx.exception.status, 402)
+        self.assertIn("more credits", str(ctx.exception))
+        self.assertNotIn("partial answer", str(ctx.exception))
+
+    def test_chat_completion_invalid_choice_shape_has_status_and_walks(self) -> None:
+        calls: list[str] = []
+
+        def fake_post_json(**kwargs: Any) -> str:
+            model = str((kwargs.get("payload") or {}).get("model") or "")
+            calls.append(model)
+            if len(calls) != 2:
+                return json.dumps({"id": "gen-bad", "choices": ["not-an-object"]})
+            return json.dumps({"model": model, "choices": [{"message": {"content": "recovered"}}]})
+
+        with (
+            patch.object(openrouter_client, "post_json", fake_post_json),
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "sk-env"}, clear=False),
+        ):
+            completion = openrouter_client.chat_completion(
+                messages=[{"role": "user", "content": "hi"}],
+                model="a",
+                secrets_client=None,
+                timeout=8,
+                max_retries=0,
+                fallback_models=["b"],
+            )
+            with self.assertRaises(openrouter_client.OpenRouterError) as ctx:
+                openrouter_client.chat_completion(
+                    messages=[{"role": "user", "content": "hi"}],
+                    model="a",
+                    secrets_client=None,
+                    timeout=8,
+                    max_retries=0,
+                )
+        self.assertEqual(completion.text, "recovered")
+        self.assertEqual(calls, ["a", "b", "a"])
+        self.assertEqual(ctx.exception.status, 502)
+        self.assertEqual(str(ctx.exception), "OpenRouter response choice has invalid shape (gen-bad)")
+
+    def test_chat_completion_returns_blank_text_and_a_tool_call_without_an_error(self) -> None:
+        bodies = [
+            {"choices": [{"message": {"content": ""}}]},
+            {
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "c1",
+                                    "type": "function",
+                                    "function": {"name": "task_finish", "arguments": "{}"},
+                                }
+                            ],
+                        },
+                    }
+                ]
+            },
+        ]
+        calls = {"n": 0}
+
+        def fake_post_json(**_kwargs: Any) -> str:
+            body = bodies[calls["n"]]
+            calls["n"] += 1
+            return json.dumps(body)
+
+        with (
+            patch.object(openrouter_client, "post_json", fake_post_json),
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "sk-env"}, clear=False),
+        ):
+            blank = openrouter_client.chat_completion(
+                messages=[{"role": "user", "content": "hi"}],
+                model="m",
+                secrets_client=None,
+                timeout=8,
+                max_retries=0,
+            )
+            tool = openrouter_client.chat_completion(
+                messages=[{"role": "user", "content": "hi"}],
+                model="m",
+                secrets_client=None,
+                timeout=8,
+                max_retries=0,
+            )
+        self.assertEqual(blank.text, "")
+        self.assertEqual(tool.tool_calls[0].name, "task_finish")
 
     def test_chat_completion_reports_choice_level_error_when_content_is_empty(self) -> None:
         def fake_post_json(**_kwargs: Any) -> str:
