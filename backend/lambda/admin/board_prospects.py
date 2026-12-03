@@ -15,7 +15,7 @@ import board_opendata
 import board_pii
 import board_prospect_identity
 import board_store
-from board_prospect_identity import dedupe_key, e164_phone, is_public_mailbox_domain, registrable_domain, tool_raw
+from board_prospect_identity import UpsertOutcome, dedupe_key, e164_phone, is_public_mailbox_domain, registrable_domain
 from contract_constants import BOARD_STAFF_PROSPECT_STAGES, BOARD_STAFF_PROSPECT_TYPES
 from http_common import _log_event
 
@@ -83,7 +83,8 @@ def upsert(
     email: str = "",
     place_id: str = "",
     raw: dict[str, Any] | None = None,
-) -> tuple[dict[str, Any], bool]:
+    force: bool = False,
+) -> UpsertOutcome:
     display = " ".join(str(name or "").split())
     if not display:
         raise ProspectError("name is required")
@@ -102,10 +103,15 @@ def upsert(
         name=display,
         district=district,
     )
-    if not existing_id:
+    if not existing_id and not force:
         skipped = board_prospect_identity.known_organisation(table, name=display, district=district, raw=raw)
         if skipped:
-            return skipped, False
+            return UpsertOutcome(
+                None,
+                False,
+                reason=str(skipped.get("reason") or ""),
+                organization_id=str(skipped.get("organizationId") or ""),
+            )
     now = board_store.now_iso()
     settings = board_store.load_settings(table)
     if existing_id:
@@ -148,39 +154,10 @@ def upsert(
             row["contactRejected"] = "personal"
     board_store.put_prospect(table, row)
     _index_keys(table, row)
-    return row, created
+    return UpsertOutcome(row, created)
 
 
-def upsert_from_tool(table: Any, args: dict[str, Any]) -> dict[str, Any]:
-    try:
-        row, created = upsert(
-            table,
-            name=str(args.get("name") or ""),
-            type=str(args.get("type") or "provider"),
-            district=str(args.get("district") or ""),
-            source=str(args.get("source") or "staff"),
-            website=str(args.get("website") or ""),
-            phone=str(args.get("phone") or ""),
-            email=str(args.get("email") or ""),
-            place_id=str(args.get("placeId") or args.get("place_id") or ""),
-            raw=tool_raw(args),
-        )
-    except ProspectError as exc:
-        return {"error": str(exc)}
-    return upsert_result(table, row, created)
-
-
-def upsert_result(table: Any, row: dict[str, Any], created: bool) -> dict[str, Any]:
-    """Tool payload. A skip has no prospect row."""
-    if row.get("reason") == board_prospect_identity.ALREADY_IN_SIUTINDEI:
-        result: dict[str, Any] = {"created": False, "reason": board_prospect_identity.ALREADY_IN_SIUTINDEI}
-        if row.get("organizationId"):
-            result["organizationId"] = row["organizationId"]
-        return result
-    return {"prospect": mask_row(table, row), "created": created}
-
-
-def upsert_prospect(table: Any, row: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+def upsert_prospect(table: Any, row: dict[str, Any]) -> UpsertOutcome:
     """Entry point used by ``board_intel.on_brief_delivered``."""
     return upsert(
         table,
@@ -461,18 +438,22 @@ def owner_put(table: Any, prospect_id: str, body: dict[str, Any]) -> dict[str, A
     return row
 
 
-def import_csv(table: Any, text: str, *, source: str = "owner") -> dict[str, Any]:
+def _csv_force(value: Any) -> bool:
+    return str(value or "").strip().lower() in {"1", "true", "yes", "y"}
+
+
+def import_csv(table: Any, text: str, *, source: str = "owner", force: bool = False) -> dict[str, Any]:
     reader = csv.DictReader(io.StringIO(text))
     created = 0
     updated = 0
-    skipped = 0
+    skipped_names: list[str] = []
     errors: list[str] = []
     for i, raw in enumerate(reader, start=1):
         if i > 500:
             errors.append("stopped at 500 rows")
             break
         try:
-            saved, was_new = upsert(
+            outcome = upsert(
                 table,
                 name=str(raw.get("name") or ""),
                 type=str(raw.get("type") or "provider"),
@@ -481,17 +462,24 @@ def import_csv(table: Any, text: str, *, source: str = "owner") -> dict[str, Any
                 website=str(raw.get("website") or ""),
                 email=str(raw.get("email") or ""),
                 phone=str(raw.get("phone") or ""),
+                force=force or _csv_force(raw.get("force")),
             )
         except ProspectError as exc:
             errors.append(f"row {i}: {exc}")
             continue
-        if saved.get("reason") == board_prospect_identity.ALREADY_IN_SIUTINDEI:
-            skipped += 1
-        elif was_new:
+        if outcome.reason == board_prospect_identity.ALREADY_IN_SIUTINDEI:
+            skipped_names.append(str(raw.get("name") or "").strip() or f"row {i}")
+        elif outcome.created:
             created += 1
         else:
             updated += 1
-    return {"created": created, "updated": updated, "skipped": skipped, "errors": errors}
+    return {
+        "created": created,
+        "updated": updated,
+        "skipped": len(skipped_names),
+        "skippedNames": skipped_names,
+        "errors": errors,
+    }
 
 
 def mask_row(table: Any, row: dict[str, Any]) -> dict[str, Any]:

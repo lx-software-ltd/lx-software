@@ -26,9 +26,9 @@ backend/lambda/admin/board_meeting.py 1255
 backend/lambda/admin/board_meta.py 1115
 backend/lambda/admin/board_newsletter.py 538
 backend/lambda/admin/board_opendata.py 625
-backend/lambda/admin/board_outreach.py 725
+backend/lambda/admin/board_outreach.py 717
 backend/lambda/admin/board_progress.py 545
-backend/lambda/admin/board_prospects.py 613
+backend/lambda/admin/board_prospects.py 601
 backend/lambda/admin/board_receivables.py 977
 backend/lambda/admin/board_research.py 523
 backend/lambda/admin/board_review.py 788

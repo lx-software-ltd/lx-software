@@ -96,7 +96,9 @@ def signing_secret() -> str:
     from admin_runtime import _get_secretsmanager_client
     from secret_store import read_secret_string
 
-    _signing_secret = read_secret_string(_get_secretsmanager_client(), arn, what="board link signing key").strip()
+    _signing_secret = read_secret_string(
+        _get_secretsmanager_client(), arn, what="board link signing key"
+    ).strip()
     return _signing_secret
 
 
@@ -146,9 +148,7 @@ def is_suppressed(table: Any, email: str) -> bool:
     return False
 
 
-def suppress(
-    table: Any, *, email: str = "", domain: str = "", prospect: dict[str, Any] | None = None, reason: str = ""
-) -> None:
+def suppress(table: Any, *, email: str = "", domain: str = "", prospect: dict[str, Any] | None = None, reason: str = "") -> None:
     now = board_store.now_iso()
     doc = {"reason": reason[:200], "createdAt": now, "prospectId": (prospect or {}).get("prospectId") or ""}
     addr = board_pii.normalize_email(email)
@@ -340,8 +340,7 @@ def send(
     if not contact:
         return _refuse("no contact")
     if not board_prospects._is_business_address(  # noqa: SLF001
-        contact,
-        allow_personal=board_prospects._personal_allowed(settings),  # noqa: SLF001
+        contact, allow_personal=board_prospects._personal_allowed(settings)  # noqa: SLF001
     ):
         return _refuse("personal address not allowed")
     if is_suppressed(table, contact):
@@ -417,13 +416,7 @@ def send(
             touch["preview"] = body[:280]
             break
     else:
-        latest_touches.append(
-            {
-                **pending,
-                "sesMessageId": str((response or {}).get("MessageId") or ""),
-                "threadId": indexed.get("threadId"),
-            }
-        )
+        latest_touches.append({**pending, "sesMessageId": str((response or {}).get("MessageId") or ""), "threadId": indexed.get("threadId")})
     latest["touches"] = latest_touches
     latest["lastThreadId"] = indexed.get("threadId") or latest.get("lastThreadId")
     latest["contact"] = contact
@@ -537,9 +530,7 @@ def handle_unsubscribe(event: dict[str, Any], method: str, token: str) -> dict[s
         pid = None
     if not pid:
         if method == "GET":
-            return _html_response(
-                400, "<!doctype html><html><body><p>This unsubscribe link is not valid.</p></body></html>"
-            )
+            return _html_response(400, "<!doctype html><html><body><p>This unsubscribe link is not valid.</p></body></html>")
         return {"statusCode": 400, "headers": plain_headers(), "body": ""}
     prospect = board_store.get_prospect(table, pid)
     email = str((prospect or {}).get("contact") or (prospect or {}).get("email") or "")
@@ -627,7 +618,6 @@ def stats(table: Any, settings: dict[str, Any], *, days: int = 28) -> dict[str, 
 # Tool ops
 # ---------------------------------------------------------------------------
 
-
 def op_search_places(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     import board_places
 
@@ -677,7 +667,9 @@ def op_get_prospect(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def op_upsert_prospect(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
-    return board_prospects.upsert_from_tool(ctx.table, args)
+    import board_prospect_identity
+
+    return board_prospect_identity.upsert_from_tool(ctx.table, args)
 
 
 def op_score_prospect(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:

@@ -219,27 +219,26 @@ LEFT JOIN listing_subscriptions ls
     ON ls.organization_id = o.id
     AND ls.status IN ('trial', 'active', 'past_due');
 
--- One row per organisation. district is the first activity area
--- (lowest activity id, then area name). has_listing is true when the
--- organisation has an activity. Prospect identity matches the normalised
--- name, and the district when both sides have one.
+-- One row per approved organisation per activity district.
+-- review_status and status match v_catalog_health (Alembic 0033):
+-- approved, and operational or closed_temporarily. An organisation
+-- with no activity is absent, so an abandoned sign-up does not block
+-- prospecting. A second branch is a second row. has_listing stays, and
+-- is always true, so CREATE OR REPLACE does not drop a column.
 CREATE OR REPLACE VIEW v_board_organisations AS
-SELECT
+SELECT DISTINCT
     o.id AS organization_id,
     o.name AS name,
-    (
-        SELECT ga.name
-        FROM activities a
-        JOIN activity_locations al ON al.activity_id = a.id
-        JOIN locations l ON l.id = al.location_id
-        JOIN geographic_areas ga ON ga.id = l.area_id
-        WHERE a.org_id = o.id
-          AND NULLIF(btrim(ga.name), '') IS NOT NULL
-        ORDER BY a.id, ga.name
-        LIMIT 1
-    ) AS district,
-    EXISTS (SELECT 1 FROM activities a WHERE a.org_id = o.id) AS has_listing
-FROM organizations o;
+    ga.name AS district,
+    TRUE AS has_listing
+FROM organizations o
+JOIN activities a ON a.org_id = o.id
+JOIN activity_locations al ON al.activity_id = a.id
+JOIN locations l ON l.id = al.location_id
+JOIN geographic_areas ga ON ga.id = l.area_id
+WHERE o.review_status = 'approved'
+  AND o.status IN ('operational', 'closed_temporarily')
+  AND NULLIF(btrim(ga.name), '') IS NOT NULL;
 
 -- Least-privilege group role for the Data API user AdminApiFn connects as.
 -- Idempotent: CREATE ROLE has no IF NOT EXISTS, so check pg_roles first.

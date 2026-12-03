@@ -1163,16 +1163,25 @@ live on S3 with a Dynamo pointer (see §6.4). **Market** section.
 Prospects (`provider`, `venue`, `community`, `school`; `restaurant` and
 `media` are discovered and scored but `parked` until the owner enables the
 type) are deduplicated by registrable domain, E.164 phone or Places id,
-and by normalised name plus district (the catalog `listing_key`). A second
-website on that row is kept under `raw.otherWebsites` and does not replace
-the website already stored. The same name in another district stays a
-second prospect. A new row is not written when the listing mirror already
-has that key or a `geo|` key for the coordinates, or when
-`v_board_organisations` has the same normalised name. A district on both
-sides must match. An unknown prospect district skips only when exactly one
-organisation has that name. The skip reason is `already in siutindei`.
-A Data API failure still creates the row after the mirror check misses,
-and logs `board_prospect_org_lookup_failed`. They are
+and by normalised name plus a known canonical district (the catalog
+`listing_key`). A name with no district stays its own row. A new website
+replaces the stored one and is indexed; the previous address is kept under
+`raw.otherWebsites`. The same name in another district stays a second
+prospect. A new row is not written when the listing mirror already has
+that key or a `geo|` key for the coordinates, or when
+`v_board_organisations` has the same normalised name. The view is one row
+per approved organisation per activity district (the same approval gate as
+`v_catalog_health`, and only organisations that have an activity), so a
+second branch is a skip and an abandoned sign-up is not. A district on
+both sides must match. An unknown prospect district skips only when
+exactly one organisation has that name. `upsert` returns an outcome whose
+row is absent on a skip; the reason is `already in siutindei`. CSV import
+lists `skippedNames`. The owner can send `force: true` (the pipeline
+checkbox, or a `force` column) to add the row anyway. A Data API failure
+is cached for 15 minutes, still creates the row after the mirror check
+misses, and logs `board_prospect_org_lookup_failed`. The organisation
+cache is stored in parts under the DynamoDB item cap; a write error does
+not fail the upsert or the rest of the hourly refresh. They are
 scored against `boundaries.outreach.fitRubric` by one `desk` call, and
 `qualified` at ≥ 60. Contacts are business addresses only (`info@`,
 `hello@`, `enquiry@`, …) found on the prospect's site or Places data;

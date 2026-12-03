@@ -206,18 +206,7 @@ class FakeAurora:
                 sub = next((x for x in self.subs if x["id"] == inv.get("subscription_id")), None) or {}
                 rows.append(
                     {
-                        **{
-                            k: inv.get(k)
-                            for k in (
-                                "id",
-                                "number",
-                                "amount_hkd",
-                                "status",
-                                "due_on",
-                                "fps_reference",
-                                "subscription_id",
-                            )
-                        },
+                        **{k: inv.get(k) for k in ("id", "number", "amount_hkd", "status", "due_on", "fps_reference", "subscription_id")},
                         "organization_id": sub.get("organization_id"),
                         "payer_contact": sub.get("payer_contact"),
                     }
