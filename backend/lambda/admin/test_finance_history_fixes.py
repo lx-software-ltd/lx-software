@@ -226,27 +226,18 @@ class FinanceHistoryFixTests(unittest.TestCase):
 
     def test_commit_dynamo_serializes_and_classifies_cancellations(self) -> None:
         script = r"""
+import json
 import os
 os.environ["RECORDS_TABLE_NAME"] = "records-test"
 os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
 os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
+import boto3
 import finance_history as fh
 from botocore.exceptions import ClientError
 
-class Client:
-    def __init__(self, fail=None):
-        self.calls = []
-        self.fail = fail
-    def transact_write_items(self, **kwargs):
-        self.calls.append(kwargs)
-        if self.fail:
-            raise self.fail
+class Sent(Exception):
+    pass
 
-class Table:
-    def __init__(self, client):
-        self.meta = type("Meta", (), {"client": client})()
-
-client = Client()
 ops = [
     fh._state_op("income", [{"id": "i1", "amount": 100.5, "isTax": False}], None, 1, None),
     fh._version_op(
@@ -254,16 +245,52 @@ ops = [
         {"action": "created", "recordId": "i1", "record": {"id": "i1", "amount": 100.5}},
         "user:s", "admin-api", "r1", "2026-12-03T00:00:00.000Z",
     ),
+    fh._state_op("income", [], None, 2, 1),
 ]
-fh._commit(Table(client), ops)
-item = client.calls[0]["TransactItems"][0]["Put"]
-assert item["Item"]["rev"] == {"N": "1"}, item
-assert item["Item"]["records"]["L"][0]["M"]["amount"] == {"N": "100.5"}
-assert item["Item"]["records"]["L"][0]["M"]["isTax"] == {"BOOL": False}
-assert item["ConditionExpression"] == "attribute_not_exists(rev)"
-version = client.calls[0]["TransactItems"][1]["Put"]
+table = boto3.resource(
+    "dynamodb", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test"
+).Table("records-test")
+bodies = []
+
+def capture(request, **kwargs):
+    bodies.append(json.loads(request.body))
+    raise Sent()
+
+table.meta.client.meta.events.register("before-send.dynamodb.TransactWriteItems", capture)
+try:
+    fh._commit(table, ops)
+except Sent:
+    pass
+sent = bodies[0]["TransactItems"]
+state = sent[0]["Put"]
+assert state["TableName"] == "records-test", state
+assert state["Item"]["pk"] == {"S": "FINANCE#sheet#income"}, state["Item"]["pk"]
+assert state["Item"]["sk"] == {"S": "STATE"}, state["Item"]["sk"]
+assert state["Item"]["rev"] == {"N": "1"}, state["Item"]["rev"]
+row = state["Item"]["records"]["L"][0]["M"]
+assert row["amount"] == {"N": "100.5"}, row
+assert row["isTax"] == {"BOOL": False}, row
+assert state["ConditionExpression"] == "attribute_not_exists(rev)"
+assert "ExpressionAttributeValues" not in state
+version = sent[1]["Put"]
+assert version["Item"]["pk"] == {"S": "FINHIST#income"}, version["Item"]["pk"]
+assert version["Item"]["gsi1sk"] == {"S": "0000000001"}, version["Item"]["gsi1sk"]
+assert version["Item"]["revision"] == {"N": "1"}, version["Item"]["revision"]
 assert version["ConditionExpression"] == "attribute_not_exists(pk)"
 assert "ExpressionAttributeValues" not in version
+guarded = sent[2]["Put"]
+assert guarded["ConditionExpression"] == "rev = :rev"
+assert guarded["ExpressionAttributeValues"] == {":rev": {"N": "1"}}, guarded
+
+class Client:
+    def __init__(self, fail):
+        self.fail = fail
+    def transact_write_items(self, **kwargs):
+        raise self.fail
+
+class Table:
+    def __init__(self, client):
+        self.meta = type("Meta", (), {"client": client})()
 
 def canceled(reasons):
     return ClientError(
