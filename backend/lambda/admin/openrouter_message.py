@@ -66,10 +66,29 @@ def _content_to_text(content: Any) -> str:
 
 # Models often put one of these words in ``content`` next to a tool call.
 # Replaying that ack teaches the next call to answer with the same cycle.
-_STATUS_WORD = re.compile(r"(?i)(?:okay|writing|final|go|ok)[.!?]?")
-_STATUS_TOKEN = re.compile(r"(?i)\b(?:okay|writing|final|go|ok)(?:[.!?]|(?![A-Za-z]))")
+# Longer words come first so ``okay`` wins over ``ok``.
+_STATUS_WORDS = ("okay", "writing", "proceed", "final", "done", "go", "ok")
+_STATUS_WORD = "(?:" + "|".join(_STATUS_WORDS) + ")"
+_STATUS_SENTENCE_RE = re.compile(rf"(?i){_STATUS_WORD}(?:\s*,\s*{_STATUS_WORD})*[.!?]?")
+_STATUS_TOKEN = re.compile(rf"(?i)\b{_STATUS_WORD}(?:[.!?]|(?![A-Za-z]))")
+_STATUS_GLUED = re.compile(rf"(?i)({_STATUS_WORD})([.!?])([A-Za-z]+)\Z")
 _STATUS_SPLIT = re.compile(r"(\n+|(?<=[.!?])\s+)")
-_STATUS_RUN = 4
+_STATUS_RUN = 3
+_STATUS_REPLY_WORDS = 2
+
+
+def _clean_token(part: str) -> str:
+    token = part.strip()
+    token = re.sub(r"^[-*]+\s+", "", token)
+    return token.strip("*_`\"'")
+
+
+def _is_fragment(token: str) -> bool:
+    """True when ``token`` is a status word cut off before its last letter."""
+    if not token.isalpha() or token.lower() in _STATUS_WORDS:
+        return False
+    low = token.lower()
+    return any(word.startswith(low) and low != word for word in _STATUS_WORDS)
 
 
 def _separate_jammed(text: str) -> str:
@@ -80,58 +99,109 @@ def _separate_jammed(text: str) -> str:
     ]
     if not inserts:
         return text
-    parts: list[str] = []
+    chunks: list[str] = []
     cursor = 0
     for pos in inserts:
-        parts.append(text[cursor:pos])
-        parts.append("\n")
+        chunks.append(text[cursor:pos])
+        chunks.append("\n")
         cursor = pos
-    parts.append(text[cursor:])
-    return "".join(parts)
+    chunks.append(text[cursor:])
+    return "".join(chunks)
+
+
+def _peel_fragment(text: str) -> str:
+    """Split ``Writing.Wri`` so the cut-off tail is its own sentence."""
+    match = _STATUS_GLUED.search(text)
+    if match and _is_fragment(match.group(3)):
+        return text[: match.start(3)] + "\n" + match.group(3)
+    return text
 
 
 def _status_sentence(part: str) -> bool:
-    token = part.strip()
-    token = re.sub(r"^[-*]+\s+", "", token)
-    token = token.strip("*_`\"'")
-    return bool(token) and bool(_STATUS_WORD.fullmatch(token))
+    token = _clean_token(part)
+    return bool(token) and bool(_STATUS_SENTENCE_RE.fullmatch(token))
+
+
+def _status_word_count(part: str) -> int:
+    token = _clean_token(part).rstrip(".!?").strip()
+    if not token:
+        return 0
+    return len([word for word in re.split(r"\s*,\s*", token) if word])
+
+
+def _entirely_status(parts: list[str]) -> bool:
+    """True when the reply is only status words, at least two of them."""
+    words = 0
+    for index in range(0, len(parts), 2):
+        piece = parts[index]
+        if not piece.strip():
+            continue
+        if _status_sentence(piece):
+            words += _status_word_count(piece)
+            continue
+        if _is_fragment(_clean_token(piece)):
+            words += 1
+            continue
+        return False
+    return words >= _STATUS_REPLY_WORDS
+
+
+def _join_kept(parts: list[str], drop: set[int]) -> str:
+    """Drop status sentences and keep the separators that were already there."""
+    kept: list[str] = []
+    started = False
+    for index in range(0, len(parts), 2):
+        if index in drop:
+            continue
+        if started:
+            kept.append(parts[index - 1])
+        kept.append(parts[index])
+        started = True
+    return "".join(kept)
 
 
 def drop_status_sentences(text: str, *, min_run: int) -> str:
     """Remove status-only sentences.
 
-    ``min_run`` 1 drops every such sentence (tool-turn replay). ``min_run`` 4
-    drops only a repeated cycle (a visible reply). The original text is
-    returned when nothing is removed.
+    ``min_run`` 1 drops every such sentence (tool-turn replay). A higher
+    ``min_run`` drops a repeated cycle. A reply that is only those words
+    (two or more), including a cut-off tail, is removed either way. The
+    original text is returned when nothing is removed.
     """
     original = text
-    parts = _STATUS_SPLIT.split(_separate_jammed(text))
+    parts = _STATUS_SPLIT.split(_peel_fragment(_separate_jammed(text)))
     run: list[int] = []
     drop: set[int] = set()
+    last = max(range(0, len(parts), 2), default=-1)
 
-    def flush() -> None:
+    def flush(extra: int | None = None) -> None:
         nonlocal run
-        if len(run) >= min_run:
-            drop.update(run)
+        items = run if extra is None else [*run, extra]
+        if len(items) >= min_run:
+            drop.update(items)
         run = []
 
     for index in range(0, len(parts), 2):
         if _status_sentence(parts[index]):
             run.append(index)
-        else:
-            flush()
+            continue
+        if index == last and run and _is_fragment(_clean_token(parts[index])):
+            flush(index)
+            continue
+        flush()
     flush()
+    if _entirely_status(parts):
+        drop.update(index for index in range(0, len(parts), 2) if parts[index].strip())
     if not drop:
         return original
-    kept = [parts[index].strip() for index in range(0, len(parts), 2) if index not in drop and parts[index].strip()]
-    return "\n\n".join(kept)
+    return _join_kept(parts, drop)
 
 
 def visible_chat_text(text: str) -> str:
-    """Reply text with a Go/Final/OK/Writing cycle removed.
+    """Reply text with a status cycle removed.
 
     A reply that is not that cycle is returned unchanged, including one
-    ``OK.`` inside a normal sentence.
+    ``OK.`` inside a normal sentence. Tables, lists, and line breaks stay.
     """
     raw = text or ""
     body = re.sub(r"</?think>", "", raw, flags=re.IGNORECASE)
@@ -142,7 +212,7 @@ def visible_chat_text(text: str) -> str:
 
 
 def is_status_chatter(text: str) -> bool:
-    """True when the reply is only a repeated status cycle."""
+    """True when the reply is only a status cycle, including a cut-off tail."""
     raw = (text or "").strip()
     return bool(raw) and visible_chat_text(raw) == ""
 
@@ -151,7 +221,7 @@ def replay_content(text: str | None, *, with_tools: bool) -> str | None:
     """Assistant ``content`` to send back with a follow-up request.
 
     Beside tool calls, a status-only sentence is omitted so the next call
-    does not learn to answer with it. A real sentence is kept.
+    does not learn to answer with it. A real sentence is kept as written.
     """
     if not with_tools:
         return text or None
@@ -160,6 +230,14 @@ def replay_content(text: str | None, *, with_tools: bool) -> str | None:
         return None
     kept = drop_status_sentences(raw, min_run=1).strip()
     return kept or None
+
+
+def assistant_replay(text: str | None, tool_calls: list[Any]) -> dict[str, Any]:
+    """Assistant turn for the next request, without status-only content."""
+    msg: dict[str, Any] = {"role": "assistant", "content": replay_content(text, with_tools=bool(tool_calls))}
+    if tool_calls:
+        msg["tool_calls"] = [call.as_message_entry() for call in tool_calls]
+    return msg
 
 
 def strip_reasoning_blocks(text: str) -> str:

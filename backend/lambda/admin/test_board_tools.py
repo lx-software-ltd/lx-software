@@ -508,6 +508,16 @@ class TestToolCallParsing(unittest.TestCase):
             tool_calls=completion.tool_calls,
         )
         self.assertEqual(kept.assistant_message()["content"], "I'll check the open issues.")
+        prose = openrouter_client.ChatCompletion(text="Go.\nPlan:\n- step one", model="m")
+        call = openrouter_client.ToolCall(
+            id="p",
+            name="github_get_issue",
+            arguments={"number": 1},
+            raw_arguments='{"number": 1}',
+        )
+        message = prose.assistant_message([call])
+        self.assertEqual(message["content"], "Plan:\n- step one")
+        self.assertEqual(message["tool_calls"][0]["function"]["name"], "github_get_issue")
 
 
 # ---------------------------------------------------------------------------

@@ -42,8 +42,8 @@ _SUGGEST_MEETING_RE = re.compile(r"^\s*SUGGEST_MEETING:\s*(\{.*\})\s*$", re.MULT
 CHAIR_CHAT_INSTRUCTIONS = (
     "You chair the board. If the founder asks you to convene, schedule or run a "
     "meeting (or you judge one is clearly needed), end your reply with exactly one "
-    'line of the form SUGGEST_MEETING: {"mode": "standup" | "deepDive", '
-    '"topic": "<short topic>"} — the admin UI turns it into a button. Never '
+    "line of the form SUGGEST_MEETING: {\"mode\": \"standup\" | \"deepDive\", "
+    "\"topic\": \"<short topic>\"} — the admin UI turns it into a button. Never "
     "claim a meeting has been started; only the founder can start one."
 )
 
@@ -51,7 +51,6 @@ CHAIR_CHAT_INSTRUCTIONS = (
 # ---------------------------------------------------------------------------
 # HTTP handlers
 # ---------------------------------------------------------------------------
-
 
 def handle_thread_get(persona_id: str) -> dict[str, Any]:
     table = board_store.records_table()
@@ -188,7 +187,6 @@ def _iso_to_dt(value: Any) -> datetime | None:
 # Worker
 # ---------------------------------------------------------------------------
 
-
 def run_chat_worker(payload: dict[str, Any]) -> None:
     job_id = str(payload.get("jobId") or "").strip()
     persona_id = str(payload.get("personaId") or "").strip()
@@ -276,6 +274,9 @@ def generate_reply(
         if not text:
             continue
         if role == "assistant":
+            # The stored ask-to-resend line is for the founder. The model did not write it.
+            if text == STATUS_CHATTER_REPLY or is_status_chatter(text):
+                continue
             text = visible_chat_text(text)
             if not text:
                 continue
@@ -288,7 +289,9 @@ def generate_reply(
         except Exception:
             logging.getLogger(__name__).debug("suppressed", exc_info=True)
     if not history or history[-1].get("role") != "user":
-        messages.append({"role": "user", "content": "(The founder is waiting for your reply to the thread above.)"})
+        messages.append(
+            {"role": "user", "content": "(The founder is waiting for your reply to the thread above.)"}
+        )
 
     ctx = ToolContext(
         table=table,

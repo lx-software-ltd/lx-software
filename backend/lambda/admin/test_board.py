@@ -731,9 +731,7 @@ class TestBoardRoutes(BoardTestCase):
 
     def test_member_put_and_reset(self) -> None:
         status, body = self.call(
-            "/v1/admin/siutindei/board/members/cto",
-            "PUT",
-            {"mandate": "Own the Flutter release.", "displayName": "Ada"},
+            "/v1/admin/siutindei/board/members/cto", "PUT", {"mandate": "Own the Flutter release.", "displayName": "Ada"}
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["member"]["mandate"], "Own the Flutter release.")
@@ -759,9 +757,7 @@ class TestBoardRoutes(BoardTestCase):
         status, body = self.call("/v1/admin/siutindei/board/brief", "PUT", {"markdown": "# Brief\nWe are pre-launch."})
         self.assertEqual(status, 200)
         status, body = self.call(
-            "/v1/admin/siutindei/board/settings",
-            "PUT",
-            {"schedule": {"eveningEnabled": True}, "shareFinanceSummary": True},
+            "/v1/admin/siutindei/board/settings", "PUT", {"schedule": {"eveningEnabled": True}, "shareFinanceSummary": True}
         )
         self.assertEqual(status, 200)
         self.assertTrue(body["settings"]["schedule"]["eveningEnabled"])
@@ -934,6 +930,26 @@ class TestChat(BoardTestCase):
         _, job = self.call(f"/v1/admin/siutindei/board/chat/cto/jobs/{body['jobId']}")
         self.assertEqual(job["message"]["text"], "Focus on providers first.")
 
+    def test_a_cut_off_loop_and_the_resend_line_are_not_sent_back(self) -> None:
+        cut_off = "Go.\n\nFinal.\n\nOK.\n\nWriting." * 5 + "\n\nWri"
+        board_store.add_chat_message(self.table, "cio", role="assistant", text=cut_off)
+        board_store.add_chat_message(self.table, "cio", role="assistant", text=board_chat.STATUS_CHATTER_REPLY)
+        _, thread = self.call("/v1/admin/siutindei/board/chat/cio")
+        self.assertEqual(
+            [m["text"] for m in thread["messages"]],
+            [board_chat.STATUS_CHATTER_REPLY, board_chat.STATUS_CHATTER_REPLY],
+        )
+        status, body = self.call(
+            "/v1/admin/siutindei/board/chat/cio", "POST", {"text": "What is blocking the booking flow?"}
+        )
+        self.assertEqual(status, 202)
+        sent = [
+            m.get("content") or "" for m in self.openrouter.requests[-1]["messages"] if m.get("role") == "assistant"
+        ]
+        self.assertEqual(sent, [])
+        _, job = self.call(f"/v1/admin/siutindei/board/chat/cio/jobs/{body['jobId']}")
+        self.assertEqual(job["message"]["text"], "Focus on providers first.")
+
 
 class TestStatusChatter(unittest.TestCase):
     def test_a_repeated_status_cycle_is_dropped_and_a_real_answer_is_kept(self) -> None:
@@ -971,6 +987,55 @@ class TestStatusChatter(unittest.TestCase):
         self.assertEqual(
             openrouter_message.replay_content("I'll check the open issues. Go.", with_tools=True),
             "I'll check the open issues.",
+        )
+        self.assertIsNone(openrouter_message.replay_content("Okay, writing.", with_tools=True))
+        self.assertIsNone(openrouter_message.replay_content("Done.", with_tools=True))
+        self.assertEqual(
+            openrouter_message.replay_content("Plan:\n- step one\n- step two\nOK.", with_tools=True),
+            "Plan:\n- step one\n- step two",
+        )
+        fence = "```\nkeep\nOK.\nthis\n```"
+        self.assertEqual(openrouter_message.replay_content(fence, with_tools=True), "```\nkeep\nthis\n```")
+
+    def test_a_cut_off_cycle_and_shorter_wording_are_chatter(self) -> None:
+        cut_off = "Go.\n\nFinal.\n\nOK.\n\nWriting." * 5 + "\n\nWri"
+        self.assertEqual(openrouter_message.visible_chat_text(cut_off), "")
+        self.assertTrue(openrouter_message.is_status_chatter(cut_off))
+        self.assertEqual(board_chat.present_assistant_text(cut_off), board_chat.STATUS_CHATTER_REPLY)
+        self.assertEqual(openrouter_message.visible_chat_text("Go.Final.OK.Writing.Wri"), "")
+        for chatter in ("Go. Final. OK.", "Okay, writing.", "Done. Proceed. OK. Writing.", "Go. Final."):
+            self.assertEqual(openrouter_message.visible_chat_text(chatter), "", chatter)
+            self.assertTrue(openrouter_message.is_status_chatter(chatter), chatter)
+        self.assertEqual(openrouter_message.visible_chat_text("OK."), "OK.")
+        self.assertEqual(openrouter_message.visible_chat_text("Done."), "Done.")
+        self.assertEqual(
+            openrouter_message.visible_chat_text("Okay, writing the notes."),
+            "Okay, writing the notes.",
+        )
+        self.assertEqual(
+            openrouter_message.visible_chat_text("Done. The deploy finished. Proceed with the rollout."),
+            "Done. The deploy finished. Proceed with the rollout.",
+        )
+        self.assertEqual(
+            openrouter_message.visible_chat_text("OK. Go. The site is still in pre-launch."),
+            "OK. Go. The site is still in pre-launch.",
+        )
+
+    def test_removing_a_cycle_keeps_the_original_separators(self) -> None:
+        cycle = "\n\n".join(["Go.", "Final.", "OK.", "Writing."])
+        table = "| a | b |\n|---|---|\n| 1 | 2 |"
+        self.assertEqual(openrouter_message.visible_chat_text(f"{table}\n\n{cycle}"), table)
+        paragraphs = "Alpha stays put.\n\nBeta stays put."
+        self.assertEqual(openrouter_message.visible_chat_text(f"{paragraphs}\n\n{cycle}"), paragraphs)
+        self.assertEqual(
+            openrouter_message.visible_chat_text(f"One. Two.\n\n{cycle}"),
+            "One. Two.",
+        )
+        fence = "```\nkeep this\nline\n```"
+        self.assertEqual(openrouter_message.visible_chat_text(f"{fence}\n\nGo.\n\nFinal.\n\nOK."), fence)
+        self.assertEqual(
+            openrouter_message.visible_chat_text("Go. Final. OK. The booking flow is blocked on issue 42."),
+            "The booking flow is blocked on issue 42.",
         )
 
 
