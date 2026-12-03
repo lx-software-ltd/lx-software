@@ -60,6 +60,7 @@ const ASSET_LABELS: Readonly<Record<string, string>> = {
   siutindei: "siu tin dei",
   lxsoftware: "lx software",
   evolvesprouts: "evolve sprouts",
+  findingalpha: "finding alpha",
 };
 
 function assetMatchesQuery(row: (typeof assetsFixture)[number], query: string): boolean {

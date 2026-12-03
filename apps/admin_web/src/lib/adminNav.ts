@@ -1,4 +1,5 @@
 import evolvesproutsMark from "../assets/evolvesprouts-logo-mark.svg";
+import findingalphaMark from "../assets/findingalpha-logo-mark.svg";
 import lxMark from "../assets/lx-logo-mark.svg";
 import siutindeiMark from "../assets/siutindei-logo-mark.svg";
 
@@ -19,6 +20,7 @@ export const ADMIN_NAV_GROUPS: readonly (readonly AdminNavItem[])[] = [
     { to: "/lx-software", label: "LX Software", mark: lxMark },
     { to: "/evolvesprouts", label: "Evolve Sprouts", mark: evolvesproutsMark },
     { to: "/siutindei", label: "Siu Tin Dei", mark: siutindeiMark },
+    { to: "/findingalpha", label: "Finding Alpha", mark: findingalphaMark },
   ],
   [
     { to: "/banking", label: "Banking", icon: "bi-bank" },

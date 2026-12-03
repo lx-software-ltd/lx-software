@@ -9,6 +9,7 @@ import {
 } from "./financeTypes";
 
 export const SIU_TIN_DEI_BOOK_KEY: StatementBookKey = "siuTinDei";
+export const FINDING_ALPHA_BOOK_KEY: StatementBookKey = "findingAlpha";
 export const LX_SOFTWARE_BOOK_KEY: StatementBookKey = "lxSoftware";
 export const EVOLVE_SPROUTS_BOOK_KEY: StatementBookKey = "evolveSprouts";
 
@@ -40,6 +41,7 @@ export function statementOwnerQueryKey(
 
 const BOOK_API_SLUG: Record<StatementBookKey, string> = {
   siuTinDei: "siutindei",
+  findingAlpha: "findingalpha",
   lxSoftware: "lx-software",
   evolveSprouts: "evolvesprouts",
 };
