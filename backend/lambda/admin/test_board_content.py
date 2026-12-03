@@ -376,13 +376,24 @@ class ContentTests(BoardTestCase):
         )
         original = self.table.delete_item
 
-        def delete_item(Key: dict, **kwargs: object) -> dict:
+        def delete_item(
+            Key: dict[str, Any],
+            ConditionExpression: str | None = None,
+            ExpressionAttributeNames: dict[str, str] | None = None,
+            ExpressionAttributeValues: dict[str, Any] | None = None,
+            **_: Any,
+        ) -> dict[Any, Any]:
             row = self.table.items[self.table._key(Key)]
             row["status"] = "published"
             row["platformPostId"] = "fb-live"
-            return original(Key, **kwargs)
+            return original(
+                Key,
+                ConditionExpression=ConditionExpression,
+                ExpressionAttributeNames=ExpressionAttributeNames,
+                ExpressionAttributeValues=ExpressionAttributeValues,
+            )
 
-        self.table.delete_item = delete_item  # type: ignore[method-assign]
+        self.table.delete_item = delete_item  # type: ignore[assignment]
         with self.assertRaises(board_content.ContentError) as ctx:
             board_content_remove.remove_item(self.table, doc["contentId"])
         self.assertIn("changed", str(ctx.exception))

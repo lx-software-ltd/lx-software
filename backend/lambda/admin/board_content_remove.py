@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import board_store
-from botocore.exceptions import ClientError
 
 # The delete is conditional so a status change between the read and the
 # delete cannot remove a row that has since become a live post.
@@ -41,10 +40,19 @@ def remove_item(table: Any, content_id: str) -> None:
             ExpressionAttributeNames=_NAMES,
             ExpressionAttributeValues=_VALUES,
         )
-    except ClientError as exc:
-        code = exc.response.get("Error", {}).get("Code")
-        if code != "ConditionalCheckFailedException":
+    except Exception as exc:
+        # The admin suite stubs botocore.exceptions, so this cannot rely on
+        # catching one ClientError class. Match the condition-failure code.
+        if not _conditional_failure(exc):
             raise
         if not board_store.get_content(table, content_id):
             raise KeyError("content not found") from exc
         raise board_content.ContentError("the item changed; remove it again") from exc
+
+
+def _conditional_failure(exc: BaseException) -> bool:
+    response = getattr(exc, "response", None)
+    code = ""
+    if isinstance(response, dict):
+        code = str((response.get("Error") or {}).get("Code") or "")
+    return code == "ConditionalCheckFailedException" or "ConditionalCheckFailed" in type(exc).__name__

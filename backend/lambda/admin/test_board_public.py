@@ -436,7 +436,10 @@ class PublicBoardWriteTests(BoardTestCase):
             scopes="siutindei-board-full",
         )
         self.assertEqual(status, 400)
-        self.assertEqual(board_store.get_content(table, live["contentId"])["platformPostId"], "fb-live")
+        kept = board_store.get_content(table, live["contentId"])
+        self.assertIsNotNone(kept)
+        assert kept is not None
+        self.assertEqual(kept["platformPostId"], "fb-live")
         status, body = self.public_call(
             "/v1/partner/siutindei/board/content/missing",
             "DELETE",
