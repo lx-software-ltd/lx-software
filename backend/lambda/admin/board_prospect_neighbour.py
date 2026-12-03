@@ -19,7 +19,7 @@ def neighbour_label(row: dict[str, Any]) -> str:
     stored = str(row.get("neighbour") or "").strip()
     if stored:
         return stored
-    raw = row.get("raw") if isinstance(row.get("raw"), dict) else {}
+    raw = _g if isinstance(_g := row.get("raw"), dict) else {}
     hinted: dict[str, Any] = {}
     for key in ("address", "addressEn", "addressZh", "area", "lat", "lng", "latitude", "longitude"):
         value = row.get(key)
