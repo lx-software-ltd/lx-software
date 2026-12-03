@@ -11,20 +11,25 @@ filtered reads always go to the database.
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timezone
 from typing import Any
 
 import board_data_api
 import board_store
 from board_data_api import Date
+from botocore.exceptions import ClientError
 from contract_constants import BOARD_CACHE_REFRESH_TTL_HOURS
-from http_common import _utc_iso_z
+from http_common import _log_event, _utc_iso_z
 
 CATALOG_CACHE = "product:catalog_health"
 FUNNEL_CACHE = "product:funnel"
 PIPELINE_CACHE = "product:provider_pipeline"
 PROVIDER_COUNTS_CACHE = "product:catalog_provider_counts"
+ORGANISATIONS_CACHE = "product:organisations:v2"
 CATALOG_HEALTH_LIMIT = 200
+_ORG_PART_BYTES = 300_000
+_ORG_FAIL_TTL_SECONDS = 15 * 60
 
 
 class ProductError(RuntimeError):
@@ -72,8 +77,13 @@ def refresh_caches(table: Any) -> dict[str, str]:
         try:
             board_store.put_cache(table, name, {"rows": fetcher()}, ttl_seconds=BOARD_CACHE_REFRESH_TTL_HOURS * 3600)
             notes[name] = "ok"
-        except ProductError as exc:
+        except (ProductError, ClientError) as exc:
             notes[name] = str(exc)[:200]
+    try:
+        notes[ORGANISATIONS_CACHE] = refresh_organisations(table)
+    except ProductError as exc:
+        notes[ORGANISATIONS_CACHE] = str(exc)[:200]
+        _remember_org_failure(table)
     try:
         counted = _provider_count_payload()
         if counted is None:
@@ -86,7 +96,7 @@ def refresh_caches(table: Any) -> dict[str, str]:
                 ttl_seconds=BOARD_CACHE_REFRESH_TTL_HOURS * 3600,
             )
             notes[PROVIDER_COUNTS_CACHE] = "ok"
-    except ProductError as exc:
+    except (ProductError, ClientError) as exc:
         notes[PROVIDER_COUNTS_CACHE] = str(exc)[:200]
     return notes
 
@@ -104,6 +114,115 @@ _PIPELINE_SQL = (
     "SELECT organization_id, organization_name, signed_up_on, onboarding_step, "
     "days_since_last_edit, subscription_status FROM v_provider_pipeline"
 )
+_ORGS_SQL = "SELECT organization_id, name, district, has_listing FROM v_board_organisations"
+
+
+def _compact_org(row: dict[str, Any]) -> dict[str, str] | None:
+    name = str(row.get("name") or "").strip()
+    if not name:
+        return None
+    return {
+        "organization_id": str(row.get("organization_id") or "")[:80],
+        "name": name[:200],
+        "district": str(row.get("district") or "")[:80],
+    }
+
+
+def _org_parts(rows: list[dict[str, Any]]) -> list[list[dict[str, str]]]:
+    parts: list[list[dict[str, str]]] = []
+    current: list[dict[str, str]] = []
+    for row in rows:
+        compact = _compact_org(row)
+        if compact is None:
+            continue
+        trial = [*current, compact]
+        encoded = len(json.dumps({"rows": trial}).encode())
+        if current and encoded > _ORG_PART_BYTES:
+            parts.append(current)
+            current = [compact]
+        else:
+            current = trial
+    if current:
+        parts.append(current)
+    return parts
+
+
+def _read_org_cache(table: Any) -> list[dict[str, Any]] | None:
+    hit = board_store.get_cache(table, ORGANISATIONS_CACHE)
+    if not isinstance(hit, dict):
+        return None
+    payload = hit.get("payload")
+    if isinstance(payload, list):
+        return payload
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("unavailable"):
+        return []
+    if isinstance(payload.get("rows"), list) and "parts" not in payload:
+        return list(payload["rows"])
+    parts = payload.get("parts")
+    if not isinstance(parts, int) or parts < 0:
+        return None
+    rows: list[dict[str, Any]] = []
+    for index in range(parts):
+        part_hit = board_store.get_cache(table, f"{ORGANISATIONS_CACHE}:{index}")
+        part = part_hit.get("payload") if isinstance(part_hit, dict) else None
+        part_rows = part.get("rows") if isinstance(part, dict) else None
+        if not isinstance(part_rows, list):
+            return None
+        rows.extend(part_rows)
+    return rows
+
+
+def store_organisations(table: Any, rows: list[dict[str, Any]]) -> str:
+    """Write the organisation list in parts that fit a DynamoDB item."""
+    if table is None:
+        return "ok"
+    ttl = BOARD_CACHE_REFRESH_TTL_HOURS * 3600
+    try:
+        parts = _org_parts(rows)
+        board_store.put_cache(table, ORGANISATIONS_CACHE, {"parts": len(parts)}, ttl_seconds=ttl)
+        for index, part in enumerate(parts):
+            board_store.put_cache(table, f"{ORGANISATIONS_CACHE}:{index}", {"rows": part}, ttl_seconds=ttl)
+    except ClientError as exc:
+        _log_event("warning", tag="board_prospect_org_cache_failed", error=str(exc)[:200])
+        return "cache write failed"
+    return "ok"
+
+
+def _remember_org_failure(table: Any) -> None:
+    if table is None:
+        return
+    try:
+        board_store.put_cache(
+            table,
+            ORGANISATIONS_CACHE,
+            {"unavailable": True},
+            ttl_seconds=_ORG_FAIL_TTL_SECONDS,
+        )
+    except ClientError as exc:
+        _log_event("warning", tag="board_prospect_org_cache_failed", error=str(exc)[:200])
+
+
+def refresh_organisations(table: Any) -> str:
+    return store_organisations(table, _q(_ORGS_SQL))
+
+
+def load_organisations(table: Any) -> list[dict[str, Any]]:
+    """Cached organisation rows. A lookup failure is cached and returns []."""
+    if table is not None:
+        cached = _read_org_cache(table)
+        if cached is not None:
+            return cached
+    try:
+        rows = _q(_ORGS_SQL)
+    except ProductError as exc:
+        _log_event("warning", tag="board_prospect_org_lookup_failed", error=str(exc)[:200])
+        _remember_org_failure(table)
+        return []
+    if table is not None:
+        store_organisations(table, rows)
+    return rows
 
 
 def op_catalog_health(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:

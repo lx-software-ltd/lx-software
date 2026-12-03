@@ -1120,7 +1120,7 @@ def _prospects_route(event: dict[str, Any], method: str, rest: list[str], user_s
         csv_text = str(body.get("csv") or body.get("text") or "")
         if not csv_text.strip():
             return _json_response(400, {"message": "csv is required"})
-        result = board_prospects.import_csv(table, csv_text)
+        result = board_prospects.import_csv(table, csv_text, force=body.get("force") in (True, "true", "yes", 1))
         _audit(user_sub, "BOARD_PROSPECT_IMPORT", str(result.get("created") or 0), event)
         return _json_response(200, result)
     if len(rest) == 2:

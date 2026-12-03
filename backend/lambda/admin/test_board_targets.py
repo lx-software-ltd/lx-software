@@ -57,6 +57,7 @@ class QualifyBriefTests(BoardTestCase):
         self.assertNotIn("qualify 21", brief)
         self.assertNotIn("Sai Kung", brief)
         self.assertIn("Southern", brief)
+        self.assertIn("already in siutindei", brief)
 
     def test_list_filters_district_and_upsert_rejects_a_mismatched_name(self) -> None:
         board_prospects.upsert(self.table, name="South Hall", type="venue", district="Southern")

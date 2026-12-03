@@ -667,21 +667,9 @@ def op_get_prospect(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def op_upsert_prospect(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
-    try:
-        row, created = board_prospects.upsert(
-            ctx.table,
-            name=str(args.get("name") or ""),
-            type=str(args.get("type") or "provider"),
-            district=str(args.get("district") or ""),
-            source=str(args.get("source") or "staff"),
-            website=str(args.get("website") or ""),
-            phone=str(args.get("phone") or ""),
-            email=str(args.get("email") or ""),
-            place_id=str(args.get("placeId") or args.get("place_id") or ""),
-        )
-    except board_prospects.ProspectError as exc:
-        return {"error": str(exc)}
-    return {"prospect": board_prospects.mask_row(ctx.table, row), "created": created}
+    import board_prospect_identity
+
+    return board_prospect_identity.upsert_from_tool(ctx.table, args)
 
 
 def op_score_prospect(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:

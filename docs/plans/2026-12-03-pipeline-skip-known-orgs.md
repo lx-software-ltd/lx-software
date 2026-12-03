@@ -1,6 +1,6 @@
 # Plan: Pipeline skips duplicates and organisations already in siutindei
 
-**Status**: Draft
+**Status**: Implemented
 **Zone**: yellow
 
 ## Goal
@@ -18,12 +18,12 @@ Adding a prospect attaches it to the pipeline row for the same organisation, and
 
 Two checks run inside `upsert`, before a new `prospectId` is minted. Both also apply to CSV import and to `outreach_upsert_prospect`.
 
-**Same pipeline row.** Keep today's key: registrable domain, else E.164 phone, else Places id. Also treat `listing_key(name, district)` as the same row. That key is the normalised name (letters, digits, and CJK only) plus the canonical district, the same key the catalog mirror uses. "Art Venture" and "ArtVenture" in Sha Tin are one prospect. The same name in two districts stays two prospects. A second website on that row is appended under `raw.otherWebsites` and does not replace the website already stored.
+**Same pipeline row.** Keep today's key: registrable domain, else E.164 phone, else Places id. Also treat `listing_key(name, district)` as the same row when the district is a real canonical district. That key is the normalised name (letters, digits, and CJK only) plus the canonical district, the same key the catalog mirror uses. "Art Venture" and "ArtVenture" in Sha Tin are one prospect. The same name in two districts stays two prospects. A name with no district does not merge with another row of the same name. A new non-empty website replaces the stored one and is indexed. The previous address is kept under `raw.otherWebsites`.
 
 **Already in siutindei.** Skip the create when either of these hits:
 
 - The listing mirror already has that `listing_key`, or a `geo|` key when the prospect carries coordinates. This covers organisations imported through the catalog.
-- The cached organisation list from a new read-only view `v_board_organisations` (`organization_id`, `name`, `district` of the first activity area, `has_listing`) contains the same normalised name. A district on both sides must match. When the prospect district is unknown, skip only if exactly one organisation has that name. Several organisations with that name and no district on the prospect do not skip.
+- The cached organisation list from `v_board_organisations` contains the same normalised name. The view is one row per approved organisation per activity district (`review_status` approved, `status` operational or closed temporarily, and only organisations that have an activity). A district on both sides must match, including a second branch. When the prospect district is unknown, skip only if exactly one organisation has that name. Several organisations with that name and no district on the prospect do not skip. Unlisted and unapproved organisations are not in the view.
 
 A skip returns `created: false` and `reason: "already in siutindei"` with the organisation id when the view supplied one. No prospect row is written. The qualify brief tells the seat that this result means the organisation is already in the product, so it should move on.
 
