@@ -16,6 +16,7 @@ import { useExpandedRecord } from "../../hooks/useExpandedRecord";
 import { useBoardPipeline, useBoardSequence } from "../../hooks/useBoardPipeline";
 import { getAdminApiErrorMessage } from "../../lib/apiAdminClient";
 import type { BoardProspect, BoardProspectWrite, BoardSequenceStep } from "../../lib/boardModel";
+import { matchesProspectStage } from "../../lib/board/prospectList";
 import { BOARD_STAFF_PROSPECT_STAGES, BOARD_STAFF_PROSPECT_TYPES } from "../../lib/contracts/generated";
 
 function errorText(err: unknown): string | null {
@@ -63,7 +64,7 @@ export function BoardPipelineSection() {
     const q = filter.trim().toLowerCase();
     const min = scoreMin === "" ? null : Number(scoreMin);
     return pipeline.prospects.filter((p) => {
-      if (stage && p.stage !== stage) return false;
+      if (!matchesProspectStage(p.stage, stage)) return false;
       if (ptype && p.type !== ptype) return false;
       if (district && (p.district || "").toLowerCase() !== district.toLowerCase()) return false;
       if (min !== null && !Number.isNaN(min) && (p.score ?? 0) < min) return false;
