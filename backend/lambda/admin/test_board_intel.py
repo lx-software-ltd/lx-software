@@ -333,7 +333,14 @@ class DiscoverTests(BoardTestCase):
         self.settings = board_store.default_settings()
 
     def test_candidate_promoted_after_two_weeks(self) -> None:
-        payload = {"results": [{"url": "https://newkids.example/classes", "title": "New Kids Hong Kong"}]}
+        payload = {
+            "results": [
+                {
+                    "url": "https://newkids.example/classes",
+                    "title": "New Kids — find activities and classes in Hong Kong",
+                }
+            ]
+        }
 
         def _search(_ctx: Any, _args: dict[str, Any]) -> dict[str, Any]:
             return payload
@@ -353,7 +360,14 @@ class DiscoverTests(BoardTestCase):
         self.assertEqual(len(watches[0]["seenWeeks"]), 2)
 
     def test_removed_watch_is_not_rediscovered(self) -> None:
-        payload = {"results": [{"url": "https://noisykids.example/blog", "title": "Noisy Kids Hong Kong"}]}
+        payload = {
+            "results": [
+                {
+                    "url": "https://noisykids.example/blog",
+                    "title": "Noisy Kids — Hong Kong's family activities directory",
+                }
+            ]
+        }
         with patch("board_research.op_search", side_effect=lambda _c, _a: payload):
             first = board_watch.discover(self.table, self.settings)
         self.assertEqual(first["added"], 1)
@@ -402,6 +416,73 @@ class DiscoverTests(BoardTestCase):
             self.assertTrue(board_watch.looks_like_media(title), title)
         for title in ("Classbee", "Acorn Playhouse, Wong Chuk Hang", "STEM WORK - 主頁 Home", "Tinytots Coaching HK"):
             self.assertFalse(board_watch.looks_like_media(title), title)
+
+    def test_looks_like_competitor_is_a_directory_not_an_organiser(self) -> None:
+        for title in (
+            "Classbee — Find activities your child will love in Hong Kong",
+            "Kids Activities in Hong Kong: Classes & Camps | KidsClub",
+            "Kids Outing | Hong Kong's family activities directory",
+            "Browse Kids' Activities & Classes in Hong Kong",
+            "Baby & Toddler Classes in Hong Kong | Little",
+            "香港兒童活動目錄",
+            "親子活動平台 — 搜尋興趣班",
+        ):
+            self.assertTrue(board_watch.looks_like_competitor(title), title)
+        for title in (
+            "Classbee",
+            "ArtVenture · Children's Art Studio in Hong Kong",
+            "STEM Class Hong Kong, Coding, Robotics - TechBob Academy",
+            "Youth Camp | Mschky 香港青少年軍事夏令營 | Hong Kong",
+            "紙想藝術、Wanna Art、觀塘畫室 | 兒童畫班",
+            "英文暑期班 2026｜Mud Pies Education｜一對一英文補習",
+            "親子創意工作坊 | 香港新一代文化協會科學創意中心",
+            "青協・暑期活動 2026",
+            "香港青年會推免費親子工作坊 | am730",
+            "Acorn Playhouse, Wong Chuk Hang",
+            "Tinytots Coaching HK",
+            "New Kids Hong Kong",
+        ):
+            self.assertFalse(board_watch.looks_like_competitor(title), title)
+
+    def test_discovery_skips_organisers(self) -> None:
+        payload = {
+            "results": [
+                {"url": "https://artventurehk.example/", "title": "ArtVenture · Children's Art Studio in Hong Kong"},
+                {"url": "https://techbob.example/", "title": "TechBob Academy STEM Class Hong Kong"},
+                {"url": "https://directory.example/", "title": "Find activities and classes in Hong Kong"},
+            ]
+        }
+        with patch("board_research.op_search", side_effect=lambda _c, _a: payload):
+            out = board_watch.discover(self.table, self.settings)
+        self.assertEqual(out["added"], 1)
+        self.assertGreater(out["skippedNotCompetitor"], 0)
+        hosts = [w["urls"][0] for w in board_watch.list_watchlist(self.table)]
+        self.assertEqual(hosts, ["https://directory.example/"])
+
+    def test_organiser_candidate_is_not_promoted(self) -> None:
+        board_watch.add_watch(
+            self.table,
+            {
+                "name": "ArtVenture · Children's Art Studio in Hong Kong",
+                "kind": "candidate",
+                "urls": ["https://artventurehk.example/"],
+                "seenWeeks": ["2026-W36"],
+            },
+        )
+        payload = {
+            "results": [
+                {"url": "https://artventurehk.example/", "title": "ArtVenture · Children's Art Studio in Hong Kong"}
+            ]
+        }
+        with (
+            patch("board_research.op_search", side_effect=lambda _c, _a: payload),
+            patch("board_watch._utc_now", return_value=datetime(2026, 9, 14, tzinfo=timezone.utc)),
+        ):
+            out = board_watch.discover(self.table, self.settings)
+        self.assertEqual(out["promoted"], 0)
+        watch = board_watch.list_watchlist(self.table)[0]
+        self.assertEqual(watch["kind"], "candidate")
+        self.assertEqual(len(watch["seenWeeks"]), 2)
 
 
 class BriefTests(BoardTestCase):
@@ -587,7 +668,9 @@ class RouteTests(BoardTestCase):
         status, body = self.call("/v1/admin/siutindei/board/watchlist")
         self.assertEqual(status, 200)
         self.assertIn("kiztopia.example", body["suppressedHosts"])
-        status, body = self.call("/v1/admin/siutindei/board/watchlist/suppressed", "DELETE", {"hosts": ["kiztopia.example"]})
+        status, body = self.call(
+            "/v1/admin/siutindei/board/watchlist/suppressed", "DELETE", {"hosts": ["kiztopia.example"]}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body["suppressedHosts"], {})
         status, body = self.call("/v1/admin/siutindei/board/watchlist/suppressed", "POST", {"hosts": ["hk01.com"]})

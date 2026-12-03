@@ -1,4 +1,9 @@
-"""Watchlist CRUD and weekly candidate discovery."""
+"""Watchlist CRUD and weekly candidate discovery.
+
+A competitor is a catalogue of children's activities from many providers
+(a directory or marketplace). A studio, school, camp, or workshop is not
+one, and discovery does not put it on the candidate list.
+"""
 
 from __future__ import annotations
 
@@ -126,6 +131,43 @@ def looks_like_media(title: str) -> bool:
     return bool(_MEDIA_TITLE_RE.search(str(title or "")))
 
 
+# A competitor lists other people's activities. An organiser noun wins, so
+# "art studio | activities in Hong Kong" stays off the candidate list.
+_ORGANISER_RE = re.compile(
+    r"\b(?:academy|studio|playhouse|coaching|kindergarten|nursery|tuition|workshop)\b"
+    r"|畫室|補習|幼稚園|幼兒園|學院|夏令營|工作坊|畫班",
+    re.I,
+)
+_CATALOGUE_RE = re.compile(
+    r"\bdirector(?:y|ies)\b"
+    r"|\bmarketplace\b"
+    r"|\baggregator\b"
+    r"|\bfind\s+(?:kids?|children(?:'s)?|family)?\s*activities\b"
+    r"|\bfind\s+(?:kids?|children(?:'s)?)\s+classes\b"
+    r"|\bbrowse\b.{0,40}\b(?:activities|classes)\b"
+    r"|\b(?:activities|classes)\s+(?:&|and)\s+(?:classes|camps|activities)\b"
+    r"|\b(?:classes|activities|camps)\s+in\s+hong\s*kong\b"
+    r"|活動目錄|活動列表|活動一覽|興趣班平台|興趣班搜尋|親子活動平台|活動平台"
+    r"|搜尋(?:親子)?活動|搜尋興趣班",
+    re.I,
+)
+
+
+def looks_like_competitor(text: str) -> bool:
+    """True when the hit reads as a catalogue of children's activities.
+
+    Unknown titles and single organisers stay off the candidate list.
+    """
+    blob = str(text or "").strip()
+    if not blob or _ORGANISER_RE.search(blob):
+        return False
+    return bool(_CATALOGUE_RE.search(blob))
+
+
+def _competitor_evidence(item: dict[str, Any]) -> str:
+    return " ".join(str(item.get(k) or "") for k in ("title", "snippet", "description"))
+
+
 def suppressed_hosts(table: Any) -> dict[str, dict[str, Any]]:
     doc = board_store._get_state(table, SUPPRESSED_STATE) or {}
     hosts = doc.get("hosts")
@@ -191,9 +233,7 @@ def _rejected_tld(host: str) -> bool:
 def _has_hk_signal(item: dict[str, Any], host: str) -> bool:
     if any(host == hint.lstrip(".") or host.endswith(hint) for hint in HK_HOST_HINTS):
         return True
-    blob = " ".join(
-        str(item.get(k) or "") for k in ("title", "snippet", "description", "text")
-    ).lower()
+    blob = " ".join(str(item.get(k) or "") for k in ("title", "snippet", "description", "text")).lower()
     return any(hint in blob or hint in host for hint in HK_TEXT_HINTS)
 
 
@@ -310,6 +350,7 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     added = 0
     promoted = 0
     skipped_media = 0
+    skipped_not_competitor = 0
     skipped_suppressed = 0
     ctx = type("Ctx", (), {"table": table, "settings": settings})()
     for query in TARGET_QUERIES:
@@ -331,6 +372,10 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
             if host not in known_hosts and looks_like_media(str((item or {}).get("title") or "")):
                 skipped_media += 1
                 continue
+            evidence = _competitor_evidence(item if isinstance(item, dict) else {})
+            if host not in known_hosts and not looks_like_competitor(evidence):
+                skipped_not_competitor += 1
+                continue
             if added >= max(0, MAX_ADDS_PER_WEEK - already_this_week):
                 continue
             homepage = f"https://{host}/"
@@ -340,7 +385,11 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
                 if week not in weeks:
                     weeks.append(week)
                     match["seenWeeks"] = weeks[-8:]
-                    if match.get("kind") == "candidate" and len(weeks) >= 2:
+                    if (
+                        match.get("kind") == "candidate"
+                        and len(weeks) >= 2
+                        and looks_like_competitor(str(match.get("name") or ""))
+                    ):
                         match["kind"] = "competitor"
                         promoted += 1
                     match["updatedAt"] = board_store.now_iso()
@@ -375,6 +424,7 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
         "promoted": promoted,
         "expired": expired,
         "skippedMedia": skipped_media,
+        "skippedNotCompetitor": skipped_not_competitor,
         "skippedSuppressed": skipped_suppressed,
         "week": week,
     }
