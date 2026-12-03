@@ -842,6 +842,7 @@ matching row wins:
 | Company | `Organization` | `Project` |
 |---------|----------------|-----------|
 | Siu Tin Dei | `LX Software` | `Siu Tin Dei` |
+| Finding Alpha | `LX Software` | `Finding Alpha` |
 | Evolve Sprouts | `Evolve Sprouts` | any |
 | LX Software | `LX Software` | anything else |
 

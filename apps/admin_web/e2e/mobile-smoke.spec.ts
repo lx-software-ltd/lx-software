@@ -83,6 +83,11 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByText(/LX Software pays/)).toHaveCount(0);
     await expect(page.getByText("US$ 434.12 · 50.6%")).toBeVisible();
     await expect(page.getByText("US$ 420.64 · 49.0%")).toBeVisible();
+    const awsCard = page.locator(".card").filter({
+      has: page.getByRole("heading", { name: "AWS", exact: true }),
+    });
+    await expect(awsCard.getByText("Finding Alpha")).toBeVisible();
+    await expect(awsCard.getByText("US$ 0.00 · 0.0%")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download allocation PDF" })).toBeVisible();
     await expect(page.getByText(/UTC month/)).toBeVisible();
     await expect(page.getByText("US$ 0.42")).toBeVisible();

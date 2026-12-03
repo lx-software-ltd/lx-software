@@ -1046,6 +1046,13 @@ export const awsUsageFixture: AwsBillingPayload = {
       projects: [{ id: "Siu Tin Dei", label: "Siu Tin Dei", usd: 420.64 }],
     },
     {
+      id: "findingAlpha",
+      label: "Finding Alpha",
+      usd: 0,
+      share: 0,
+      projects: [],
+    },
+    {
       id: "evolveSprouts",
       label: "Evolve Sprouts",
       usd: 434.12,

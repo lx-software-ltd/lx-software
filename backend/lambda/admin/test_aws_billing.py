@@ -44,20 +44,17 @@ def _client_error(message: str) -> ClientError:
 
 class TestAssignCompany(unittest.TestCase):
     def test_siu_tin_dei_is_lx_software_org_plus_project(self) -> None:
-        self.assertEqual(
-            aws_billing.assign_company("LX Software", "Siu Tin Dei"), "siuTinDei"
-        )
+        self.assertEqual(aws_billing.assign_company("LX Software", "Siu Tin Dei"), "siuTinDei")
+
+    def test_finding_alpha_is_lx_software_org_plus_project(self) -> None:
+        self.assertEqual(aws_billing.assign_company("LX Software", "Finding Alpha"), "findingAlpha")
 
     def test_remaining_lx_software_org_is_lx_software(self) -> None:
-        self.assertEqual(
-            aws_billing.assign_company("LX Software", "Admin Console"), "lxSoftware"
-        )
+        self.assertEqual(aws_billing.assign_company("LX Software", "Admin Console"), "lxSoftware")
         self.assertEqual(aws_billing.assign_company("LX Software", ""), "lxSoftware")
 
     def test_evolve_sprouts_org_matches_any_project(self) -> None:
-        self.assertEqual(
-            aws_billing.assign_company("Evolve Sprouts", "Backend"), "evolveSprouts"
-        )
+        self.assertEqual(aws_billing.assign_company("Evolve Sprouts", "Backend"), "evolveSprouts")
         self.assertEqual(
             aws_billing.assign_company("Evolve Sprouts", "Public Website"),
             "evolveSprouts",
@@ -81,6 +78,7 @@ class TestSplitGroups(unittest.TestCase):
             [
                 _group("Evolve Sprouts", "Backend", "432.37"),
                 _group("LX Software", "Siu Tin Dei", "420.64"),
+                _group("LX Software", "Finding Alpha", "12.00"),
                 _group("LX Software", "", "1.82"),
                 _group("LX Software", "Admin Console", "1.65"),
                 _group("Evolve Sprouts", "Public Website", "0.91"),
@@ -93,12 +91,14 @@ class TestSplitGroups(unittest.TestCase):
             ]
         )
         by_id = {row["id"]: row for row in split["companies"]}
-        self.assertAlmostEqual(split["totalUsd"], 858.69)
+        self.assertAlmostEqual(split["totalUsd"], 870.69)
         self.assertAlmostEqual(by_id["evolveSprouts"]["usd"], 434.12)
         self.assertAlmostEqual(by_id["siuTinDei"]["usd"], 420.64)
+        self.assertAlmostEqual(by_id["findingAlpha"]["usd"], 12.00)
         self.assertAlmostEqual(by_id["lxSoftware"]["usd"], 3.88)
         self.assertAlmostEqual(by_id["unallocated"]["usd"], 0.05)
         self.assertEqual(by_id["siuTinDei"]["projects"][0]["id"], "Siu Tin Dei")
+        self.assertEqual(by_id["findingAlpha"]["projects"][0]["id"], "Finding Alpha")
         self.assertEqual(by_id["evolveSprouts"]["projects"][0]["id"], "Backend")
         self.assertEqual(by_id["lxSoftware"]["projects"][0]["id"], "(untagged)")
 
@@ -106,7 +106,7 @@ class TestSplitGroups(unittest.TestCase):
         split = aws_billing.split_groups([])
         self.assertEqual(
             [row["id"] for row in split["companies"]],
-            ["siuTinDei", "evolveSprouts", "lxSoftware"],
+            ["siuTinDei", "findingAlpha", "evolveSprouts", "lxSoftware"],
         )
         self.assertEqual(split["totalUsd"], 0.0)
 
@@ -142,9 +142,7 @@ class TestFetchAndPdf(unittest.TestCase):
                 [_group("LX Software", "Siu Tin Dei", "5")],
             ]
         )
-        payload = aws_billing.fetch_usage(
-            from_day="2026-08-01", to_day="2026-08-31", ce=ce
-        )
+        payload = aws_billing.fetch_usage(from_day="2026-08-01", to_day="2026-08-31", ce=ce)
         self.assertEqual(len(ce.calls), 2)
         self.assertEqual(ce.calls[0]["TimePeriod"], {"Start": "2026-08-01", "End": "2026-09-01"})
         self.assertEqual(payload["payer"]["id"], "lxSoftware")
@@ -168,12 +166,19 @@ class TestFetchAndPdf(unittest.TestCase):
         payload = aws_billing.fetch_usage(
             from_day="2026-08-01",
             to_day="2026-08-31",
-            ce=FakeCE([_group("LX Software", "Siu Tin Dei", "12.5")]),
+            ce=FakeCE(
+                [
+                    _group("LX Software", "Siu Tin Dei", "12.5"),
+                    _group("LX Software", "Finding Alpha", "4.25"),
+                ]
+            ),
         )
         pdf = aws_billing.render_allocation_pdf(payload)
         self.assertTrue(pdf.startswith(b"%PDF"))
         self.assertIn(b"Siu Tin Dei", pdf)
+        self.assertIn(b"Finding Alpha", pdf)
         self.assertIn(b"12.50", pdf)
+        self.assertIn(b"4.25", pdf)
         self.assertIn(b"August 2026", pdf)
         self.assertEqual(aws_billing.pdf_filename("2026-08-01"), "lx-software-aws-2026-08.pdf")
 

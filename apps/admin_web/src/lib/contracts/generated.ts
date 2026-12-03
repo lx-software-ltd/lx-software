@@ -1024,6 +1024,12 @@ export const AWS_BILLING_COMPANIES: readonly AwsBillingCompanyDefinition[] = [
     "project": "Siu Tin Dei"
   },
   {
+    "id": "findingAlpha",
+    "label": "Finding Alpha",
+    "organization": "LX Software",
+    "project": "Finding Alpha"
+  },
+  {
     "id": "evolveSprouts",
     "label": "Evolve Sprouts",
     "organization": "Evolve Sprouts"
