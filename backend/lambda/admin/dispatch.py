@@ -35,11 +35,8 @@ from board_store import BOARD_PK_PREFIX
 from botocore.exceptions import ClientError
 from contract_constants import (
     FINANCE_HOUSE_KEYS,
-    FINANCE_STATEMENT_BOOK_KEYS,
     FINANCE_STATEMENT_OWNER_KEYS,
     INCOME_RECORD_CATEGORIES,
-    MIRRORED_STATEMENT_BOOK_KEYS,
-    STATEMENT_BOOK_LABELS,
 )
 from ddb_convert import _from_ddb, _from_ddb_nested, _to_ddb, _to_ddb_nested
 from finance_history_api import finance_history_get_response, finance_history_http
@@ -53,16 +50,13 @@ from finance_routes import (
     _http_finance_savings_put,
 )
 from finance_store import (
-    MirroredBookError,
     _build_allocation_records_for_response,
     _enrich_scan_items_asset_meta,
     _finance_ddb_key,
-    _finance_owner_ddb_key,
     _load_accounts_records,
     _load_allocation_stored_records,
     _load_finance_expenses_ledger_with_allocation,
     _load_finance_house,
-    _load_finance_owner,
     _load_finance_sheet,
     _load_investment_records,
     _load_liabilities_records,
@@ -95,7 +89,6 @@ from parse_jobs import (
     _parse_job_key,
     _parse_job_public_doc,
     _path_finance_parse_job,
-    _path_statement_book_parse_job,
     enqueue_parse_statement_async_job,
 )
 from parse_statement import (
@@ -104,6 +97,8 @@ from parse_statement import (
 from proxies import _proxy_finance_quotes, _proxy_fx_v2_rates
 from router import Route, route_matches
 from runtime import PARSE_JOB_PK_PREFIX, RECORD_PK_PREFIX
+from statement_book_http import handle_statement_book
+from statement_book_move import move_expense_http
 
 # API-key mirrors under /v1/partner/*. Writes stay on the board prefix and LinkedIn posts. Assets and parse jobs are excluded.
 PUBLIC_READ_PATHS = frozenset(
@@ -118,6 +113,7 @@ PUBLIC_READ_PATHS = frozenset(
 )
 PUBLIC_BOARD_PREFIX = "/v1/partner/siutindei/board"
 
+
 def _is_public_path(path: str) -> bool:
     if path in PUBLIC_READ_PATHS or board_public_api_mod.path_class(path) == board_public_api_mod.SCOPE_LINKEDIN:
         return True
@@ -125,38 +121,10 @@ def _is_public_path(path: str) -> bool:
 
 
 def _is_public_board_write_path(path: str) -> bool:
-    return path.startswith(PUBLIC_BOARD_PREFIX + "/") or board_public_api_mod.path_class(path) == board_public_api_mod.SCOPE_LINKEDIN
-
-STATEMENT_BOOK_DISPLAY_LABEL = STATEMENT_BOOK_LABELS
-
-# One module per mirrored book. Each exposes load_summary(table) and sync(table).
-_STATEMENT_BOOK_MIRRORS = {
-    evolvesprouts_finance_mod.BOOK: evolvesprouts_finance_mod,
-}
-
-
-def _statement_book_slug(book_key: str) -> str:
-    if book_key in ("siuTinDei", "evolveSprouts"):
-        return book_key.lower()
-    out: list[str] = []
-    for ch in book_key:
-        if ch.isupper():
-            out.append("-")
-            out.append(ch.lower())
-        else:
-            out.append(ch)
-    return "".join(out)
-
-
-def _match_statement_book_path(path: str) -> tuple[str, str] | None:
-    parts = [p for p in path.split("/") if p]
-    if not parts:
-        return None
-    slug = parts[0]
-    for key in FINANCE_STATEMENT_BOOK_KEYS:
-        if _statement_book_slug(key) == slug:
-            return key, slug
-    return None
+    return (
+        path.startswith(PUBLIC_BOARD_PREFIX + "/")
+        or board_public_api_mod.path_class(path) == board_public_api_mod.SCOPE_LINKEDIN
+    )
 
 
 def _records_get_response(event: dict[str, Any]) -> dict[str, Any]:
@@ -198,9 +166,7 @@ def _finance_get_response() -> dict[str, Any]:
     exp_rows, exp_pct = _load_finance_expenses_ledger_with_allocation(table)
     alloc_stored = _load_allocation_stored_records(table)
     income_rows = _load_finance_sheet(table, "income", INCOME_RECORD_CATEGORIES)
-    allocation_records = _build_allocation_records_for_response(
-        exp_rows, alloc_stored, income_rows, exp_pct
-    )
+    allocation_records = _build_allocation_records_for_response(exp_rows, alloc_stored, income_rows, exp_pct)
     return _json_response(
         200,
         {
@@ -219,9 +185,7 @@ def _finance_get_response() -> dict[str, Any]:
     )
 
 
-def _handle_public(
-    event: dict[str, Any], method: str, path: str
-) -> dict[str, Any]:
+def _handle_public(event: dict[str, Any], method: str, path: str) -> dict[str, Any]:
     """Serve /v1/partner/* routes for API key principals.
 
     API Gateway already enforced the key via the Lambda authorizer; the
@@ -334,11 +298,17 @@ def _handle_public(
         )
     elif board_public_api_mod.path_class(path) == board_public_api_mod.SCOPE_LINKEDIN:
         import linkedin_public
+
         response = _json_response(*linkedin_public.handle(board_store.records_table(), method, path, event))
     else:
         response = _records_get_response(event)
     board_public_api_mod.notify_key_use(
-        event, key_ctx=key_ctx, path=path, method=method, path_cls=path_cls, kind="write" if is_write else "allowed",
+        event,
+        key_ctx=key_ctx,
+        path=path,
+        method=method,
+        path_cls=path_cls,
+        kind="write" if is_write else "allowed",
     )
     return response
 
@@ -367,8 +337,10 @@ def _ses_record_route(record: dict[str, Any]) -> str:
 def _match_finance_house_put(method: str, path: str) -> bool:
     return method == "PUT" and path.startswith("/finance/") and not path.endswith("/parse-statement")
 
+
 def _match_finance_parse_job(method: str, path: str) -> bool:
     return method == "GET" and "/parse-statement/jobs/" in path
+
 
 def _match_finance_parse_post(method: str, path: str) -> bool:
     return (
@@ -378,17 +350,21 @@ def _match_finance_parse_post(method: str, path: str) -> bool:
         and "/parse-statement/jobs/" not in path
     )
 
+
 def _internal_parse_statement_async(event):
     parse_jobs_mod._handle_parse_statement_async_worker(event)
     return {}
+
 
 def _internal_bank_sync(event):
     bank_sync_mod.handle_bank_sync_worker(event)
     return {}
 
+
 def _internal_board_chat(event):
     board_chat_mod.run_chat_worker(event)
     return {}
+
 
 def _internal_board_meeting(event):
     if event.get("meetingId"):
@@ -397,20 +373,25 @@ def _internal_board_meeting(event):
         board_meeting_mod.handle_schedule_trigger(event)
     return {}
 
+
 def _internal_board_cache_refresh(event):
     board_cache_mod.handle_schedule_trigger(event)
     return {}
+
 
 def _internal_board_staff_step(event):
     board_staff_mod.run_step(event)
     return {}
 
+
 def _internal_board_staff_review(event):
     board_staff_mod.run_review(event)
     return {}
 
+
 def _internal_board_staff_tick(event):
     return board_staff_mod.handle_tick(event)
+
 
 def _internal_board_triage_ack(event):
     import board_triage as board_triage_mod
@@ -418,61 +399,76 @@ def _internal_board_triage_ack(event):
     board_triage_mod.run_ack(event)
     return {}
 
+
 def _internal_board_review_compile(event):
     return board_review_mod.handle_compile(event)
+
 
 def _internal_board_review_send(event):
     return board_review_mod.handle_send(event)
 
+
 def _internal_board_intel_crawl(event):
     return board_intel_mod.handle_crawl(event)
 
+
 def _internal_board_intel_weekly(event):
     return board_intel_mod.handle_weekly(event)
+
 
 def _internal_board_catalog_discovery(event):
     import board_catalog_discovery as board_catalog_discovery_mod
 
     return board_catalog_discovery_mod.handle_tick(event)
 
+
 def _internal_board_catalog_bulk(event):
     import board_catalog_bulk as board_catalog_bulk_mod
 
     return board_catalog_bulk_mod.handle_job(event)
+
 
 def _internal_board_targets(event):
     import board_targets as board_targets_mod
 
     return board_targets_mod.handle_check(event)
 
+
 def _internal_board_content_plan(event):
     import board_content as board_content_mod
 
     return board_content_mod.handle_plan(event)
+
 
 def _internal_board_content_readout(event):
     import board_content as board_content_mod
 
     return board_content_mod.handle_readout(event)
 
+
 def _internal_board_receivables_mirror(event):
     board_receivables_mod.handle_mirror_trigger(event)
     return {}
 
+
 def _internal_evolvesprouts_finance_mirror(event):
     return evolvesprouts_finance_mod.handle_mirror_trigger(event)
+
 
 def _internal_board_dunning(event):
     board_receivables_mod.handle_dunning_trigger(event)
     return {}
 
+
 def _internal_public_api_key_notify(event):
     return board_public_api_mod.handle_internal_notify(event)
+
 
 def _internal_openrouter_usage_pull(event):
     import openrouter_usage_pull as openrouter_usage_pull_mod
 
     return openrouter_usage_pull_mod.handle_pull(event)
+
 
 def _handle_sqs_batch(event):
     records = event.get("Records") if isinstance(event, dict) else None
@@ -516,16 +512,19 @@ def _http_meta_webhook(event, method, path, user_sub, admin_claims):
 
     return board_meta_mod.handle_http(event, method)
 
+
 def _http_outreach_unsubscribe(event, method, path, user_sub, admin_claims):
     import board_outreach as board_outreach_mod
 
     token = path[len("/v1/public/outreach/unsubscribe/") :]
     return board_outreach_mod.handle_unsubscribe(event, method, token)
 
+
 def _http_newsletter_subscribe(event, method, path, user_sub, admin_claims):
     import board_newsletter as board_newsletter_mod
 
     return board_newsletter_mod.handle_subscribe(event)
+
 
 def _http_newsletter_confirm(event, method, path, user_sub, admin_claims):
     import board_newsletter as board_newsletter_mod
@@ -533,14 +532,17 @@ def _http_newsletter_confirm(event, method, path, user_sub, admin_claims):
     token = path[len("/v1/public/newsletter/confirm/") :]
     return board_newsletter_mod.handle_confirm(event, token)
 
+
 def _http_newsletter_unsubscribe(event, method, path, user_sub, admin_claims):
     import board_newsletter as board_newsletter_mod
 
     token = path[len("/v1/public/newsletter/unsubscribe/") :]
     return board_newsletter_mod.handle_unsubscribe(event, method, token)
 
+
 def _http_health(event, method, path, user_sub, admin_claims):
     return _json_response(200, {"status": "ok"})
+
 
 def _http_me(event, method, path, user_sub, admin_claims):
     return _json_response(
@@ -552,18 +554,22 @@ def _http_me(event, method, path, user_sub, admin_claims):
         },
     )
 
+
 def _http_openrouter_usage(event, method, path, user_sub, admin_claims):
     return handle_usage_get(event)
+
 
 def _http_aws_usage(event, method, path, user_sub, admin_claims):
     from aws_billing import handle_usage_get as handle_aws_usage_get
 
     return handle_aws_usage_get(event)
 
+
 def _http_aws_usage_pdf(event, method, path, user_sub, admin_claims):
     from aws_billing import handle_usage_pdf as handle_aws_usage_pdf
 
     return handle_aws_usage_pdf(event)
+
 
 def _http_fx_rates(event, method, path, user_sub, admin_claims):
     return _proxy_fx_v2_rates(
@@ -571,44 +577,49 @@ def _http_fx_rates(event, method, path, user_sub, admin_claims):
         _request_id(event),
     )
 
+
 def _http_finance_quotes(event, method, path, user_sub, admin_claims):
     return _proxy_finance_quotes(
         event.get("queryStringParameters"),
         _request_id(event),
     )
 
+
 def _http_banking(event, method, path, user_sub, admin_claims):
     return bank_sync_mod.handle_banking_get(event)
+
 
 def _http_banking_banks(event, method, path, user_sub, admin_claims):
     return bank_sync_mod.handle_banking_banks(event)
 
+
 def _http_banking_auth(event, method, path, user_sub, admin_claims):
     return bank_sync_mod.handle_banking_auth_start(event, user_sub)
+
 
 def _http_banking_sessions(event, method, path, user_sub, admin_claims):
     return bank_sync_mod.handle_banking_auth_complete(event, user_sub)
 
+
 def _http_banking_session_delete(event, method, path, user_sub, admin_claims):
-    session_id = path[len("/banking/sessions/"):]
-    return bank_sync_mod.handle_banking_session_delete(
-        event, user_sub, session_id
-    )
+    session_id = path[len("/banking/sessions/") :]
+    return bank_sync_mod.handle_banking_session_delete(event, user_sub, session_id)
+
 
 def _http_banking_mappings(event, method, path, user_sub, admin_claims):
     return bank_sync_mod.handle_banking_mappings_put(event, user_sub)
 
+
 def _http_banking_sync(event, method, path, user_sub, admin_claims):
     return bank_sync_mod.handle_banking_sync_post(event, user_sub)
+
 
 def _http_asset_upload_url(event, method, path, user_sub, admin_claims):
     body = _parse_json_body(event)
     filename = body.get("filename")
     content_type = body.get("contentType")
     if not filename or not content_type:
-        return _json_response(
-            400, {"message": "filename and contentType are required"}
-        )
+        return _json_response(400, {"message": "filename and contentType are required"})
     if not _is_allowed_upload_content_type(str(content_type)):
         _log_event(
             "warning",
@@ -620,11 +631,7 @@ def _http_asset_upload_url(event, method, path, user_sub, admin_claims):
         )
         return _json_response(
             400,
-            {
-                "message": (
-                    "contentType must be image/* or application/pdf"
-                )
-            },
+            {"message": ("contentType must be image/* or application/pdf")},
         )
     if not user_sub:
         return _json_response(400, {"message": "Missing sub claim"})
@@ -677,6 +684,7 @@ def _http_asset_upload_url(event, method, path, user_sub, admin_claims):
     _audit(user_sub, "ASSET_UPLOAD_URL", object_key, event)
     return _json_response(200, {"upload": post, "key": object_key})
 
+
 def _http_asset_confirm(event, method, path, user_sub, admin_claims):
     body = _parse_json_body(event)
     key = body.get("key")
@@ -687,10 +695,7 @@ def _http_asset_confirm(event, method, path, user_sub, admin_claims):
     house_raw = body.get("house")
     house_val: str | None = None
     if house_raw is not None:
-        if (
-            not isinstance(house_raw, str)
-            or house_raw not in FINANCE_STATEMENT_OWNER_KEYS
-        ):
+        if not isinstance(house_raw, str) or house_raw not in FINANCE_STATEMENT_OWNER_KEYS:
             owners = ", ".join(sorted(FINANCE_STATEMENT_OWNER_KEYS))
             return _json_response(
                 400,
@@ -731,7 +736,12 @@ def _http_asset_confirm(event, method, path, user_sub, admin_claims):
         uploaded_at = _utc_iso_z(datetime.now(timezone.utc))
     table = board_store.records_table()
     item = confirmed_asset_item(
-        key=str(key), user_sub=user_sub, head=head, body=body, house=house_val, uploaded_at=uploaded_at,
+        key=str(key),
+        user_sub=user_sub,
+        head=head,
+        body=body,
+        house=house_val,
+        uploaded_at=uploaded_at,
     )
     table.put_item(Item=_to_ddb(item))
     _log_event(
@@ -747,24 +757,30 @@ def _http_asset_confirm(event, method, path, user_sub, admin_claims):
     _audit(user_sub, "ASSET_CONFIRM", str(key), event)
     return _json_response(201, {"item": present_asset_item(item)})
 
+
 def _http_assets_list(event, method, path, user_sub, admin_claims):
     return _assets_list_response(event)
+
 
 def _http_asset_download_get(event, method, path, user_sub, admin_claims):
     qs = event.get("rawQueryString") or ""
     key_param = parse_qs(qs).get("key", [""])[0]
     return _asset_download_presigned_response(event, user_sub, key_param)
 
+
 def _http_asset_download_post(event, method, path, user_sub, admin_claims):
     body = _parse_json_body(event)
     return _asset_download_presigned_response(event, user_sub, body.get("key"))
+
 
 def _http_asset_delete(event, method, path, user_sub, admin_claims):
     body = _parse_json_body(event)
     return _asset_delete_response(event, user_sub, body.get("key"))
 
+
 def _http_records_get(event, method, path, user_sub, admin_claims):
     return _records_get_response(event)
+
 
 def _http_records_create(event, method, path, user_sub, admin_claims):
     body = _parse_json_body(event)
@@ -791,14 +807,12 @@ def _http_records_create(event, method, path, user_sub, admin_claims):
             ConditionExpression="attribute_not_exists(pk) AND attribute_not_exists(sk)",
         )
     except ClientError as exc:
-        if (
-            exc.response.get("Error", {}).get("Code")
-            == "ConditionalCheckFailedException"
-        ):
+        if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
             return _json_response(409, {"message": "Record already exists"})
         raise
     _audit(user_sub, "RECORD_CREATE", f"{pk}|{sk}", event)
     return _json_response(201, {"item": _from_ddb(item)})
+
 
 def _http_records_update(event, method, path, user_sub, admin_claims):
     body = _parse_json_body(event)
@@ -825,151 +839,20 @@ def _http_records_update(event, method, path, user_sub, admin_claims):
             ConditionExpression="attribute_exists(pk) AND attribute_exists(sk)",
         )
     except ClientError as exc:
-        if (
-            exc.response.get("Error", {}).get("Code")
-            == "ConditionalCheckFailedException"
-        ):
+        if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
             return _json_response(404, {"message": "Record not found for update"})
         raise
     _audit(user_sub, "RECORD_UPDATE", f"{pk}|{sk}", event)
     return _json_response(200, {"item": _from_ddb(item)})
 
+
 def _http_finance_get(event, method, path, user_sub, admin_claims):
     return _finance_get_response()
+
 
 def _http_board(event, method, path, user_sub, admin_claims):
     return handle_board_route(event, method, path, user_sub)
 
-def _http_statement_book(event, method, path, user_sub, admin_claims):
-    book_match = _match_statement_book_path(path)
-    if book_match:
-        book_key, slug = book_match
-        book_label = STATEMENT_BOOK_DISPLAY_LABEL.get(book_key, book_key)
-        mirrored = book_key in MIRRORED_STATEMENT_BOOK_KEYS
-
-        mirror = _STATEMENT_BOOK_MIRRORS.get(book_key) if mirrored else None
-        if mirrored and mirror is None and path in (f"/{slug}/summary", f"/{slug}/sync"):
-            return not_found()
-
-        if mirror is not None and method == "GET" and path == f"/{slug}/summary":
-            table = board_store.records_table()
-            return _json_response(200, mirror.load_summary(table))
-
-        if mirror is not None and method == "POST" and path == f"/{slug}/sync":
-            table = board_store.records_table()
-            try:
-                result = mirror.queue_sync(table)
-            except MirroredBookError as exc:
-                return _json_response(502, {"message": str(exc)})
-            return _json_response(200, result)
-
-        if mirrored and method == "PUT":
-            return _json_response(
-                403,
-                {"message": f"{book_label} records come from the product database and cannot be edited here."},
-            )
-
-        if mirrored and method == "POST" and path == f"/{slug}/parse-statement":
-            return _json_response(
-                403,
-                {"message": f"{book_label} records come from the product database and cannot be edited here."},
-            )
-
-        if method == "GET" and path == f"/{slug}":
-            table = board_store.records_table()
-            return _json_response(200, {"data": _load_finance_owner(table, book_key)})
-
-        if method == "PUT" and path == f"/{slug}":
-            body = _parse_json_body(event)
-            if not isinstance(body, dict):
-                body = {}
-            body = {**body, "defaultCurrency": "HKD"}
-            if not isinstance(body.get("float"), dict):
-                body["float"] = {"amount": 0, "currency": "HKD"}
-            try:
-                normalized = _normalize_finance_payload(body)
-            except ValueError as exc:
-                return _json_response(400, {"message": str(exc)})
-            for i, ln in enumerate(normalized.get("lines") or []):
-                if ln.get("type") == "mortgage":
-                    return _json_response(
-                        400,
-                        {"message": f"lines[{i}].type must be income or expenditure"},
-                    )
-            table = board_store.records_table()
-            ddb_item = {
-                **_finance_owner_ddb_key(book_key),
-                **_to_ddb_nested(normalized),
-            }
-            table.put_item(Item=ddb_item)
-            _audit(user_sub, "FINANCE_PUT", book_key, event)
-            return _json_response(200, {"data": normalized})
-
-        if method == "GET" and path.startswith(f"/{slug}/parse-statement/jobs/"):
-            job_id = _path_statement_book_parse_job(event, path, slug)
-            if not job_id:
-                return not_found()
-            if not user_sub:
-                return _json_response(400, {"message": "Missing sub claim"})
-            table = board_store.records_table()
-            raw = table.get_item(Key=_parse_job_key(job_id))
-            item = raw.get("Item")
-            if not item:
-                return _json_response(404, {"message": "Job not found"})
-            doc = _from_ddb_nested(item)
-            if doc.get("ownerSub") != user_sub:
-                return _json_response(403, {"message": "Forbidden"})
-            if doc.get("house") != book_key:
-                return _json_response(400, {"message": "Book does not match job"})
-            doc = _finalize_stuck_processing_job(table, _parse_job_key(job_id), doc)
-            return _json_response(200, _parse_job_public_doc(doc))
-
-        if method == "POST" and path == f"/{slug}/parse-statement":
-            if not user_sub:
-                return _json_response(400, {"message": "Missing sub claim"})
-            body = _parse_json_body(event)
-            key = body.get("key")
-            if not isinstance(key, str) or not key.strip():
-                return _json_response(400, {"message": "key is required"})
-            prefix = f"uploads/{user_sub}/"
-            if not key.startswith(prefix):
-                return _json_response(400, {"message": "Invalid key for this user"})
-            line_type_only = body.get("lineTypeOnly")
-            if line_type_only not in ("income", "expenditure"):
-                return _json_response(
-                    400,
-                    {"message": "lineTypeOnly must be income or expenditure"},
-                )
-            try:
-                job_id = enqueue_parse_statement_async_job(
-                    house=book_key,
-                    s3_keys=[key],
-                    owner_sub=user_sub,
-                    api_request_id=_request_id(event),
-                    source="api",
-                    line_type_only=line_type_only,
-                )
-            except Exception as exc:
-                _log_event(
-                    "error",
-                    tag="parse_job_enqueue_failed",
-                    err=str(exc)[:400],
-                    request_id=_request_id(event),
-                )
-                return _json_response(
-                    502,
-                    {"message": "Could not start statement parse job"},
-                )
-            _log_event(
-                "info",
-                tag="parse_job_enqueued",
-                sub=user_sub,
-                house=book_key,
-                job_id=job_id,
-                request_id=_request_id(event),
-            )
-            return _json_response(202, {"jobId": job_id, "status": "pending"})
-    return None
 
 def _http_finance_house_put(event, method, path, user_sub, admin_claims):
     house = _path_finance_house(event, path)
@@ -989,6 +872,7 @@ def _http_finance_house_put(event, method, path, user_sub, admin_claims):
     _audit(user_sub, "FINANCE_PUT", house, event)
     return _json_response(200, {"data": normalized})
 
+
 def _http_finance_parse_job(event, method, path, user_sub, admin_claims):
     house_j, job_id = _path_finance_parse_job(event, path)
     if not house_j or house_j not in FINANCE_HOUSE_KEYS or not job_id:
@@ -1007,6 +891,7 @@ def _http_finance_parse_job(event, method, path, user_sub, admin_claims):
         return _json_response(400, {"message": "House does not match job"})
     doc = _finalize_stuck_processing_job(table, _parse_job_key(job_id), doc)
     return _json_response(200, _parse_job_public_doc(doc))
+
 
 def _http_finance_parse_post(event, method, path, user_sub, admin_claims):
     house = _path_finance_house_for_parse(event, path)
@@ -1055,6 +940,7 @@ def _http_finance_parse_post(event, method, path, user_sub, admin_claims):
     )
     return _json_response(202, {"jobId": job_id, "status": "pending"})
 
+
 def _http_linkedin(event, method, path, user_sub, admin_claims):
     del admin_claims
     import linkedin
@@ -1084,92 +970,106 @@ def _match_prefix(prefix: str):
 
     return match
 
+
 EARLY_INTERNAL = {
-    'parse_statement_async': _internal_parse_statement_async,
-    'bank_sync': _internal_bank_sync,
-    'board_chat': _internal_board_chat,
-    'board_meeting': _internal_board_meeting,
-    'board_cache_refresh': _internal_board_cache_refresh,
-    'board_staff_step': _internal_board_staff_step,
-    'board_staff_review': _internal_board_staff_review,
-    'board_staff_tick': _internal_board_staff_tick,
-    'board_triage_ack': _internal_board_triage_ack,
-    'board_review_compile': _internal_board_review_compile,
-    'board_review_send': _internal_board_review_send,
-    'board_intel_crawl': _internal_board_intel_crawl,
-    'board_intel_weekly': _internal_board_intel_weekly,
-    'board_catalog_discovery': _internal_board_catalog_discovery,
-    'board_catalog_bulk': _internal_board_catalog_bulk,
-    'board_targets': _internal_board_targets,
-    'board_content_plan': _internal_board_content_plan,
-    'board_content_readout': _internal_board_content_readout,
-    'board_meta_after_ingest': _bind_internal('board_meta_inbox', 'handle_after_ingest'),
-    'linkedin_generate': _bind_internal('linkedin', 'handle_generate'),
-    'linkedin_weekly_plan': _bind_internal('linkedin', 'handle_weekly_plan'),
-    'linkedin_publish_due': _bind_internal('linkedin', 'handle_publish_due'),
-    'linkedin_image': _bind_internal('linkedin', 'handle_post_image'),
-    'linkedin_image_brief': _bind_internal('linkedin', 'handle_post_brief'),
-    'linkedin_character': _bind_internal('linkedin', 'handle_character_draw'),
-    'resume_extract': _bind_internal('resume', 'handle_extract'),
-    'resume_tailor': _bind_internal('resume', 'handle_tailor'),
+    "parse_statement_async": _internal_parse_statement_async,
+    "bank_sync": _internal_bank_sync,
+    "board_chat": _internal_board_chat,
+    "board_meeting": _internal_board_meeting,
+    "board_cache_refresh": _internal_board_cache_refresh,
+    "board_staff_step": _internal_board_staff_step,
+    "board_staff_review": _internal_board_staff_review,
+    "board_staff_tick": _internal_board_staff_tick,
+    "board_triage_ack": _internal_board_triage_ack,
+    "board_review_compile": _internal_board_review_compile,
+    "board_review_send": _internal_board_review_send,
+    "board_intel_crawl": _internal_board_intel_crawl,
+    "board_intel_weekly": _internal_board_intel_weekly,
+    "board_catalog_discovery": _internal_board_catalog_discovery,
+    "board_catalog_bulk": _internal_board_catalog_bulk,
+    "board_targets": _internal_board_targets,
+    "board_content_plan": _internal_board_content_plan,
+    "board_content_readout": _internal_board_content_readout,
+    "board_meta_after_ingest": _bind_internal("board_meta_inbox", "handle_after_ingest"),
+    "linkedin_generate": _bind_internal("linkedin", "handle_generate"),
+    "linkedin_weekly_plan": _bind_internal("linkedin", "handle_weekly_plan"),
+    "linkedin_publish_due": _bind_internal("linkedin", "handle_publish_due"),
+    "linkedin_image": _bind_internal("linkedin", "handle_post_image"),
+    "linkedin_image_brief": _bind_internal("linkedin", "handle_post_brief"),
+    "linkedin_character": _bind_internal("linkedin", "handle_character_draw"),
+    "resume_extract": _bind_internal("resume", "handle_extract"),
+    "resume_tailor": _bind_internal("resume", "handle_tailor"),
 }
 
 LATE_INTERNAL = {
-    'board_receivables_mirror': _internal_board_receivables_mirror,
-    'evolvesprouts_finance_mirror': _internal_evolvesprouts_finance_mirror,
-    'board_dunning': _internal_board_dunning,
-    'public_api_key_notify': _internal_public_api_key_notify,
-    'openrouter_usage_pull': _internal_openrouter_usage_pull,
+    "board_receivables_mirror": _internal_board_receivables_mirror,
+    "evolvesprouts_finance_mirror": _internal_evolvesprouts_finance_mirror,
+    "board_dunning": _internal_board_dunning,
+    "public_api_key_notify": _internal_public_api_key_notify,
+    "openrouter_usage_pull": _internal_openrouter_usage_pull,
 }
 
 HTTP_ROUTES = [
-    Route('*', '/webhooks/meta', _http_meta_webhook, 'none', kind='exact', match=None),
-    Route('*', '/webhooks/meta/siutindei', _http_meta_webhook, 'none', kind='exact', match=None),
-    Route('*', '/v1/public/outreach/unsubscribe/', _http_outreach_unsubscribe, 'none', kind='prefix', match=None),
-    Route('POST', '/v1/public/newsletter/subscribe', _http_newsletter_subscribe, 'none', kind='exact', match=None),
-    Route('*', '/v1/public/newsletter/confirm/', _http_newsletter_confirm, 'none', kind='prefix', match=None),
-    Route('*', '/v1/public/newsletter/unsubscribe/', _http_newsletter_unsubscribe, 'none', kind='prefix', match=None),
-    Route('GET', '/health', _http_health, 'none', kind='exact', match=None),
-    Route('GET', '/me', _http_me, 'admin', kind='exact', match=None),
-    Route('GET', '/openrouter/usage', _http_openrouter_usage, 'admin', kind='exact', match=None),
-    Route('GET', '/aws/usage', _http_aws_usage, 'admin', kind='exact', match=None),
-    Route('GET', '/aws/usage/pdf', _http_aws_usage_pdf, 'admin', kind='exact', match=None),
-    Route('GET', '/fx/rates', _http_fx_rates, 'admin', kind='exact', match=None),
-    Route('GET', '/finance/quotes', _http_finance_quotes, 'admin', kind='exact', match=None),
-    Route('*', '/lx-software/linkedin', _http_linkedin, 'admin', kind='custom', match=_match_prefix('/lx-software/linkedin')),
-    Route('*', '/lx-software/resume', _http_resume, 'admin', kind='custom', match=_match_prefix('/lx-software/resume')),
-    Route('GET', '/banking', _http_banking, 'admin', kind='exact', match=None),
-    Route('GET', '/banking/banks', _http_banking_banks, 'admin', kind='exact', match=None),
-    Route('POST', '/banking/auth', _http_banking_auth, 'admin', kind='exact', match=None),
-    Route('POST', '/banking/sessions', _http_banking_sessions, 'admin', kind='exact', match=None),
-    Route('DELETE', '/banking/sessions/', _http_banking_session_delete, 'admin', kind='prefix', match=None),
-    Route('PUT', '/banking/mappings', _http_banking_mappings, 'admin', kind='exact', match=None),
-    Route('POST', '/banking/sync', _http_banking_sync, 'admin', kind='exact', match=None),
-    Route('POST', '/assets/upload-url', _http_asset_upload_url, 'admin', kind='exact', match=None),
-    Route('POST', '/assets/confirm', _http_asset_confirm, 'admin', kind='exact', match=None),
-    Route('GET', '/assets', _http_assets_list, 'admin', kind='exact', match=None),
-    Route('GET', '/assets/download-url', _http_asset_download_get, 'admin', kind='exact', match=None),
-    Route('POST', '/assets/download-url', _http_asset_download_post, 'admin', kind='exact', match=None),
-    Route('POST', '/assets/delete', _http_asset_delete, 'admin', kind='exact', match=None),
-    Route('GET', '/records', _http_records_get, 'admin', kind='exact', match=None),
-    Route('POST', '/records', _http_records_create, 'admin', kind='exact', match=None),
-    Route('PUT', '/records', _http_records_update, 'admin', kind='exact', match=None),
-    Route('GET', '/finance', _http_finance_get, 'admin', kind='exact', match=None),
-    Route('GET', '/finance/history', finance_history_http, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/income', _http_finance_ledger_put, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/expenses', _http_finance_ledger_put, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/investments', _http_finance_investments_put, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/savings', _http_finance_savings_put, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/pension', _http_finance_pension_put, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/accounts', _http_finance_accounts_put, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/liabilities', _http_finance_liabilities_put, 'admin', kind='exact', match=None),
-    Route('PUT', '/finance/allocations', _http_finance_allocations_put, 'admin', kind='exact', match=None),
-    Route('*', '', _http_board, 'admin', kind='any', match=None),
-    Route('*', '', _http_statement_book, 'admin', kind='any', match=None),
-    Route('PUT', '/finance/', _http_finance_house_put, 'admin', kind='custom', match=_match_finance_house_put),
-    Route('GET', '/parse-statement/jobs/', _http_finance_parse_job, 'admin', kind='custom', match=_match_finance_parse_job),
-    Route('POST', '/parse-statement', _http_finance_parse_post, 'admin', kind='custom', match=_match_finance_parse_post),
+    Route("*", "/webhooks/meta", _http_meta_webhook, "none", kind="exact", match=None),
+    Route("*", "/webhooks/meta/siutindei", _http_meta_webhook, "none", kind="exact", match=None),
+    Route("*", "/v1/public/outreach/unsubscribe/", _http_outreach_unsubscribe, "none", kind="prefix", match=None),
+    Route("POST", "/v1/public/newsletter/subscribe", _http_newsletter_subscribe, "none", kind="exact", match=None),
+    Route("*", "/v1/public/newsletter/confirm/", _http_newsletter_confirm, "none", kind="prefix", match=None),
+    Route("*", "/v1/public/newsletter/unsubscribe/", _http_newsletter_unsubscribe, "none", kind="prefix", match=None),
+    Route("GET", "/health", _http_health, "none", kind="exact", match=None),
+    Route("GET", "/me", _http_me, "admin", kind="exact", match=None),
+    Route("GET", "/openrouter/usage", _http_openrouter_usage, "admin", kind="exact", match=None),
+    Route("GET", "/aws/usage", _http_aws_usage, "admin", kind="exact", match=None),
+    Route("GET", "/aws/usage/pdf", _http_aws_usage_pdf, "admin", kind="exact", match=None),
+    Route("GET", "/fx/rates", _http_fx_rates, "admin", kind="exact", match=None),
+    Route("GET", "/finance/quotes", _http_finance_quotes, "admin", kind="exact", match=None),
+    Route(
+        "*",
+        "/lx-software/linkedin",
+        _http_linkedin,
+        "admin",
+        kind="custom",
+        match=_match_prefix("/lx-software/linkedin"),
+    ),
+    Route("*", "/lx-software/resume", _http_resume, "admin", kind="custom", match=_match_prefix("/lx-software/resume")),
+    Route("GET", "/banking", _http_banking, "admin", kind="exact", match=None),
+    Route("GET", "/banking/banks", _http_banking_banks, "admin", kind="exact", match=None),
+    Route("POST", "/banking/auth", _http_banking_auth, "admin", kind="exact", match=None),
+    Route("POST", "/banking/sessions", _http_banking_sessions, "admin", kind="exact", match=None),
+    Route("DELETE", "/banking/sessions/", _http_banking_session_delete, "admin", kind="prefix", match=None),
+    Route("PUT", "/banking/mappings", _http_banking_mappings, "admin", kind="exact", match=None),
+    Route("POST", "/banking/sync", _http_banking_sync, "admin", kind="exact", match=None),
+    Route("POST", "/assets/upload-url", _http_asset_upload_url, "admin", kind="exact", match=None),
+    Route("POST", "/assets/confirm", _http_asset_confirm, "admin", kind="exact", match=None),
+    Route("GET", "/assets", _http_assets_list, "admin", kind="exact", match=None),
+    Route("GET", "/assets/download-url", _http_asset_download_get, "admin", kind="exact", match=None),
+    Route("POST", "/assets/download-url", _http_asset_download_post, "admin", kind="exact", match=None),
+    Route("POST", "/assets/delete", _http_asset_delete, "admin", kind="exact", match=None),
+    Route("GET", "/records", _http_records_get, "admin", kind="exact", match=None),
+    Route("POST", "/records", _http_records_create, "admin", kind="exact", match=None),
+    Route("PUT", "/records", _http_records_update, "admin", kind="exact", match=None),
+    Route("GET", "/finance", _http_finance_get, "admin", kind="exact", match=None),
+    Route("GET", "/finance/history", finance_history_http, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/income", _http_finance_ledger_put, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/expenses", _http_finance_ledger_put, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/investments", _http_finance_investments_put, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/savings", _http_finance_savings_put, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/pension", _http_finance_pension_put, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/accounts", _http_finance_accounts_put, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/liabilities", _http_finance_liabilities_put, "admin", kind="exact", match=None),
+    Route("PUT", "/finance/allocations", _http_finance_allocations_put, "admin", kind="exact", match=None),
+    Route("POST", "/finance/move-expense", move_expense_http, "admin", kind="exact", match=None),
+    Route("*", "", _http_board, "admin", kind="any", match=None),
+    Route("*", "", handle_statement_book, "admin", kind="any", match=None),
+    Route("PUT", "/finance/", _http_finance_house_put, "admin", kind="custom", match=_match_finance_house_put),
+    Route(
+        "GET", "/parse-statement/jobs/", _http_finance_parse_job, "admin", kind="custom", match=_match_finance_parse_job
+    ),
+    Route(
+        "POST", "/parse-statement", _http_finance_parse_post, "admin", kind="custom", match=_match_finance_parse_post
+    ),
 ]
+
 
 def _dispatch_http(event):
     method, raw = _route(event)

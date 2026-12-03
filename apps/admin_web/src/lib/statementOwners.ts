@@ -11,6 +11,14 @@ import {
 export const SIU_TIN_DEI_BOOK_KEY: StatementBookKey = "siuTinDei";
 export const LX_SOFTWARE_BOOK_KEY: StatementBookKey = "lxSoftware";
 export const EVOLVE_SPROUTS_BOOK_KEY: StatementBookKey = "evolveSprouts";
+export const FINDING_ALPHA_BOOK_KEY: StatementBookKey = "findingAlpha";
+
+/** Expenses can move among these books. Evolve Sprouts stays on its own ledger. */
+export const MOVABLE_EXPENSE_BOOKS: readonly StatementBookKey[] = [
+  LX_SOFTWARE_BOOK_KEY,
+  SIU_TIN_DEI_BOOK_KEY,
+  FINDING_ALPHA_BOOK_KEY,
+];
 
 export const STATEMENT_BOOK_DISPLAY_LABEL = STATEMENT_BOOK_LABELS;
 
@@ -42,6 +50,7 @@ const BOOK_API_SLUG: Record<StatementBookKey, string> = {
   siuTinDei: "siutindei",
   lxSoftware: "lx-software",
   evolveSprouts: "evolvesprouts",
+  findingAlpha: "finding-alpha",
 };
 
 export function parseStatementStartPath(owner: StatementOwnerKey): string {

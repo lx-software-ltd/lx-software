@@ -9,6 +9,7 @@ describe("adminNav", () => {
       "LX Software",
       "Evolve Sprouts",
       "Siu Tin Dei",
+      "Finding Alpha",
     ]);
   });
 });

@@ -35,12 +35,14 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByText("LX Software net")).toBeVisible();
     await expect(page.getByText("Siu Tin Dei net")).toBeVisible();
     await expect(page.getByText("Evolve Sprouts net")).toBeVisible();
+    await expect(page.getByText("Finding Alpha net")).toBeVisible();
     const productNav = page.locator(".admin-sidebar .admin-nav-group").nth(1).locator(".admin-nav-label");
     await expect(productNav).toHaveText([
       "House Finance",
       "LX Software",
       "Evolve Sprouts",
       "Siu Tin Dei",
+      "Finding Alpha",
     ]);
     const siuTinDeiNet = page.locator(".admin-kpi").filter({ hasText: "Siu Tin Dei net" });
     await expect(siuTinDeiNet.locator(".admin-kpi-value")).toContainText(/HK|HKD/);

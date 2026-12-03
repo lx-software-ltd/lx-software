@@ -1946,7 +1946,7 @@ class TestParseRepeatsImportedBasename(unittest.TestCase):
                 "lineTypeOnly": "expenditure",
             },
         )
-        with patch("dispatch.enqueue_parse_statement_async_job", return_value="job-book") as enqueued:
+        with patch("statement_book_http.enqueue_parse_statement_async_job", return_value="job-book") as enqueued:
             out = http_call(event, None)
         self.assertEqual(out["statusCode"], 202, out.get("body"))
         self.assertEqual(enqueued.call_args.kwargs["house"], "lxSoftware")

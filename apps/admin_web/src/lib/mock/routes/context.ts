@@ -194,6 +194,11 @@ function initialMockState(): MockState {
       siutindei: structuredClone(siuTinDeiBookFixture) as HouseFinanceData,
       "lx-software": structuredClone(lxSoftwareBookFixture) as HouseFinanceData,
       evolvesprouts: structuredClone(evolveSproutsBookFixture) as HouseFinanceData,
+      "finding-alpha": {
+        defaultCurrency: "HKD",
+        float: { amount: 0, currency: "HKD" },
+        lines: [],
+      },
     },
     mirrorSummaries: {
       evolveSprouts: structuredClone(evolveSproutsSummaryFixture),

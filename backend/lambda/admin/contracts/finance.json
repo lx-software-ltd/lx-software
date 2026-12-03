@@ -2,11 +2,12 @@
   "currencies": ["GBP", "HKD", "USD", "EUR", "CNY", "SGD", "AED"],
   "defaultCurrency": "HKD",
   "houses": ["hillmarton", "morrison"],
-  "statementBooks": ["siuTinDei", "lxSoftware", "evolveSprouts"],
+  "statementBooks": ["siuTinDei", "lxSoftware", "evolveSprouts", "findingAlpha"],
   "statementBookLabels": {
     "siuTinDei": "Siu Tin Dei",
     "lxSoftware": "LX Software",
-    "evolveSprouts": "Evolve Sprouts"
+    "evolveSprouts": "Evolve Sprouts",
+    "findingAlpha": "Finding Alpha"
   },
   "mirroredStatementBooks": ["evolveSprouts"],
   "lineTypes": ["income", "expenditure", "mortgage"],

@@ -19,6 +19,7 @@ export const ADMIN_NAV_GROUPS: readonly (readonly AdminNavItem[])[] = [
     { to: "/lx-software", label: "LX Software", mark: lxMark },
     { to: "/evolvesprouts", label: "Evolve Sprouts", mark: evolvesproutsMark },
     { to: "/siutindei", label: "Siu Tin Dei", mark: siutindeiMark },
+    { to: "/finding-alpha", label: "Finding Alpha", icon: "bi-bullseye" },
   ],
   [
     { to: "/banking", label: "Banking", icon: "bi-bank" },

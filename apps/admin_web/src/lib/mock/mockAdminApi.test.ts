@@ -327,6 +327,25 @@ describe("mockAdminFetch", () => {
     expect(lx.ok).toBe(true);
   });
 
+  it("moves an LX Software expense onto Finding Alpha", async () => {
+    const moved = await mockAdminFetch("/v1/admin/finance/move-expense", {
+      method: "POST",
+      body: JSON.stringify({ from: "lxSoftware", to: "findingAlpha", lineId: "lx-2" }),
+    });
+    expect(moved.status).toBe(200);
+    const lx = await mockAdminFetch("/v1/admin/lx-software");
+    const lxBody = (await lx.json()) as { data: { lines: { id: string }[] } };
+    expect(lxBody.data.lines.map((line) => line.id)).toEqual(["lx-1"]);
+    const alpha = await mockAdminFetch("/v1/admin/finding-alpha");
+    const alphaBody = (await alpha.json()) as { data: { lines: { id: string; description: string }[] } };
+    expect(alphaBody.data.lines.map((line) => line.description)).toEqual(["Company secretary annual fee"]);
+    const denied = await mockAdminFetch("/v1/admin/finance/move-expense", {
+      method: "POST",
+      body: JSON.stringify({ from: "evolveSprouts", to: "findingAlpha", lineId: "es-exp-1" }),
+    });
+    expect(denied.status).toBe(403);
+  });
+
   it("serves Frankfurter-shaped FX rows (1 base = rate quote)", async () => {
     const res = await mockAdminFetch("/v1/admin/fx/rates?base=HKD&quotes=USD");
     expect(res.ok).toBe(true);

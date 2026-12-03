@@ -219,4 +219,8 @@ export const ROUTES: readonly AdminApiRoute[] = [
   { path: "/v1/partner/siutindei/board/{proxy+}", methods: [PUT, POST, DELETE], auth: "apiKey", throttle: PUBLIC_WRITE_THROTTLE },
   { path: "/v1/admin/finance/history", methods: [GET], auth: "jwt" },
   { path: "/v1/partner/finance/history", methods: [GET], auth: "apiKey", throttle: HISTORY_READ_THROTTLE },
+  { path: "/v1/admin/finding-alpha", methods: [GET, PUT], auth: "jwt" },
+  { path: "/v1/admin/finding-alpha/parse-statement", methods: [POST], auth: "jwt" },
+  { path: "/v1/admin/finding-alpha/parse-statement/jobs/{job_id}", methods: [GET], auth: "jwt" },
+  { path: "/v1/admin/finance/move-expense", methods: [POST], auth: "jwt" },
 ];

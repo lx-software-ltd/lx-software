@@ -23,8 +23,10 @@ describe("statementOwners", () => {
     expect(isStatementBookKey("siuTinDei")).toBe(true);
     expect(isStatementBookKey("lxSoftware")).toBe(true);
     expect(isStatementBookKey("evolveSprouts")).toBe(true);
+    expect(isStatementBookKey("findingAlpha")).toBe(true);
     expect(isStatementBookKey("morrison")).toBe(false);
     expect(isMirroredStatementBook("evolveSprouts")).toBe(true);
+    expect(isMirroredStatementBook("findingAlpha")).toBe(false);
     expect(isMirroredStatementBook("siuTinDei")).toBe(false);
   });
 
@@ -57,10 +59,12 @@ describe("statementOwners", () => {
     expect(statementBookApiPath(SIU_TIN_DEI_BOOK_KEY)).toBe("/v1/admin/siutindei");
     expect(statementBookApiPath(LX_SOFTWARE_BOOK_KEY)).toBe("/v1/admin/lx-software");
     expect(statementBookApiPath(EVOLVE_SPROUTS_BOOK_KEY)).toBe("/v1/admin/evolvesprouts");
+    expect(statementBookApiPath("findingAlpha")).toBe("/v1/admin/finding-alpha");
     expect(STATEMENT_BOOK_DASHBOARD_ORDER).toEqual([
       "lxSoftware",
       "siuTinDei",
       "evolveSprouts",
+      "findingAlpha",
     ]);
   });
 
@@ -68,6 +72,7 @@ describe("statementOwners", () => {
     expect(financeOwnerDisplayLabel("siuTinDei")).toBe("Siu Tin Dei");
     expect(financeOwnerDisplayLabel("lxSoftware")).toBe("LX Software");
     expect(financeOwnerDisplayLabel("evolveSprouts")).toBe("Evolve Sprouts");
+    expect(financeOwnerDisplayLabel("findingAlpha")).toBe("Finding Alpha");
     expect(financeOwnerDisplayLabel("")).toBe("—");
     expect(houseDisplayLabel("siuTinDei")).toBe("Siu Tin Dei");
     expect(houseDisplayLabel("lxSoftware")).toBe("LX Software");

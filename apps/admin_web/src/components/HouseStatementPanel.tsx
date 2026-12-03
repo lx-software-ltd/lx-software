@@ -15,10 +15,13 @@ import {
 } from "../lib/financeModel";
 import { formatDateUtc } from "../lib/formatDisplay";
 import { compareStatementLinesNewestFirst } from "../lib/statementLineSort";
+import { isMirroredStatementBook, isStatementBookKey } from "../lib/statementOwners";
 import { parseAmount } from "../lib/formParse";
 import { DRAFT_RECORD_ID } from "../lib/expandedRecord";
 import { useRecordEditor } from "../hooks/useRecordEditor";
 import { existingImportedStatementBasenames } from "../hooks/useParseStatement";
+import { MoveExpenseDialog } from "./MoveExpenseDialog";
+import { StatementAssetLaunchButton } from "./StatementAssetButton";
 import { StatementImportControl } from "./StatementImportControl";
 import { uploadFinanceAsset } from "../lib/uploadFinanceAsset";
 import {
@@ -90,50 +93,6 @@ function dedupeAssetKeys(keys: readonly string[]): string[] {
     out.push(t);
   }
   return out;
-}
-
-/** Opens stored statement files in a new tab via a presigned URL (same pattern as Assets). */
-function StatementAssetLaunchButton({
-  assetKey,
-  openingPdfKey,
-  onOpen,
-}: {
-  readonly assetKey: string;
-  readonly openingPdfKey: string | null;
-  readonly onOpen: (key: string) => void;
-}) {
-  const busy = openingPdfKey === assetKey;
-  const base = basenameFromAssetKey(assetKey);
-  const isPdf = base.toLowerCase().endsWith(".pdf");
-  return (
-    <button
-      type="button"
-      className="badge text-bg-light border align-middle btn btn-sm lh-base"
-      title={`Open attachment (${base})`}
-      aria-label={`Open attachment ${base}`}
-      disabled={busy}
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpen(assetKey);
-      }}
-    >
-      {busy ? (
-        <span
-          className="spinner-border spinner-border-sm"
-          role="status"
-          aria-hidden="true"
-        />
-      ) : (
-        <>
-          <i
-            className={`bi me-1 ${isPdf ? "bi-file-earmark-pdf" : "bi-file-earmark"}`}
-            aria-hidden="true"
-          />
-          {isPdf ? "PDF" : "File"}
-        </>
-      )}
-    </button>
-  );
 }
 
 function emptyLineForm(defaultCurrency: CurrencyCode): LineFormState {
@@ -325,6 +284,12 @@ export function HouseStatementPanel({
   >(null);
   const [lineSubmitBusy, setLineSubmitBusy] = useState(false);
   const [statementPdfOpenError, setStatementPdfOpenError] = useState<string | null>(null);
+  const [moveLine, setMoveLine] = useState<HouseStatementLine | null>(null);
+  const canMoveExpense =
+    !readOnly &&
+    lockedLineType === "expenditure" &&
+    isStatementBookKey(houseKey) &&
+    !isMirroredStatementBook(houseKey);
 
   const editor = useRecordEditor<LineFormState, HouseStatementLine>({
     param: `${houseKey}-line`,
@@ -934,6 +899,13 @@ export function HouseStatementPanel({
                           onClick: () => openDuplicateIntoEditor(line),
                         },
                         {
+                          id: "move",
+                          label: "Move to…",
+                          iconClassName: "bi bi-arrow-right",
+                          hidden: !canMoveExpense,
+                          onClick: () => setMoveLine(line),
+                        },
+                        {
                           id: "delete",
                           label: "Delete line",
                           iconClassName: "bi bi-trash",
@@ -964,6 +936,13 @@ export function HouseStatementPanel({
           onConfirm={editor.confirmDelete}
           onCancel={editor.cancelDelete}
         />
+        {canMoveExpense && isStatementBookKey(houseKey) ? (
+          <MoveExpenseDialog
+            line={moveLine}
+            bookKey={houseKey}
+            onClose={() => setMoveLine(null)}
+          />
+        ) : null}
         <ConfirmDialog
           open={editor.confirmOpen}
           title="Discard unsaved edits?"

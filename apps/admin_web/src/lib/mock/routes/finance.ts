@@ -8,9 +8,16 @@ import {
   quotes,
   state,
 } from "./context";
-import type { FinancePersistedState, HouseFinanceData } from "../../financeModel";
+import type { FinancePersistedState, HouseFinanceData, HouseStatementLine } from "../../financeModel";
 import type { MirroredBookSummary } from "../../mirroredBook";
 import { STATEMENT_BOOK_LABELS } from "../../financeTypes";
+import {
+  MOVABLE_EXPENSE_BOOKS,
+  isMirroredStatementBook,
+  isStatementBookKey,
+  statementBookApiPath,
+  type StatementBookKey,
+} from "../../statementOwners";
 
 export function handleF0(ctx: MockCtx): Response | null {
   const method = ctx.method;
@@ -46,6 +53,47 @@ export function handleF3(ctx: MockCtx): Response | null {
       }
       return json({ data: state.finance[house] });
     return null;
+}
+
+function bookSlug(key: StatementBookKey): string {
+  return statementBookApiPath(key).slice("/v1/admin/".length);
+}
+
+export function handleMoveExpense(ctx: MockCtx): Response | null {
+  if (!(ctx.path === "/v1/admin/finance/move-expense" && ctx.method === "POST")) return null;
+  const body = parseBody(ctx.init);
+  const from = typeof body.from === "string" && isStatementBookKey(body.from) ? body.from : null;
+  const to = typeof body.to === "string" && isStatementBookKey(body.to) ? body.to : null;
+  const lineId = typeof body.lineId === "string" ? body.lineId.trim() : "";
+  if ((from && isMirroredStatementBook(from)) || (to && isMirroredStatementBook(to))) {
+    const mirrored = from && isMirroredStatementBook(from) ? from : to;
+    const label = mirrored ? STATEMENT_BOOK_LABELS[mirrored] : "This book";
+    return json(
+      { message: `${label} records come from the product database and cannot be edited here.` },
+      403,
+    );
+  }
+  if (!from || !to || !MOVABLE_EXPENSE_BOOKS.includes(from) || !MOVABLE_EXPENSE_BOOKS.includes(to)) {
+    return json({ message: "from and to must be Finding Alpha, LX Software, or Siu Tin Dei" }, 400);
+  }
+  if (from === to) return json({ message: "Choose a different book" }, 400);
+  if (!lineId) return json({ message: "lineId is required" }, 400);
+  const source = state.books[bookSlug(from)];
+  const dest = state.books[bookSlug(to)];
+  const line = source?.lines.find((item) => item.id === lineId);
+  if (!source || !line) return json({ message: "Expense not found" }, 404);
+  if (line.type !== "expenditure") return json({ message: "Only an expense can be moved" }, 400);
+  if (dest?.lines.some((item) => item.id === lineId)) {
+    return json({ message: "That expense is already on the destination book" }, 409);
+  }
+  const nextDest = dest ?? {
+    defaultCurrency: "HKD" as const,
+    float: { amount: 0, currency: "HKD" as const },
+    lines: [] as HouseStatementLine[],
+  };
+  state.books[bookSlug(from)] = { ...source, lines: source.lines.filter((item) => item.id !== lineId) };
+  state.books[bookSlug(to)] = { ...nextDest, lines: [...nextDest.lines, line] };
+  return json({ from, to, line });
 }
 
 export function handleF4(ctx: MockCtx): Response | null {
