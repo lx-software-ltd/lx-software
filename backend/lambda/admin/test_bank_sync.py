@@ -53,6 +53,13 @@ class FakeTable:
     def __init__(self) -> None:
         self.items: dict[tuple[str, str], dict] = {}
 
+        def transact_write(ops) -> None:
+            from test_support import apply_transact
+
+            apply_transact(self, ops)
+
+        self.transact_write = transact_write
+
     @staticmethod
     def _key(key: dict) -> tuple[str, str]:
         return (key["pk"], key["sk"])
@@ -74,12 +81,6 @@ class FakeTable:
         from test_support import query_rows
 
         return query_rows(self.items, **kwargs)
-
-    def transact_write(self, ops) -> None:
-        from test_support import apply_transact
-
-        apply_transact(self, ops)
-
 
 ENABLED_ENV = {
     "RECORDS_TABLE_NAME": "records-test",

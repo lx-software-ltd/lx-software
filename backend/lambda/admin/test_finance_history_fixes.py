@@ -228,6 +228,8 @@ class FinanceHistoryFixTests(unittest.TestCase):
         script = r"""
 import os
 os.environ["RECORDS_TABLE_NAME"] = "records-test"
+os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
+os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
 import finance_history as fh
 from botocore.exceptions import ClientError
 
