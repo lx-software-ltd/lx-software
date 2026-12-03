@@ -39,6 +39,7 @@ def linkedin_post_id(path: str) -> str:
 FINANCE_PATHS = frozenset(
     {
         "/v1/partner/finance",
+        "/v1/partner/finance/history",
         "/v1/partner/finance/quotes",
         "/v1/partner/records",
         "/v1/partner/fx/rates",

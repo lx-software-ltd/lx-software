@@ -347,7 +347,7 @@ scoped; existing keys stay GET-only unless minted or updated with
 
 | Route | Mirrors |
 |-------|---------|
-| `GET /v1/partner/finance`, `/v1/partner/finance/quotes`, `/v1/partner/records`, `/v1/partner/fx/rates` | the JWT GETs (finance stays GET-only) |
+| `GET /v1/partner/finance`, `/v1/partner/finance/history`, `/v1/partner/finance/quotes`, `/v1/partner/records`, `/v1/partner/fx/rates` | the JWT GETs (finance stays GET-only) |
 | `GET /v1/partner/lx-software/linkedin/posts` | LinkedIn posts (text, pillar, time, reactions, comments, impressions). Published only unless `?status=` names `drafted`, `approved`, `archived`, `failed`, a comma-separated list, or `all` |
 | `POST /v1/partner/lx-software/linkedin/posts` | Create a drafted post from `body`, `firstComment`, `hashtags`, and `pillar`. Same key, `allowWrite`, and `PublicApiWritesEnabled` |
 | `GET` / `PUT` / `DELETE /v1/partner/lx-software/linkedin/posts/{id}` | Read one post, update those four fields, or archive it. A published post cannot be edited or archived here |
@@ -361,7 +361,7 @@ The handler enforces scopes, the write flag and the kill switch
 
 | Scope | Routes |
 |-------|--------|
-| `finance` | `/v1/partner/finance`, quotes, records, FX (GET only) |
+| `finance` | `/v1/partner/finance`, `/v1/partner/finance/history`, quotes, records, FX (GET only) |
 | `siutindei-board-ops` | overview, staff, tasks, breakers, review, holds, ramp, tools, tool-calls; writes on those heads with `allowWrite` (except owner-only) |
 | `siutindei-board-full` | every JWT GET under `/v1/admin/siutindei/board` except the PII heads; matching writes with `allowWrite` |
 | `siutindei-board-delegate` | on top of the path's own scope and `allowWrite`: reject an approval (note required), dismiss a task (note required), and `POST …/settings/focus`. Not approve |
@@ -453,6 +453,10 @@ the `lxsoftware` stack. It is not a GitHub variable.
 
 ```bash
 curl -H "Authorization: Bearer lxpk_..." "$ADMIN_API_BASE_URL/v1/partner/finance"
+# History pages with limit (max 200). This route allows 10 requests per second.
+# baseline and resync versions use the actor and time of the save that recorded them.
+curl -H "Authorization: Bearer lxpk_..." \
+  "$ADMIN_API_BASE_URL/v1/partner/finance/history?sheet=investments"
 curl -H "Authorization: Bearer lxpk_..." "$ADMIN_API_BASE_URL/v1/partner/lx-software/linkedin/posts"
 curl -H "Authorization: Bearer lxpk_..." "$ADMIN_API_BASE_URL/v1/partner/lx-software/linkedin/posts?status=drafted"
 curl -X POST -H "Authorization: Bearer lxpk_..." -H "Content-Type: application/json" \
