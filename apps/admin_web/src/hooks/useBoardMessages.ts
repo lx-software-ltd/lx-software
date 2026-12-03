@@ -46,8 +46,6 @@ export type BoardMessageAttachment = {
 export type BoardWhatsAppSyncStep = {
   readonly ok?: boolean;
   readonly error?: string;
-  /** When this attempt failed. The panel hides the line once it is no longer recent. */
-  readonly failedAt?: string;
 };
 
 export type BoardMessageStatus = {

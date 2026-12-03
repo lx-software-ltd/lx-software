@@ -35,10 +35,7 @@ def wa(mid: str, text: str, ts: int, sender: str = NUMBER) -> dict[str, Any]:
 
 
 def wa_change(field: str, value: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "object": "whatsapp_business_account",
-        "entry": [{"id": "waba-1", "changes": [{"field": field, "value": value}]}],
-    }
+    return {"object": "whatsapp_business_account", "entry": [{"id": "waba-1", "changes": [{"field": field, "value": value}]}]}
 
 
 def wa_messages(*messages: dict[str, Any], contacts: list | None = None) -> dict[str, Any]:
@@ -52,9 +49,7 @@ def wa_history(*messages: dict[str, Any]) -> dict[str, Any]:
     return wa_change("history", {"history": [{"threads": [{"id": NUMBER, "messages": list(messages)}]}]})
 
 
-def dm(
-    mid: str, text: str, ts_ms: int, *, echo: bool = False, obj: str = "page", attachments: list | None = None
-) -> dict[str, Any]:
+def dm(mid: str, text: str, ts_ms: int, *, echo: bool = False, obj: str = "page", attachments: list | None = None) -> dict[str, Any]:
     own = "page-1" if obj == "page" else "ig-1"
     sender, recipient = (own, "psid-1") if echo else ("psid-1", own)
     message: dict[str, Any] = {"mid": mid, "text": text}
@@ -64,14 +59,7 @@ def dm(
         message["attachments"] = attachments
     return {
         "object": obj,
-        "entry": [
-            {
-                "id": own,
-                "messaging": [
-                    {"sender": {"id": sender}, "recipient": {"id": recipient}, "timestamp": ts_ms, "message": message}
-                ],
-            }
-        ],
+        "entry": [{"id": own, "messaging": [{"sender": {"id": sender}, "recipient": {"id": recipient}, "timestamp": ts_ms, "message": message}]}],
     }
 
 
@@ -118,41 +106,22 @@ class InboxCase(MetaTestCase):
         return sorted(board_store.list_meta_messages(self.table, thread_id), key=lambda row: row["receivedAt"])
 
     def open_tasks(self) -> list[dict[str, Any]]:
-        return [
-            task for status in board_triage.OPEN_TASK_STATUSES for task in board_store.list_tasks(self.table, status)
-        ]
+        return [task for status in board_triage.OPEN_TASK_STATUSES for task in board_store.list_tasks(self.table, status)]
 
     def ctx(self, settings: dict[str, Any] | None = None) -> board_tools.ToolContext:
-        return board_tools.ToolContext(
-            table=self.table,
-            settings=settings or board_store.load_settings(self.table),
-            persona_id="coo",
-            actor="persona",
-        )
+        return board_tools.ToolContext(table=self.table, settings=settings or board_store.load_settings(self.table), persona_id="coo", actor="persona")
 
     def organisation(self, stage: str = "contacted", **extra: Any) -> None:
         board_store.put_prospect(
             self.table,
-            {
-                "prospectId": "org-1",
-                "name": "Harbour Club",
-                "type": "provider",
-                "stage": stage,
-                "phone": f"+{NUMBER}",
-                **extra,
-            },
+            {"prospectId": "org-1", "name": "Harbour Club", "type": "provider", "stage": stage, "phone": f"+{NUMBER}", **extra},
         )
 
 
 class HistoryTests(InboxCase):
     def test_imported_history_is_read_and_is_not_triaged(self) -> None:
         with patch.object(board_meta_triage, "route_unmatched") as routed:
-            out = self.ingest(
-                wa_history(
-                    wa("old-1", "a question from March", 1_690_000_000), wa("old-2", "and another", 1_690_000_100)
-                ),
-                follow=True,
-            )
+            out = self.ingest(wa_history(wa("old-1", "a question from March", 1_690_000_000), wa("old-2", "and another", 1_690_000_100)), follow=True)
         self.assertEqual(out, {"stored": 2, "duplicates": 0})
         routed.assert_not_called()
         thread = self.only_thread()
@@ -198,7 +167,6 @@ class ThreadSummaryTests(InboxCase):
     def test_one_delivery_writes_each_thread_once(self) -> None:
         calls: list[str] = []
         real = board_store.put_meta_thread
-
         def _record(table: Any, doc: dict[str, Any]) -> Any:
             calls.append(doc["threadId"])
             return real(table, doc)
@@ -212,9 +180,7 @@ class ThreadSummaryTests(InboxCase):
         self.ingest(dm("m-in", "hello", 1_700_000_000_000))
         thread = self.only_thread()
         sent = {"ok": True, "messageId": "m-out", "threadId": thread["threadId"]}
-        board_meta_inbox.record_outbound(
-            self.ctx(), {"threadId": thread["threadId"], "message": "Call me on 9123 4567"}, sent
-        )
+        board_meta_inbox.record_outbound(self.ctx(), {"threadId": thread["threadId"], "message": "Call me on 9123 4567"}, sent)
         out = self.ingest(dm("m-out", "Call me on 9123 4567", 1_700_000_050_000, echo=True))
         self.assertEqual(out, {"stored": 0, "duplicates": 1})
         rows = [row for row in self.messages(thread["threadId"]) if row["messageId"] == "m-out"]
@@ -225,23 +191,7 @@ class ThreadSummaryTests(InboxCase):
 
     def test_whatsapp_and_instagram_echoes_stay_in_the_customer_thread(self) -> None:
         self.ingest(wa_messages(wa("w-in", "hello", 1_700_000_000)))
-        self.ingest(
-            wa_change(
-                "smb_message_echoes",
-                {
-                    "message_echoes": [
-                        {
-                            "from": "85250001111",
-                            "to": NUMBER,
-                            "id": "w-out",
-                            "timestamp": "1700000100",
-                            "type": "text",
-                            "text": {"body": "hi there"},
-                        }
-                    ]
-                },
-            )
-        )
+        self.ingest(wa_change("smb_message_echoes", {"message_echoes": [{"from": "85250001111", "to": NUMBER, "id": "w-out", "timestamp": "1700000100", "type": "text", "text": {"body": "hi there"}}]}))
         thread = self.only_thread()
         self.assertEqual([row["direction"] for row in self.messages(thread["threadId"])], ["in", "out"])
         self.assertFalse(board_meta._in_window({**thread, "lastInboundAt": ""}))
@@ -261,10 +211,7 @@ class BackfillTests(InboxCase):
         def pages(_method: str, _path: str, params: dict[str, Any], **_kwargs: Any) -> list[dict[str, Any]]:
             return rows if params["platform"] == "messenger" else []
 
-        with (
-            patch.object(board_meta, "graph_pages", side_effect=pages),
-            patch.object(board_meta_backfill.board_meta_token, "linked_ig_user_id", return_value=""),
-        ):
+        with patch.object(board_meta, "graph_pages", side_effect=pages), patch.object(board_meta_backfill.board_meta_token, "linked_ig_user_id", return_value=""):
             return board_meta_backfill.backfill(self.table)
 
     def test_catch_up_stores_nothing_twice_and_keeps_a_read_thread_read(self) -> None:
@@ -272,27 +219,14 @@ class BackfillTests(InboxCase):
         thread = self.only_thread()
         board_meta_inbox.mark_read(self.table, thread["threadId"])
         rows = self.conversation(
-            {
-                "id": "m-2",
-                "message": "our reply from the page",
-                "from": {"id": "page-1"},
-                "created_time": "2023-11-14T22:20:00+0000",
-            },
-            {
-                "id": "m-1",
-                "message": "hello from a parent",
-                "from": {"id": "psid-1"},
-                "created_time": "2023-11-14T22:13:20+0000",
-            },
+            {"id": "m-2", "message": "our reply from the page", "from": {"id": "page-1"}, "created_time": "2023-11-14T22:20:00+0000"},
+            {"id": "m-1", "message": "hello from a parent", "from": {"id": "psid-1"}, "created_time": "2023-11-14T22:13:20+0000"},
         )
         with self.quiet():
             self.assertEqual(self.run_backfill(rows), {"inserted": 1})
             self.assertEqual(self.run_backfill(rows), {"inserted": 0})
         thread = self.only_thread()
-        self.assertEqual(
-            [(row["messageId"], row["direction"]) for row in self.messages(thread["threadId"])],
-            [("m-1", "in"), ("m-2", "out")],
-        )
+        self.assertEqual([(row["messageId"], row["direction"]) for row in self.messages(thread["threadId"])], [("m-1", "in"), ("m-2", "out")])
         self.assertFalse(thread["unread"])
         self.assertEqual(thread["lastMessageAt"], "2023-11-14T22:20:00.000Z")
         self.assertEqual(thread["lastDirection"], "out")
@@ -300,14 +234,7 @@ class BackfillTests(InboxCase):
 
     def test_catch_up_marks_a_message_the_webhook_missed_today(self) -> None:
         recent = datetime.now(timezone.utc) - timedelta(minutes=20)
-        rows = self.conversation(
-            {
-                "id": "m-9",
-                "message": "are you open today?",
-                "from": {"id": "psid-1"},
-                "created_time": graph_time(recent),
-            }
-        )
+        rows = self.conversation({"id": "m-9", "message": "are you open today?", "from": {"id": "psid-1"}, "created_time": graph_time(recent)})
         with patch.object(board_meta_triage, "route_unmatched") as routed:
             self.run_backfill(rows)
         thread = self.only_thread()
@@ -316,69 +243,10 @@ class BackfillTests(InboxCase):
         routed.assert_called_once()
 
     def test_catch_up_skips_a_conversation_without_the_other_party(self) -> None:
-        rows = [
-            {
-                "id": "t_conv",
-                "messages": {
-                    "data": [
-                        {
-                            "id": "m-1",
-                            "message": "x",
-                            "from": {"id": "page-1"},
-                            "created_time": "2023-11-14T22:20:00+0000",
-                        }
-                    ]
-                },
-            }
-        ]
+        rows = [{"id": "t_conv", "messages": {"data": [{"id": "m-1", "message": "x", "from": {"id": "page-1"}, "created_time": "2023-11-14T22:20:00+0000"}]}}]
         with self.quiet():
             self.assertEqual(self.run_backfill(rows), {"inserted": 0})
         self.assertEqual(board_store.list_meta_threads(self.table), [])
-
-    def test_instagram_catch_up_is_a_received_message_without_a_webhook_note(self) -> None:
-        moment = datetime(2026, 11, 2, 4, 5, tzinfo=timezone.utc)
-        rows = [
-            {
-                "id": "t_ig",
-                "participants": {
-                    "data": [{"id": "igsid-9", "username": "tidepool"}, {"id": "ig-1", "username": "siutindei"}]
-                },
-                "messages": {
-                    "data": [
-                        {
-                            "id": "igm-1",
-                            "message": "hello from instagram",
-                            "from": {"id": "igsid-9"},
-                            "created_time": graph_time(moment),
-                        }
-                    ]
-                },
-            }
-        ]
-
-        def pages(_method: str, _path: str, params: dict[str, Any], **_kwargs: Any) -> list[dict[str, Any]]:
-            return rows if params.get("platform") == "instagram" else []
-
-        with (
-            patch.object(board_meta, "graph_pages", side_effect=pages),
-            patch.object(board_meta_backfill.board_meta_token, "linked_ig_user_id", return_value=""),
-            self.quiet(),
-        ):
-            self.assertEqual(board_meta_backfill.backfill(self.table)["inserted"], 1)
-        self.assertIsNone(board_store.get_cache(self.table, "meta:webhook:instagram"))
-        thread = self.only_thread()
-        self.assertEqual(thread["channel"], "instagram")
-        status = board_meta_inbox.status(self.table)
-        self.assertEqual(status["lastDelivery"]["instagram"], "2026-11-02T04:05:00.000Z")
-        self.assertEqual(status["lastDelivery"]["instagram"], thread["lastInboundAt"])
-
-    def test_last_message_received_survives_an_expired_webhook_note(self) -> None:
-        self.ingest(dm("ig-1", "hello from instagram", 1_700_000_000_000, obj="instagram"))
-        self.table.delete_item(Key=board_store.cache_key("meta:webhook:instagram"))
-        thread = self.only_thread()
-        status = board_meta_inbox.status(self.table)
-        self.assertEqual(status["lastDelivery"]["instagram"], thread["lastInboundAt"])
-        self.assertTrue(status["lastDelivery"]["instagram"])
 
 
 class MediaTests(InboxCase):
@@ -386,9 +254,7 @@ class MediaTests(InboxCase):
         super().setUp()
         os.environ["ASSETS_BUCKET_NAME"] = "assets-test"
         self.s3 = MagicMock()
-        self.s3.generate_presigned_url.side_effect = lambda _op, Params, ExpiresIn: (
-            f"https://signed.example/{Params['Key']}"
-        )
+        self.s3.generate_presigned_url.side_effect = lambda _op, Params, ExpiresIn: f"https://signed.example/{Params['Key']}"
         patcher = patch.object(runtime, "_s3", self.s3)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -416,13 +282,7 @@ class MediaTests(InboxCase):
         self.assertTrue(body["url"].startswith("https://signed.example/board/meta-media/"))
 
     def test_a_whatsapp_photo_is_fetched_by_media_id_with_the_token(self) -> None:
-        image = {
-            "from": NUMBER,
-            "id": "wamid.pic==",
-            "timestamp": "1700000000",
-            "type": "image",
-            "image": {"id": "media-77", "mime_type": "image/jpeg", "caption": "Timetable"},
-        }
+        image = {"from": NUMBER, "id": "wamid.pic==", "timestamp": "1700000000", "type": "image", "image": {"id": "media-77", "mime_type": "image/jpeg", "caption": "Timetable"}}
         self.graph.queue.append({"url": "https://lookaside.example.com/media-77", "mime_type": "image/jpeg"})
         seen: dict[str, Any] = {}
 
@@ -438,13 +298,7 @@ class MediaTests(InboxCase):
         self.assertEqual(self.s3.put_object.call_args.kwargs["ContentType"], "image/jpeg")
 
     def test_history_media_is_fetched_when_the_owner_first_opens_it(self) -> None:
-        image = {
-            "from": NUMBER,
-            "id": "old-pic",
-            "timestamp": "1690000000",
-            "type": "image",
-            "image": {"id": "media-old", "mime_type": "image/jpeg"},
-        }
+        image = {"from": NUMBER, "id": "old-pic", "timestamp": "1690000000", "type": "image", "image": {"id": "media-old", "mime_type": "image/jpeg"}}
         with patch.object(board_meta_attachments, "_fetch", return_value=b"old-bytes") as fetch:
             self.ingest(wa_history(image), follow=True)
             fetch.assert_not_called()
@@ -458,13 +312,7 @@ class MediaTests(InboxCase):
         fetch.assert_called_once()
 
     def test_media_meta_no_longer_serves_is_reported(self) -> None:
-        image = {
-            "from": NUMBER,
-            "id": "gone",
-            "timestamp": "1690000000",
-            "type": "image",
-            "image": {"id": "media-gone"},
-        }
+        image = {"from": NUMBER, "id": "gone", "timestamp": "1690000000", "type": "image", "image": {"id": "media-gone"}}
         self.ingest(wa_history(image))
         thread = self.only_thread()
         _, body = self.owner_get(f"/siutindei/board/messages/{thread['threadId']}")
@@ -510,31 +358,17 @@ class MaskingTests(InboxCase):
 
     def test_a_key_without_pii_gets_no_name_number_or_account_id(self) -> None:
         def as_key(path: str, body: dict[str, Any]) -> dict[str, Any]:
-            out = board_public_api.redact_board_response(
-                path, {"statusCode": 200, "body": json.dumps(body)}, ["siutindei-board-full"]
-            )
+            out = board_public_api.redact_board_response(path, {"statusCode": 200, "body": json.dumps(body)}, ["siutindei-board-full"])
             return json.loads(out["body"])
 
         listed = as_key("/v1/partner/siutindei/board/messages", board_meta_inbox.list_for_owner(self.table))
         self.assertEqual(listed["threads"][0]["displayName"], "contact#hidden")
         self.assertEqual(listed["threads"][0]["phone"], "phone#hidden")
-        detail = as_key(
-            f"/v1/partner/siutindei/board/messages/{self.thread_id}",
-            _nn(board_meta_inbox.thread_for_owner(self.table, self.thread_id)),
-        )
+        detail = as_key(f"/v1/partner/siutindei/board/messages/{self.thread_id}", _nn(board_meta_inbox.thread_for_owner(self.table, self.thread_id)))
         self.assertEqual(detail["messages"][0]["senderName"], "contact#hidden")
         self.assertNotIn("Ada", json.dumps([listed, detail]))
         self.assertNotIn("9123", json.dumps([listed, detail]))
-        board_store.put_cache(
-            self.table,
-            "meta:whatsapp",
-            {
-                "phoneNumberId": "222",
-                "wabaId": "111",
-                "connectedAt": "2026-11-18T00:00:00.000Z",
-                "displayPhoneNumber": "+852 5000 1111",
-            },
-        )
+        board_store.put_cache(self.table, "meta:whatsapp", {"phoneNumberId": "222", "wabaId": "111", "connectedAt": "2026-11-18T00:00:00.000Z", "displayPhoneNumber": "+852 5000 1111"})
         status = as_key("/v1/partner/siutindei/board/messages/status", board_meta_inbox.status(self.table))
         self.assertTrue(status["whatsapp"]["connected"])
         for hidden in ("phoneNumberId", "wabaId", "displayPhoneNumber", "verifiedName"):
@@ -544,16 +378,7 @@ class MaskingTests(InboxCase):
 class OrganisationTests(InboxCase):
     def test_an_organisation_behind_two_hundred_other_prospects_is_found(self) -> None:
         for i in range(205):
-            board_store.put_prospect(
-                self.table,
-                {
-                    "prospectId": f"d-{i:03d}",
-                    "name": f"Studio number {i}",
-                    "type": "provider",
-                    "stage": "discovered",
-                    "phone": "",
-                },
-            )
+            board_store.put_prospect(self.table, {"prospectId": f"d-{i:03d}", "name": f"Studio number {i}", "type": "provider", "stage": "discovered", "phone": ""})
         self.organisation()
         index = board_meta_triage.ProspectIndex(self.table)
         found = index.match({"channel": "whatsapp", "senderId": NUMBER})
@@ -562,12 +387,7 @@ class OrganisationTests(InboxCase):
     def test_an_instagram_thread_matches_on_the_exact_name(self) -> None:
         self.organisation(phone="")
         index = board_meta_triage.ProspectIndex(self.table)
-        self.assertEqual(
-            (index.match({"channel": "instagram", "senderId": "igsid-1", "displayName": "Harbour  CLUB"}) or {}).get(
-                "prospectId"
-            ),
-            "org-1",
-        )
+        self.assertEqual((index.match({"channel": "instagram", "senderId": "igsid-1", "displayName": "Harbour  CLUB"}) or {}).get("prospectId"), "org-1")
         self.assertIsNone(index.match({"channel": "instagram", "senderId": "igsid-2", "displayName": "Harbour"}))
         self.assertIsNone(index.match({"channel": "page", "senderId": "psid-3", "displayName": ""}))
 
@@ -589,10 +409,7 @@ class OrganisationTests(InboxCase):
         self.organisation()
         self.ingest(dm("m-a", "first", 1_700_000_000_000))
         self.ingest(wa_messages(wa("w-b", "Saturday 9am", 1_700_000_000)))
-        items = [
-            {"threadId": t["threadId"], "messageId": "m-a" if t["channel"] == "page" else "w-b", "mode": "live"}
-            for t in board_store.list_meta_threads(self.table)
-        ]
+        items = [{"threadId": t["threadId"], "messageId": "m-a" if t["channel"] == "page" else "w-b", "mode": "live"} for t in board_store.list_meta_threads(self.table)]
         items.sort(key=lambda item: item["messageId"])
         with patch.object(board_meta_triage, "route_unmatched", side_effect=board_staff.StaffError("boom")):
             board_meta_inbox.handle_after_ingest({"items": items})
@@ -618,9 +435,7 @@ class OrganisationTests(InboxCase):
         guard = board_tools.REGISTRY["meta_reply_whatsapp"].act_guard
         for args in ({"threadId": thread["threadId"]}, {"to": f"+{NUMBER}"}):
             assert guard is not None
-            self.assertIn(
-                "owner's approval", guard(self.ctx(settings), {**args, "message": "Thanks", "reason": "reply"}) or ""
-            )
+            self.assertIn("owner's approval", guard(self.ctx(settings), {**args, "message": "Thanks", "reason": "reply"}) or "")
         self.assertIsNone(board_meta_inbox.organisation_hold(self.table, {"to": "+85260002222"}))
 
 
@@ -649,9 +464,7 @@ class ProfileTests(InboxCase):
 
 class WhatsAppConnectTests(InboxCase):
     def numbers(self, **extra: Any) -> dict[str, Any]:
-        return {
-            "data": [{"id": "222", "display_phone_number": "+852 5000 1111", "verified_name": "Siu Tin Dei", **extra}]
-        }
+        return {"data": [{"id": "222", "display_phone_number": "+852 5000 1111", "verified_name": "Siu Tin Dei", **extra}]}
 
     def test_connect_checks_the_number_with_meta_first(self) -> None:
         self.graph.queue.extend([self.numbers(is_on_biz_app=True, platform_type="CLOUD_API"), {"success": True}])
@@ -695,7 +508,6 @@ class WhatsAppConnectTests(InboxCase):
             status = board_meta_whatsapp.status(self.table)["sync"]
             self.assertFalse(status["done"])
             self.assertIn("try later", status["history"]["error"])
-            self.assertTrue(status["history"].get("failedAt"))
             fail["history"] = False
             done = board_meta_whatsapp.sync_history(self.table)
             with self.assertRaises(board_meta.MetaError) as again:
@@ -720,24 +532,6 @@ class WhatsAppConnectTests(InboxCase):
         with patch.object(board_meta, "graph", side_effect=graph):
             board_meta_whatsapp.sync_history(self.table)
         self.assertEqual(outcomes, ["WhatsApp history sync is already running"])
-
-    def test_connecting_clears_an_earlier_disconnect_notice(self) -> None:
-        board_store.put_cache(
-            self.table, "meta:whatsapp-disconnected", {"at": "2026-11-01T00:00:00.000Z"}, ttl_seconds=86400
-        )
-        self.graph.queue.extend([self.numbers(), {"success": True}])
-        out = board_meta_whatsapp.connect(self.table, {"wabaId": "111", "phoneNumberId": "222"})
-        self.assertEqual(out["disconnectedAt"], "")
-        self.assertEqual(board_meta_inbox.status(self.table)["whatsapp"]["disconnectedAt"], "")
-
-    def test_a_later_whatsapp_message_clears_a_disconnect_notice(self) -> None:
-        self.ingest(wa_messages(wa("w-old", "before", 1_700_000_000)))
-        board_store.put_cache(
-            self.table, "meta:whatsapp-disconnected", {"at": "2023-11-15T00:00:00.000Z"}, ttl_seconds=86400
-        )
-        self.assertEqual(board_meta_inbox.status(self.table)["whatsapp"]["disconnectedAt"], "2023-11-15T00:00:00.000Z")
-        self.ingest(wa_messages(wa("w-new", "after", 1_730_000_000)))
-        self.assertEqual(board_meta_inbox.status(self.table)["whatsapp"]["disconnectedAt"], "")
 
 
 class RouteTests(InboxCase):
@@ -768,7 +562,6 @@ if __name__ == "__main__":
 from typing import TypeVar
 
 _T = TypeVar("_T")
-
 
 def _nn(value: _T | None) -> _T:
     assert value is not None

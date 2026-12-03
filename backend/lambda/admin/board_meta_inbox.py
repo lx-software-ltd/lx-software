@@ -22,10 +22,8 @@ _MSG_MAX = int(_LIMITS["metaThreadMessagesMax"])
 def digest_for_context(table: Any) -> dict[str, Any]:
     threads = board_store.list_meta_threads(table)
     unread = [t for t in threads if t.get("unread")]
-
     def count(channel: str) -> int:
         return sum(1 for t in unread if t.get("channel") == channel)
-
     return {
         "unread": len(unread),
         "threads": len(threads),
@@ -203,42 +201,23 @@ def _hidden(value: Any, placeholder: str) -> str:
 
 
 def status(table: Any) -> dict[str, Any]:
+    import board_meta_store
     import board_meta_whatsapp
 
     summary = board_meta.status_summary(table)
-    summary["lastDelivery"] = _last_received(table)
+    summary["lastDelivery"] = board_meta_store.last_inbound(table)
     whatsapp = board_meta_whatsapp.status(table)
-    summary["whatsapp"] = _without_stale_disconnect(table, whatsapp, summary["lastDelivery"].get("whatsapp"))
+    summary["whatsapp"] = _hide_stale_disconnect(whatsapp, summary["lastDelivery"].get("whatsapp"))
     return summary
 
 
-def _last_received(table: Any) -> dict[str, str | None]:
-    """Inbound time on the thread. The webhook note expires while catch-up keeps the messages."""
-    latest = {channel: "" for channel in ("page", "instagram", "whatsapp")}
-    for thread in board_store.list_meta_threads(table):
-        channel = str(thread.get("channel") or "")
-        if channel not in latest:
-            continue
-        at = str(thread.get("lastInboundAt") or "")
-        if not at and str(thread.get("lastDirection") or "") != "out":
-            at = str(thread.get("lastMessageAt") or "")
-        if at > latest[channel]:
-            latest[channel] = at
-    for channel, at in latest.items():
-        if at:
-            continue
-        cached = ((board_store.get_cache(table, f"meta:webhook:{channel}") or {}).get("payload") or {}).get("at")
-        latest[channel] = str(cached or "")
-    return {channel: at or None for channel, at in latest.items()}
-
-
-def _without_stale_disconnect(table: Any, whatsapp: dict[str, Any], last_whatsapp: Any) -> dict[str, Any]:
+def _hide_stale_disconnect(whatsapp: dict[str, Any], last_whatsapp: Any) -> dict[str, Any]:
+    """A later inbound retires the notice. Reading status does not delete the row."""
     disconnected = str(whatsapp.get("disconnectedAt") or "")
     last = str(last_whatsapp or "")
-    if not disconnected or not last or last <= disconnected:
-        return whatsapp
-    table.delete_item(Key=board_store.cache_key("meta:whatsapp-disconnected"))
-    return {**whatsapp, "disconnectedAt": ""}
+    if disconnected and last and last > disconnected:
+        return {**whatsapp, "disconnectedAt": ""}
+    return whatsapp
 
 
 def handle_after_ingest(event: dict[str, Any]) -> dict[str, Any]:
@@ -256,12 +235,7 @@ def handle_after_ingest(event: dict[str, Any]) -> dict[str, Any]:
         try:
             _after_one(table, settings, index, item)
         except Exception as exc:
-            _log_event(
-                "warning",
-                tag="board_meta_after_ingest_failed",
-                threadId=str(item.get("threadId") or ""),
-                error=str(exc)[:300],
-            )
+            _log_event("warning", tag="board_meta_after_ingest_failed", threadId=str(item.get("threadId") or ""), error=str(exc)[:300])
     return {}
 
 
@@ -278,9 +252,7 @@ def _after_one(table: Any, settings: dict[str, Any], index: Any, item: dict[str,
         return
     thread = board_meta_profile.fill_name(table, thread)
     if message.get("direction") != "out":
-        board_meta_triage.on_message(
-            table, settings, thread, message, index=index, route_customers=item.get("mode") == "live"
-        )
+        board_meta_triage.on_message(table, settings, thread, message, index=index, route_customers=item.get("mode") == "live")
     if message.get("source") != "history":
         board_meta_attachments.fetch_pending(table, message)
 
@@ -346,12 +318,7 @@ def _public_message(row: dict[str, Any], pseud: Any, *, sender: str = "") -> dic
 
 
 def _attachment_public(item: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "kind": item.get("kind") or "file",
-        "mime": item.get("mime") or "",
-        "name": item.get("name") or "",
-        "stored": bool(item.get("key")),
-    }
+    return {"kind": item.get("kind") or "file", "mime": item.get("mime") or "", "name": item.get("name") or "", "stored": bool(item.get("key"))}
 
 
 def _owner_thread(thread: dict[str, Any]) -> dict[str, Any]:
@@ -386,9 +353,7 @@ def _mask_owner_message(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
     out["text"] = _regex_mask(str(row.get("text") or ""))
     out["senderName"] = _hidden(row.get("senderName"), "contact#hidden")
-    out["attachments"] = [
-        {k: v for k, v in item.items() if k != "ref"} for item in row.get("attachments") or [] if isinstance(item, dict)
-    ]
+    out["attachments"] = [{k: v for k, v in item.items() if k != "ref"} for item in row.get("attachments") or [] if isinstance(item, dict)]
     return out
 
 

@@ -55,12 +55,6 @@ const threads: Thread[] = [
   },
 ];
 
-function latestReceived(channel: string): string {
-  return threads
-    .filter((thread) => thread.channel === channel && thread.lastDirection !== "out")
-    .reduce((best, thread) => (thread.lastMessageAt > best ? thread.lastMessageAt : best), "");
-}
-
 const messagesByThread: Record<string, unknown[]> = {
   "thread-ig": [
     {
@@ -142,9 +136,9 @@ export function handleMessages(ctx: MockCtx): Response | null {
       whatsappSet: whatsapp.connected,
       unreadCount: threads.filter((thread) => thread.unread).length,
       lastDelivery: {
-        page: latestReceived("page"),
-        instagram: latestReceived("instagram"),
-        whatsapp: whatsapp.connected ? latestReceived("whatsapp") : "",
+        page: "2026-11-17T03:00:00.000Z",
+        instagram: "2026-11-17T08:00:00.000Z",
+        whatsapp: "2026-11-18T08:00:00.000Z",
       },
       whatsapp,
     });

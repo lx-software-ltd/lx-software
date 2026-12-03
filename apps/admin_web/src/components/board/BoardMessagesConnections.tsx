@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog, DateTimeDisplay } from "../ui";
 import {
   useBoardMessageStatus,
@@ -6,7 +6,6 @@ import {
   useBoardWhatsAppConnect,
   useBoardWhatsAppSync,
   type BoardMessageStatus,
-  type BoardMessageThread,
   type BoardWhatsAppSyncStep,
 } from "../../hooks/useBoardMessages";
 import { loadFacebookSdk, startWhatsAppSignup, type FacebookSdk } from "../../lib/board/metaSignup";
@@ -32,66 +31,11 @@ function saveSignupIds(ids: SignupIds): void {
   }
 }
 
-/** A connection error is for the moment it happens. It leaves the screen on its own. */
-export const CONNECTION_ERROR_MS = 8_000;
-
 type Props = {
   readonly errorText: (err: unknown) => string | null;
-  readonly threads?: readonly BoardMessageThread[];
 };
 
-function useDismissed(error: unknown, reset?: () => void): boolean {
-  const [dismissed, setDismissed] = useState<unknown>(null);
-  const [tracked, setTracked] = useState(error);
-  if (error !== tracked) {
-    setTracked(error);
-    setDismissed(null);
-  }
-  const resetRef = useRef(reset);
-  useEffect(() => {
-    resetRef.current = reset;
-  }, [reset]);
-  useEffect(() => {
-    if (!error || dismissed === error) return;
-    const id = window.setTimeout(() => {
-      setDismissed(error);
-      resetRef.current?.();
-    }, CONNECTION_ERROR_MS);
-    return () => window.clearTimeout(id);
-  }, [error, dismissed]);
-  return Boolean(error) && dismissed !== error;
-}
-
-function usableIso(value: string | undefined): string {
-  const text = (value ?? "").trim();
-  return text && text !== "null" ? text : "";
-}
-
-function latestThreadAt(threads: readonly BoardMessageThread[], channel: string): string {
-  let best = "";
-  for (const thread of threads) {
-    if (thread.channel !== channel || thread.lastDirection === "out") continue;
-    const at = usableIso(thread.lastMessageAt);
-    if (at > best) best = at;
-  }
-  return best;
-}
-
-function receivedAt(fromStatus: string | undefined, fromThreads: string): string {
-  const statusAt = usableIso(fromStatus);
-  if (!statusAt) return fromThreads;
-  if (!fromThreads) return statusAt;
-  return statusAt > fromThreads ? statusAt : fromThreads;
-}
-
-function stepErrorIsFresh(failedAt: string | undefined, now: number): boolean {
-  if (!failedAt) return false;
-  const then = Date.parse(failedAt);
-  if (!Number.isFinite(then)) return false;
-  return now - then < CONNECTION_ERROR_MS && then - now < 60_000;
-}
-
-export function BoardMessagesConnections({ errorText, threads = [] }: Props) {
+export function BoardMessagesConnections({ errorText }: Props) {
   const status = useBoardMessageStatus();
   const page = useBoardPageSubscribe();
   const data = status.data;
@@ -113,27 +57,21 @@ export function BoardMessagesConnections({ errorText, threads = [] }: Props) {
               Subscribe Page
             </button>
             {page.isSuccess ? <span className="small text-success ms-2">Subscribed.</span> : null}
-            {page.error ? <p className="text-danger small mb-0 mt-2">{errorText(page.error)}</p> : null}
-            <LastDeliveries deliveries={data?.lastDelivery} threads={threads} />
+            {page.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(page.error)}</p> : null}
+            <LastDeliveries deliveries={data?.lastDelivery} />
           </div>
         </div>
-        {status.error ? <p className="text-danger small mb-0 mt-2">{errorText(status.error)}</p> : null}
+        {status.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(status.error)}</p> : null}
       </div>
     </div>
   );
 }
 
-function LastDeliveries({
-  deliveries,
-  threads,
-}: {
-  readonly deliveries: BoardMessageStatus["lastDelivery"] | undefined;
-  readonly threads: readonly BoardMessageThread[];
-}) {
+function LastDeliveries({ deliveries }: { readonly deliveries: BoardMessageStatus["lastDelivery"] | undefined }) {
   const rows = [
-    { label: "Facebook", at: receivedAt(deliveries?.page, latestThreadAt(threads, "page")) },
-    { label: "Instagram", at: receivedAt(deliveries?.instagram, latestThreadAt(threads, "instagram")) },
-    { label: "WhatsApp", at: receivedAt(deliveries?.whatsapp, latestThreadAt(threads, "whatsapp")) },
+    { label: "Facebook", at: deliveries?.page ?? "" },
+    { label: "Instagram", at: deliveries?.instagram ?? "" },
+    { label: "WhatsApp", at: deliveries?.whatsapp ?? "" },
   ];
   return (
     <dl className="small mb-0 mt-3">
@@ -181,20 +119,9 @@ function syncStep(
 
 function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: BoardMessageStatus["whatsapp"] }) {
   const sync = useBoardWhatsAppSync();
-  const showSyncError = useDismissed(sync.error, sync.reset);
   const [confirming, setConfirming] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const { done, startedAt, contacts, history } = whatsapp.sync;
-  const step = syncStep(contacts, history);
-  const stepError = step?.error;
-  const freshStepError = Boolean(stepError) && stepErrorIsFresh(step?.failedAt, now);
-  useEffect(() => {
-    if (!freshStepError || !step?.failedAt) return;
-    const wait = Date.parse(step.failedAt) + CONNECTION_ERROR_MS - Date.now();
-    if (wait <= 0) return;
-    const id = window.setTimeout(() => setNow(Date.now()), wait);
-    return () => window.clearTimeout(id);
-  }, [freshStepError, step?.failedAt]);
+  const stepError = syncStep(contacts, history)?.error;
 
   if (done) {
     return (
@@ -209,8 +136,8 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
       <button type="button" className="btn btn-sm btn-outline-primary" disabled={sync.isPending} onClick={() => setConfirming(true)}>
         {startedAt ? "Retry history import" : "Import history"}
       </button>
-      {freshStepError && stepError && !showSyncError ? <p className="text-danger small mb-0 mt-2">Last attempt: {stepError}</p> : null}
-      {showSyncError ? <p className="text-danger small mb-0 mt-2">{errorText(sync.error)}</p> : null}
+      {stepError && !sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">Last attempt: {stepError}</p> : null}
+      {sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(sync.error)}</p> : null}
       <ConfirmDialog
         open={confirming}
         title="Import WhatsApp history"
@@ -229,11 +156,9 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
 
 function WhatsAppConnect({ errorText }: Props) {
   const connect = useBoardWhatsAppConnect();
-  const showConnectError = useDismissed(connect.error, connect.reset);
   const [ids, setIds] = useState<SignupIds>(readSignupIds);
   const [sdk, setSdk] = useState<FacebookSdk | null>(null);
   const [notice, setNotice] = useState("");
-  const showNotice = useDismissed(notice, () => setNotice(""));
   const [wabaId, setWabaId] = useState("");
   const [phoneNumberId, setPhoneNumberId] = useState("");
   const appId = ids.appId.trim();
@@ -306,7 +231,7 @@ function WhatsAppConnect({ errorText }: Props) {
           </button>
         </div>
       </div>
-      {showNotice ? <p className="text-danger small mb-0 mt-2">{notice}</p> : null}
+      {notice ? <p className="text-danger small mb-0 mt-2" role="alert">{notice}</p> : null}
       <details className="small mt-3">
         <summary>Enter the account ids by hand</summary>
         <p className="text-muted mt-2 mb-2">
@@ -344,7 +269,7 @@ function WhatsAppConnect({ errorText }: Props) {
           </div>
         </form>
       </details>
-      {showConnectError ? <p className="text-danger small mb-0 mt-2">{errorText(connect.error)}</p> : null}
+      {connect.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(connect.error)}</p> : null}
     </>
   );
 }

@@ -15,6 +15,68 @@ from http_common import _log_event, _utc_iso_z
 _TEXT_MAX = int(BOARD_TOOLS_CONTRACT["limits"]["metaMessageTextMax"])
 _LIVE_HOURS = 24
 _NAMES = "meta#names"
+_LAST_INBOUND = "meta:last-inbound"
+_INBOUND_CHANNELS = ("page", "instagram", "whatsapp")
+_LAST_INBOUND_TTL = 3650 * 86400
+
+
+def inbound_stamp(thread: dict[str, Any]) -> str:
+    at = str(thread.get("lastInboundAt") or "")
+    if not at and str(thread.get("lastDirection") or "") != "out":
+        at = str(thread.get("lastMessageAt") or "")
+    return at
+
+
+def _inbound_payload(table: Any) -> dict[str, Any]:
+    payload = (board_store.get_cache(table, _LAST_INBOUND) or {}).get("payload") or {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def note_last_inbound(table: Any, channel: str, at: str) -> None:
+    if channel not in _INBOUND_CHANNELS or not at:
+        return
+    current = _inbound_payload(table)
+    if at <= str(current.get(channel) or ""):
+        return
+    payload = {name: str(current.get(name) or "") for name in _INBOUND_CHANNELS}
+    payload[channel] = at
+    board_store.put_cache(table, _LAST_INBOUND, payload, ttl_seconds=_LAST_INBOUND_TTL)
+
+
+def refresh_last_inbound(table: Any) -> None:
+    """The hourly catch-up records threads already stored, so a status read does not list them."""
+    latest = {name: "" for name in _INBOUND_CHANNELS}
+    for thread in board_store.list_meta_threads(table):
+        channel = str(thread.get("channel") or "")
+        if channel not in latest:
+            continue
+        at = inbound_stamp(thread)
+        if at > latest[channel]:
+            latest[channel] = at
+    current = _inbound_payload(table)
+    payload: dict[str, str] = {}
+    changed = False
+    for name in _INBOUND_CHANNELS:
+        best = latest[name] if latest[name] > str(current.get(name) or "") else str(current.get(name) or "")
+        payload[name] = best
+        changed = changed or best != str(current.get(name) or "")
+    if changed:
+        board_store.put_cache(table, _LAST_INBOUND, payload, ttl_seconds=_LAST_INBOUND_TTL)
+
+
+def last_inbound(table: Any) -> dict[str, str | None]:
+    """Stored message time. A channel with no row yet falls back to the webhook note."""
+    current = _inbound_payload(table)
+    out: dict[str, str | None] = {}
+    for name in _INBOUND_CHANNELS:
+        at = str(current.get(name) or "")
+        if not at:
+            note = (board_store.get_cache(table, f"meta:webhook:{name}") or {}).get("payload") or {}
+            at = str(note.get("at") or "")
+        out[name] = at or None
+    return out
+
+
 
 
 def received_at(raw: Any, fallback: str) -> str:
@@ -64,6 +126,7 @@ class Writer:
         self._threads: dict[str, dict[str, Any]] = {}
         self._dirty: set[str] = set()
         self._names: dict[str, str] = {}
+        self._wa_inbound_at = ""
 
     def thread(self, thread_id: str) -> dict[str, Any]:
         if thread_id not in self._threads:
@@ -140,6 +203,8 @@ class Writer:
         side = "lastInboundAt" if inbound else "lastOutboundAt"
         if received > str(thread.get(side) or ""):
             thread[side] = received
+        if inbound and channel == "whatsapp" and received > self._wa_inbound_at:
+            self._wa_inbound_at = received
         self._dirty.add(thread_id)
 
     def remember_name(self, phone: str, name: str) -> None:
@@ -174,9 +239,22 @@ class Writer:
 
     def flush(self) -> None:
         for thread_id in sorted(self._dirty):
-            board_store.put_meta_thread(self.table, self._threads[thread_id])
+            thread = self._threads[thread_id]
+            board_store.put_meta_thread(self.table, thread)
+            note_last_inbound(self.table, str(thread.get("channel") or ""), inbound_stamp(thread))
+        self._clear_whatsapp_disconnect()
         self._dirty.clear()
         self.pseud.save()
+
+    def _clear_whatsapp_disconnect(self) -> None:
+        """A WhatsApp inbound stored after the disconnect retires that notice. A status read does not."""
+        latest = self._wa_inbound_at
+        if not latest:
+            return
+        payload = (board_store.get_cache(self.table, "meta:whatsapp-disconnected") or {}).get("payload") or {}
+        disconnected = str(payload.get("at") or "")
+        if disconnected and latest > disconnected:
+            self.table.delete_item(Key=board_store.cache_key("meta:whatsapp-disconnected"))
 
 
 def _is_live(source: str, received: str) -> bool:
