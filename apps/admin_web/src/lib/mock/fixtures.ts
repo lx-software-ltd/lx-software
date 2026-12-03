@@ -30,7 +30,6 @@ import type {
   BoardToolsPayload,
   BoardWatch,
   BoardChangeNote,
-  BoardProspect,
   BoardOutreachStats,
   BoardSequence,
   BoardContentItem,
@@ -926,36 +925,7 @@ export const boardWatchesFixture: BoardWatch[] = [
   },
 ];
 
-export const boardProspectsFixture: BoardProspect[] = [
-  {
-    prospectId: "pros-1",
-    name: "Sha Tin Playhouse",
-    type: "venue",
-    district: "Sha Tin",
-    stage: "qualified",
-    source: "owner",
-    website: "https://shatinplay.example",
-    contact: "info@shatinplay.example",
-    email: "info@shatinplay.example",
-    score: 72,
-    fitNote: "Indoor play space with a Saturday schedule.",
-    touches: [],
-    createdAt: isoDaysAgo(3),
-  },
-  {
-    prospectId: "pros-2",
-    name: "Tai Po Community Hall",
-    type: "community",
-    district: "Tai Po",
-    stage: "qualified",
-    source: "opendata",
-    website: "https://taipohall.example",
-    contact: null,
-    score: 64,
-    fitNote: "Needs a business email before outreach.",
-    createdAt: isoDaysAgo(2),
-  },
-];
+export { boardProspectsFixture } from "./prospectFixtures";
 
 export const boardOutreachStatsFixture: BoardOutreachStats = {
   sent: 12,
