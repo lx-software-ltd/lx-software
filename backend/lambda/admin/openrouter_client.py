@@ -2,9 +2,8 @@
 
 Used by the statement parser and the Executive Board. Owns API key
 resolution (env var or Secrets Manager, cached per container), the HTTP
-call with bounded retries, response text extraction, usage / cost
-accounting, and per-app attribution so the LX Software OpenRouter invoice
-can be tagged across this admin and sibling products.
+call with bounded retries, response text extraction, usage and cost
+accounting, and per-app attribution across this admin and sibling products.
 """
 
 from __future__ import annotations
@@ -25,6 +24,7 @@ from urllib import request as urlrequest
 
 from contract_constants import OPENROUTER_APPS as OPENROUTER_APP_CATALOG
 from http_common import _read_http_error
+from openrouter_completion import require_completion
 from openrouter_fallback import slice_wall_clock, walk_model
 
 DEFAULT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -346,7 +346,7 @@ def chat_completion(
                 service=service,
                 wall_clock_seconds=slice_wall_clock(wall_left, len(rest), loop_left=remaining),
             )
-            raw = _load_json_object(body_text, what="OpenRouter response")
+            raw = require_completion(_load_json_object(body_text, what="OpenRouter response"))
             break
         except OpenRouterError as exc:
             last_error = exc
@@ -371,7 +371,7 @@ def chat_completion(
                             service=service,
                             wall_clock_seconds=_wall_clock_left(),
                         )
-                        raw = _load_json_object(body_text, what="OpenRouter response")
+                        raw = require_completion(_load_json_object(body_text, what="OpenRouter response"))
                         payload = retry_payload
                         break
                     except OpenRouterError as retry_exc:
