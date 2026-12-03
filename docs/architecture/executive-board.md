@@ -1235,7 +1235,9 @@ from name resolution is a blocked host. Progress reads the same weekly
 and rises by 20 every 7 days to 100 while complaint rate < 0.1 % and
 bounce rate < 5 %. **Pipeline** section (funnel, table, drawer, CSV import,
 sequences editor, stats). The table's All view omits `suppressed`;
-choosing that stage still lists merged and suppressed rows.
+choosing that stage still lists merged and suppressed rows. The table
+shows the neighbourhood (Stanley) between district and score. The district
+filter matches a partial name, so Sou lists Southern.
 
 ### 10.3 Content (`board_content.py`, `board_content_brief.py`, `board_creative.py`)
 

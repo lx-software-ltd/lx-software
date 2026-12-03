@@ -979,12 +979,12 @@ export type BoardProspectTouch = {
   readonly threadId?: string;
 };
 
-
 export type BoardProspect = {
   readonly prospectId: string;
   readonly name: string;
   readonly type?: string;
   readonly district?: string;
+  readonly neighbour?: string;
   readonly stage?: string;
   readonly source?: string;
   readonly website?: string;
