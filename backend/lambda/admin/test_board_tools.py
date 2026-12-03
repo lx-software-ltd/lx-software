@@ -52,6 +52,7 @@ class ScriptedOpenRouter:
     def __init__(self, script: list[list[tuple[str, dict[str, Any]]]], final_text: str = "Done. Here is what I found.") -> None:
         self.script = list(script)
         self.final_text = final_text
+        self.tool_texts: list[str] = []
         self.requests: list[dict[str, Any]] = []
 
     def __call__(self, req, timeout=None):  # noqa: ARG002
@@ -59,7 +60,8 @@ class ScriptedOpenRouter:
         self.requests.append(body)
         if body.get("tool_choice") == "none" or not body.get("tools") or not self.script:
             return _FakeResp(_completion(self.final_text))
-        return _FakeResp(_tool_call_completion(self.script.pop(0)))
+        text = self.tool_texts.pop(0) if self.tool_texts else ""
+        return _FakeResp(_tool_call_completion(self.script.pop(0), text))
 
 
 class FakeGitHub:
@@ -480,12 +482,60 @@ class TestToolCallParsing(unittest.TestCase):
         self.assertEqual(completion.tool_calls[0].name, "github_get_issue")
         self.assertIsNone(completion.assistant_message()["content"])
 
+    def test_assistant_replay_drops_a_status_word_beside_a_tool_call(self) -> None:
+        raw = {
+            "choices": [
+                {
+                    "message": {
+                        "content": "Go.",
+                        "tool_calls": [
+                            {"id": "a", "type": "function", "function": {"name": "github_get_issue", "arguments": "{\"number\": 1}"}},
+                        ],
+                    }
+                }
+            ]
+        }
+        completion = openrouter_client.ChatCompletion(
+            text=openrouter_client.extract_message_text(raw),
+            model="m",
+            tool_calls=openrouter_client.extract_tool_calls(raw),
+        )
+        self.assertIsNone(completion.assistant_message()["content"])
+        self.assertEqual(completion.assistant_message()["tool_calls"][0]["function"]["name"], "github_get_issue")
+        kept = openrouter_client.ChatCompletion(
+            text="I'll check the open issues.",
+            model="m",
+            tool_calls=completion.tool_calls,
+        )
+        self.assertEqual(kept.assistant_message()["content"], "I'll check the open issues.")
+
 
 # ---------------------------------------------------------------------------
 # Chat loop
 # ---------------------------------------------------------------------------
 
 class TestChatToolLoop(ToolsTestCase):
+    def test_status_words_beside_tools_are_not_the_reply(self) -> None:
+        import board_chat
+
+        cycle = ["Go.", "Final.", "OK.", "Writing."]
+        script = [[("github_search_issues", {"query": "booking", "state": "open"})] for _ in range(4)]
+        scripted = self.use_script(script, "\n\n".join(cycle * 4))
+        scripted.tool_texts = ["I'll check the open issues.", *cycle[:3]]
+        job = self.chat("cto", "What is blocking the booking flow?")
+        self.assertEqual(job["message"]["text"], board_chat.STATUS_CHATTER_REPLY)
+        self.assertNotIn("Go.", job["message"]["text"])
+        replayed = [
+            msg.get("content")
+            for req in scripted.requests[1:]
+            for msg in req["messages"]
+            if msg.get("role") == "assistant" and msg.get("tool_calls")
+        ]
+        self.assertIn("I'll check the open issues.", replayed)
+        self.assertNotIn("Go.", replayed)
+        self.assertNotIn("Final.", replayed)
+        self.assertNotIn("OK.", replayed)
+
     def test_read_tool_round_trip(self) -> None:
         scripted = self.use_script([[("github_search_issues", {"query": "booking", "state": "open"})]], "Issue #42 is the blocker.")
         job = self.chat("cto", "What is blocking the booking flow?")

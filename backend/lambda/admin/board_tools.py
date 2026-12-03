@@ -76,7 +76,7 @@ from contract_constants import (
     BOARD_TOOL_RESULT_MAX_CHARS,
 )
 from http_common import _log_event
-from openrouter_client import ChatCompletion, ToolCall, add_usage
+from openrouter_client import ChatCompletion, ToolCall, add_usage, replay_content
 
 __all__ = [
     "GLOBAL_MODE_CAP",
@@ -1463,7 +1463,7 @@ def run_tool_loop(
         if not tool_calls:
             final = completion
             break
-        convo.append(completion.assistant_message() if completion.tool_calls else {"role": "assistant", "content": completion.text or "", "tool_calls": [tc.as_message_entry() for tc in tool_calls]})
+        convo.append(completion.assistant_message() if completion.tool_calls else {"role": "assistant", "content": replay_content(completion.text, with_tools=True), "tool_calls": [tc.as_message_entry() for tc in tool_calls]})
         for index, tc in enumerate(tool_calls):
             if index >= calls_left:
                 convo.append(_tool_message(tc, {"error": "Call budget for this reply is exhausted; answer with what you have."}))

@@ -107,6 +107,7 @@ import board_meeting  # noqa: E402
 import board_personas  # noqa: E402
 import board_store  # noqa: E402
 import openrouter_client  # noqa: E402
+import openrouter_message  # noqa: E402
 from board_routes import validate_settings  # noqa: E402
 from contract_constants import BOARD_KEY  # noqa: E402
 from http_call import http_call  # noqa: E402
@@ -730,7 +731,9 @@ class TestBoardRoutes(BoardTestCase):
 
     def test_member_put_and_reset(self) -> None:
         status, body = self.call(
-            "/v1/admin/siutindei/board/members/cto", "PUT", {"mandate": "Own the Flutter release.", "displayName": "Ada"}
+            "/v1/admin/siutindei/board/members/cto",
+            "PUT",
+            {"mandate": "Own the Flutter release.", "displayName": "Ada"},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["member"]["mandate"], "Own the Flutter release.")
@@ -756,7 +759,9 @@ class TestBoardRoutes(BoardTestCase):
         status, body = self.call("/v1/admin/siutindei/board/brief", "PUT", {"markdown": "# Brief\nWe are pre-launch."})
         self.assertEqual(status, 200)
         status, body = self.call(
-            "/v1/admin/siutindei/board/settings", "PUT", {"schedule": {"eveningEnabled": True}, "shareFinanceSummary": True}
+            "/v1/admin/siutindei/board/settings",
+            "PUT",
+            {"schedule": {"eveningEnabled": True}, "shareFinanceSummary": True},
         )
         self.assertEqual(status, 200)
         self.assertTrue(body["settings"]["schedule"]["eveningEnabled"])
@@ -912,6 +917,61 @@ class TestChat(BoardTestCase):
         text, suggestion = board_chat.extract_suggested_meeting("Reply\nSUGGEST_MEETING: {not json}")
         self.assertIsNone(suggestion)
         self.assertEqual(text, "Reply")
+
+    def test_a_stored_status_loop_is_hidden_and_not_sent_back(self) -> None:
+        loop = "\n\n".join(["Go.", "Final.", "OK.", "Writing."] * 3)
+        board_store.add_chat_message(self.table, "cto", role="assistant", text=loop)
+        status, thread = self.call("/v1/admin/siutindei/board/chat/cto")
+        self.assertEqual(status, 200)
+        self.assertEqual(thread["messages"][0]["text"], board_chat.STATUS_CHATTER_REPLY)
+        self.assertNotIn("Go.", thread["messages"][0]["text"])
+        status, body = self.call(
+            "/v1/admin/siutindei/board/chat/cto", "POST", {"text": "What is blocking the booking flow?"}
+        )
+        self.assertEqual(status, 202)
+        sent = [m.get("content") or "" for m in self.openrouter.requests[-1]["messages"]]
+        self.assertFalse(any("Go." in item and "Writing." in item for item in sent))
+        _, job = self.call(f"/v1/admin/siutindei/board/chat/cto/jobs/{body['jobId']}")
+        self.assertEqual(job["message"]["text"], "Focus on providers first.")
+
+
+class TestStatusChatter(unittest.TestCase):
+    def test_a_repeated_status_cycle_is_dropped_and_a_real_answer_is_kept(self) -> None:
+        cycle = ["Go.", "Final.", "OK.", "Writing."]
+        loop = "\n\n".join(cycle * 3)
+        self.assertEqual(openrouter_message.visible_chat_text(loop), "")
+        self.assertTrue(openrouter_message.is_status_chatter(loop))
+        self.assertEqual(
+            openrouter_message.visible_chat_text(loop + "\n\nThe booking flow is blocked on issue 42."),
+            "The booking flow is blocked on issue 42.",
+        )
+        self.assertEqual(
+            openrouter_message.visible_chat_text("Go. Final. OK. Writing. " * 3),
+            "",
+        )
+        self.assertEqual(openrouter_message.visible_chat_text("Go.Final.OK.Writing." * 3), "")
+        self.assertEqual(
+            openrouter_message.visible_chat_text("OK. The site is still in pre-launch."),
+            "OK. The site is still in pre-launch.",
+        )
+        self.assertEqual(
+            openrouter_message.visible_chat_text("We should go. Final numbers look fine."),
+            "We should go. Final numbers look fine.",
+        )
+        self.assertFalse(openrouter_message.is_status_chatter("We should go. Final numbers look fine."))
+
+    def test_tool_replay_drops_a_status_word_and_keeps_a_sentence(self) -> None:
+        self.assertIsNone(openrouter_message.replay_content("Go.", with_tools=True))
+        self.assertIsNone(openrouter_message.replay_content("OK.", with_tools=True))
+        self.assertEqual(openrouter_message.replay_content("Go.", with_tools=False), "Go.")
+        self.assertEqual(
+            openrouter_message.replay_content("I'll check the open issues.", with_tools=True),
+            "I'll check the open issues.",
+        )
+        self.assertEqual(
+            openrouter_message.replay_content("I'll check the open issues. Go.", with_tools=True),
+            "I'll check the open issues.",
+        )
 
 
 # ---------------------------------------------------------------------------

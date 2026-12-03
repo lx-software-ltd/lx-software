@@ -64,6 +64,104 @@ def _content_to_text(content: Any) -> str:
     return str(content or "")
 
 
+# Models often put one of these words in ``content`` next to a tool call.
+# Replaying that ack teaches the next call to answer with the same cycle.
+_STATUS_WORD = re.compile(r"(?i)(?:okay|writing|final|go|ok)[.!?]?")
+_STATUS_TOKEN = re.compile(r"(?i)\b(?:okay|writing|final|go|ok)(?:[.!?]|(?![A-Za-z]))")
+_STATUS_SPLIT = re.compile(r"(\n+|(?<=[.!?])\s+)")
+_STATUS_RUN = 4
+
+
+def _separate_jammed(text: str) -> str:
+    """Put a line break between ``Go.Final`` so each word is its own sentence."""
+    matches = list(_STATUS_TOKEN.finditer(text))
+    inserts = [
+        matches[i + 1].start() for i in range(len(matches) - 1) if text[matches[i].end() : matches[i + 1].start()] == ""
+    ]
+    if not inserts:
+        return text
+    parts: list[str] = []
+    cursor = 0
+    for pos in inserts:
+        parts.append(text[cursor:pos])
+        parts.append("\n")
+        cursor = pos
+    parts.append(text[cursor:])
+    return "".join(parts)
+
+
+def _status_sentence(part: str) -> bool:
+    token = part.strip()
+    token = re.sub(r"^[-*]+\s+", "", token)
+    token = token.strip("*_`\"'")
+    return bool(token) and bool(_STATUS_WORD.fullmatch(token))
+
+
+def drop_status_sentences(text: str, *, min_run: int) -> str:
+    """Remove status-only sentences.
+
+    ``min_run`` 1 drops every such sentence (tool-turn replay). ``min_run`` 4
+    drops only a repeated cycle (a visible reply). The original text is
+    returned when nothing is removed.
+    """
+    original = text
+    parts = _STATUS_SPLIT.split(_separate_jammed(text))
+    run: list[int] = []
+    drop: set[int] = set()
+
+    def flush() -> None:
+        nonlocal run
+        if len(run) >= min_run:
+            drop.update(run)
+        run = []
+
+    for index in range(0, len(parts), 2):
+        if _status_sentence(parts[index]):
+            run.append(index)
+        else:
+            flush()
+    flush()
+    if not drop:
+        return original
+    kept = [parts[index].strip() for index in range(0, len(parts), 2) if index not in drop and parts[index].strip()]
+    return "\n\n".join(kept)
+
+
+def visible_chat_text(text: str) -> str:
+    """Reply text with a Go/Final/OK/Writing cycle removed.
+
+    A reply that is not that cycle is returned unchanged, including one
+    ``OK.`` inside a normal sentence.
+    """
+    raw = text or ""
+    body = re.sub(r"</?think>", "", raw, flags=re.IGNORECASE)
+    dropped = drop_status_sentences(body, min_run=_STATUS_RUN)
+    if dropped == body:
+        return raw.strip()
+    return dropped.strip()
+
+
+def is_status_chatter(text: str) -> bool:
+    """True when the reply is only a repeated status cycle."""
+    raw = (text or "").strip()
+    return bool(raw) and visible_chat_text(raw) == ""
+
+
+def replay_content(text: str | None, *, with_tools: bool) -> str | None:
+    """Assistant ``content`` to send back with a follow-up request.
+
+    Beside tool calls, a status-only sentence is omitted so the next call
+    does not learn to answer with it. A real sentence is kept.
+    """
+    if not with_tools:
+        return text or None
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    kept = drop_status_sentences(raw, min_run=1).strip()
+    return kept or None
+
+
 def strip_reasoning_blocks(text: str) -> str:
     """Drop ``<think>…</think>`` blocks some hybrid models put in ``content``.
 

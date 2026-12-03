@@ -31,17 +31,19 @@ from contract_constants import (
 )
 from http_common import _audit, _json_response, _log_event, _parse_json_body, _request_id, _utc_iso_z
 from openrouter_client import OpenRouterError
+from openrouter_message import is_status_chatter, visible_chat_text
 from runtime import logger
 from timeutil import utc_now
 
 THREAD_PAGE_SIZE = 100
+STATUS_CHATTER_REPLY = "I didn't produce an answer. Please send that again."
 _SUGGEST_MEETING_RE = re.compile(r"^\s*SUGGEST_MEETING:\s*(\{.*\})\s*$", re.MULTILINE)
 
 CHAIR_CHAT_INSTRUCTIONS = (
     "You chair the board. If the founder asks you to convene, schedule or run a "
     "meeting (or you judge one is clearly needed), end your reply with exactly one "
-    "line of the form SUGGEST_MEETING: {\"mode\": \"standup\" | \"deepDive\", "
-    "\"topic\": \"<short topic>\"} — the admin UI turns it into a button. Never "
+    'line of the form SUGGEST_MEETING: {"mode": "standup" | "deepDive", '
+    '"topic": "<short topic>"} — the admin UI turns it into a button. Never '
     "claim a meeting has been started; only the founder can start one."
 )
 
@@ -50,10 +52,11 @@ CHAIR_CHAT_INSTRUCTIONS = (
 # HTTP handlers
 # ---------------------------------------------------------------------------
 
+
 def handle_thread_get(persona_id: str) -> dict[str, Any]:
     table = board_store.records_table()
     messages = board_store.list_chat_messages(table, persona_id, limit=THREAD_PAGE_SIZE)
-    return _json_response(200, {"personaId": persona_id, "messages": messages})
+    return _json_response(200, {"personaId": persona_id, "messages": [_present_message(m) for m in messages]})
 
 
 def handle_thread_delete(event: dict[str, Any], persona_id: str, user_sub: str | None) -> dict[str, Any]:
@@ -140,7 +143,7 @@ def handle_job_get(persona_id: str, job_id: str, user_sub: str | None) -> dict[s
     if status == "succeeded":
         return _json_response(
             200,
-            {"status": "succeeded", "message": job.get("assistantMessage") or {}},
+            {"status": "succeeded", "message": _present_message(dict(job.get("assistantMessage") or {}))},
         )
     if status == "failed":
         return _json_response(
@@ -184,6 +187,7 @@ def _iso_to_dt(value: Any) -> datetime | None:
 # ---------------------------------------------------------------------------
 # Worker
 # ---------------------------------------------------------------------------
+
 
 def run_chat_worker(payload: dict[str, Any]) -> None:
     job_id = str(payload.get("jobId") or "").strip()
@@ -271,7 +275,11 @@ def generate_reply(
         text = str(msg.get("text") or "").strip()
         if not text:
             continue
-        if role == "user" and _pseud is not None:
+        if role == "assistant":
+            text = visible_chat_text(text)
+            if not text:
+                continue
+        elif _pseud is not None:
             text = _pseud.mask_text(text)
         messages.append({"role": role, "content": text})
     if _pseud is not None:
@@ -280,9 +288,7 @@ def generate_reply(
         except Exception:
             logging.getLogger(__name__).debug("suppressed", exc_info=True)
     if not history or history[-1].get("role") != "user":
-        messages.append(
-            {"role": "user", "content": "(The founder is waiting for your reply to the thread above.)"}
-        )
+        messages.append({"role": "user", "content": "(The founder is waiting for your reply to the thread above.)"})
 
     ctx = ToolContext(
         table=table,
@@ -305,6 +311,7 @@ def generate_reply(
         on_progress=on_progress,
     )
     text, suggested = extract_suggested_meeting(result.text)
+    text = present_assistant_text(text)
     extra: dict[str, Any] = {
         "model": result.model,
         "profileHash": profile["profileHash"],
@@ -322,6 +329,25 @@ def generate_reply(
         usage=result.usage,
         extra=extra,
     )
+
+
+def present_assistant_text(text: str) -> str:
+    """Hide a Go/Final/OK/Writing cycle. Any other reply is left as written."""
+    shown = visible_chat_text(text)
+    if shown:
+        return shown
+    if is_status_chatter(text):
+        return STATUS_CHATTER_REPLY
+    return (text or "").strip()
+
+
+def _present_message(message: dict[str, Any]) -> dict[str, Any]:
+    if message.get("role") != "assistant":
+        return message
+    shown = present_assistant_text(str(message.get("text") or ""))
+    if shown == message.get("text"):
+        return message
+    return {**message, "text": shown}
 
 
 def extract_suggested_meeting(text: str) -> tuple[str, dict[str, Any] | None]:
