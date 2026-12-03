@@ -131,41 +131,61 @@ def looks_like_media(title: str) -> bool:
     return bool(_MEDIA_TITLE_RE.search(str(title or "")))
 
 
-# A competitor lists other people's activities. An organiser noun wins, so
-# "art studio | activities in Hong Kong" stays off the candidate list.
+# A competitor lists other people's activities. Organiser nouns are judged
+# on the title, so a snippet may mention the studios a directory lists.
 _ORGANISER_RE = re.compile(
-    r"\b(?:academy|studio|playhouse|coaching|kindergarten|nursery|tuition|workshop)\b"
-    r"|畫室|補習|幼稚園|幼兒園|學院|夏令營|工作坊|畫班",
+    r"\b(?:academ(?:y|ies)|studios?|playhouses?|coaching|kindergartens?|nurser(?:y|ies)"
+    r"|tuition|workshops?|schools?|camps?|cent(?:re|er)s?)\b"
+    r"|畫室|補習|幼稚園|幼兒園|學院|夏令營|工作坊|畫班|中心",
     re.I,
 )
+# "Classes & Camps" is inventory a directory lists, not the organiser's name.
+_INVENTORY_RE = re.compile(
+    r"\b(?:activities|classes)\s+(?:&|and)\s+(?:classes|camps|activities)\b",
+    re.I,
+)
+_FROM_CLAUSE_RE = re.compile(r"\bfrom\b.*", re.I)
 _CATALOGUE_RE = re.compile(
     r"\bdirector(?:y|ies)\b"
     r"|\bmarketplace\b"
     r"|\baggregator\b"
     r"|\bfind\s+(?:kids?|children(?:'s)?|family)?\s*activities\b"
     r"|\bfind\s+(?:kids?|children(?:'s)?)\s+classes\b"
-    r"|\bbrowse\b.{0,40}\b(?:activities|classes)\b"
+    r"|\bbrowse\b.{0,80}\b(?:activities|classes)\b"
     r"|\b(?:activities|classes)\s+(?:&|and)\s+(?:classes|camps|activities)\b"
-    r"|\b(?:classes|activities|camps)\s+in\s+hong\s*kong\b"
     r"|活動目錄|活動列表|活動一覽|興趣班平台|興趣班搜尋|親子活動平台|活動平台"
     r"|搜尋(?:親子)?活動|搜尋興趣班",
     re.I,
 )
 
 
-def looks_like_competitor(text: str) -> bool:
+def looks_like_competitor(title: str, snippet: str = "") -> bool:
     """True when the hit reads as a catalogue of children's activities.
 
-    Unknown titles and single organisers stay off the candidate list.
+    Organiser nouns on the title reject it. The same nouns in the snippet
+    do not. "Classes in Hong Kong" alone is not a catalogue signal.
     """
-    blob = str(text or "").strip()
-    if not blob or _ORGANISER_RE.search(blob):
+    name = str(title or "").strip()
+    extra = str(snippet or "").strip()
+    if not name and not extra:
         return False
-    return bool(_CATALOGUE_RE.search(blob))
+    judged = _FROM_CLAUSE_RE.sub(" ", _INVENTORY_RE.sub(" ", name))
+    if _ORGANISER_RE.search(judged):
+        return False
+    return bool(_CATALOGUE_RE.search(f"{name}\n{extra}"))
 
 
-def _competitor_evidence(item: dict[str, Any]) -> str:
-    return " ".join(str(item.get(k) or "") for k in ("title", "snippet", "description"))
+def _catalogue_evidence(title: str, snippet: str) -> dict[str, str] | None:
+    if not looks_like_competitor(title, snippet):
+        return None
+    return {"title": title[:200], "snippet": snippet[:400]}
+
+
+def _saved_catalogue(watch: dict[str, Any]) -> bool:
+    saved = watch.get("catalogueEvidence")
+    if not isinstance(saved, dict):
+        return False
+    return looks_like_competitor(str(saved.get("title") or ""), str(saved.get("snippet") or ""))
 
 
 def suppressed_hosts(table: Any) -> dict[str, dict[str, Any]]:
@@ -290,6 +310,12 @@ def add_watch(table: Any, body: dict[str, Any]) -> dict[str, Any]:
         "createdAt": now,
         "updatedAt": now,
     }
+    evidence = body.get("catalogueEvidence")
+    if isinstance(evidence, dict):
+        doc["catalogueEvidence"] = {
+            "title": str(evidence.get("title") or "")[:200],
+            "snippet": str(evidence.get("snippet") or "")[:400],
+        }
     if not doc["district"]:
         doc.pop("district")
     board_store.put_watch(table, doc)
@@ -350,7 +376,7 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     added = 0
     promoted = 0
     skipped_media = 0
-    skipped_not_competitor = 0
+    not_competitor_hosts: set[str] = set()
     skipped_suppressed = 0
     ctx = type("Ctx", (), {"table": table, "settings": settings})()
     for query in TARGET_QUERIES:
@@ -367,14 +393,16 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
             if host in suppressed or any(host.endswith("." + s) for s in suppressed):
                 skipped_suppressed += 1
                 continue
-            if not _has_hk_signal(_g if isinstance(_g := item, dict) else {}, host):
+            row = item if isinstance(item, dict) else {}
+            title = str(row.get("title") or "")
+            snippet = " ".join(str(row.get(k) or "") for k in ("snippet", "description"))
+            if not _has_hk_signal(row, host):
                 continue
-            if host not in known_hosts and looks_like_media(str((item or {}).get("title") or "")):
+            if host not in known_hosts and looks_like_media(title):
                 skipped_media += 1
                 continue
-            evidence = _competitor_evidence(item if isinstance(item, dict) else {})
-            if host not in known_hosts and not looks_like_competitor(evidence):
-                skipped_not_competitor += 1
+            if host not in known_hosts and not looks_like_competitor(title, snippet):
+                not_competitor_hosts.add(host)
                 continue
             if added >= max(0, MAX_ADDS_PER_WEEK - already_this_week):
                 continue
@@ -385,11 +413,10 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
                 if week not in weeks:
                     weeks.append(week)
                     match["seenWeeks"] = weeks[-8:]
-                    if (
-                        match.get("kind") == "candidate"
-                        and len(weeks) >= 2
-                        and looks_like_competitor(str(match.get("name") or ""))
-                    ):
+                    fresh = _catalogue_evidence(title, snippet)
+                    if fresh:
+                        match["catalogueEvidence"] = fresh
+                    if match.get("kind") == "candidate" and len(weeks) >= 2 and _saved_catalogue(match):
                         match["kind"] = "competitor"
                         promoted += 1
                     match["updatedAt"] = board_store.now_iso()
@@ -400,14 +427,16 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
             doc = add_watch(
                 table,
                 {
-                    "name": _candidate_name(_g if isinstance(_g := item, dict) else {}, host),
+                    "name": _candidate_name(row, host),
                     "kind": "candidate",
                     "urls": [homepage],
                     "seenWeeks": [week],
+                    "catalogueEvidence": {"title": title[:200], "snippet": snippet[:400]},
                 },
             )
             existing.append(doc)
             known_hosts.add(host)
+            not_competitor_hosts.discard(host)
             added += 1
     cutoff = (_utc_now() - timedelta(days=60)).strftime("%Y-%m-%d")
     expired = 0
@@ -424,7 +453,7 @@ def discover(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
         "promoted": promoted,
         "expired": expired,
         "skippedMedia": skipped_media,
-        "skippedNotCompetitor": skipped_not_competitor,
+        "skippedNotCompetitor": len(not_competitor_hosts),
         "skippedSuppressed": skipped_suppressed,
         "week": week,
     }

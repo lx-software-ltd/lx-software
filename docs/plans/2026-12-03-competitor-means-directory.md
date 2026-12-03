@@ -5,7 +5,9 @@
 
 ## Goal
 
-Weekly discovery may add a watch candidate only when the search hit reads as a catalogue of children's activities (a directory or marketplace). A studio, school, camp, or workshop stays off that list. A candidate already stored under an organiser name is not promoted to `competitor` on a second sighting.
+Weekly discovery may add a watch candidate only when the search hit reads as a catalogue of children's activities (a directory or marketplace). A studio, school, camp, workshop, or centre stays off that list, including the plural forms. Organiser nouns are judged on the title. A snippet that mentions partner studios does not reject a catalogue, and "classes in Hong Kong" alone is not a catalogue signal.
+
+Discovery stores the title and snippet that passed. A second sighting promotes that candidate when the stored text still passes, so a brand-only name or a bare host can still be promoted. `skippedNotCompetitor` counts each host once per run.
 
 ## Non-goals
 
@@ -23,7 +25,7 @@ Weekly discovery may add a watch candidate only when the search hit reads as a c
 
 - Media round-ups and ignored hosts still never become candidates.
 - A removed host stays suppressed.
-- A catalogue title seen in two ISO weeks still promotes to `competitor`.
+- A catalogue hit seen in two ISO weeks still promotes to `competitor`, including when the stored name is only a brand or a host.
 - The owner can still add or promote a watch by hand.
 
 ## Done when
@@ -34,7 +36,7 @@ The nine live candidate watches that fail `looks_like_competitor` are deleted wi
 
 ## Rollback
 
-Revert the commit. Unsuppress the hosts with `DELETE /v1/partner/siutindei/board/watchlist/suppressed` if those organisers should be eligible again.
+Revert the commit. Unsuppress the hosts with `DELETE /v1/partner/siutindei/board/watchlist/suppressed` if those organisers should be eligible again. That call does not restore the deleted watch rows, their `seenWeeks`, or their page notes. The owner asked for those nine deletes in the task that opened this work.
 
 ## Open questions
 
