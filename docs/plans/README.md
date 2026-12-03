@@ -28,3 +28,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-03-finance-history-review-fixes.md`](2026-12-03-finance-history-review-fixes.md) | Fix the history review findings on conflicts, duplicates, and paging |
 | [`2026-12-03-finance-history-commit-encoding.md`](2026-12-03-finance-history-commit-encoding.md) | Send House Finance sheet saves to DynamoDB once encoded |
 | [`2026-12-03-market-watchlist-page-links.md`](2026-12-03-market-watchlist-page-links.md) | Open market page links and highlight change-note words |
+| [`2026-12-03-openrouter-missing-choices.md`](2026-12-03-openrouter-missing-choices.md) | Report the provider error when OpenRouter returns no choices |

@@ -925,7 +925,9 @@ inbound-mail Lambda) **and** `settings.staff.enabled`. With either off,
   retryable OpenRouter error retries the same step once on the other
   `stepModels` entry unless the seat has an explicit `modelBySeat`
   pin (then the retry stays on that model); a 402 re-queues the task
-  and trips the budget breaker.
+  and trips the budget breaker. A 402 carried inside an HTTP 200 body
+  does the same, including when that body also holds partial text: the
+  staff queue stays paused for 30 minutes.
 
 ### 7.2 Duties
 
