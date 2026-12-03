@@ -8,7 +8,7 @@ alwaysApply: false
 
 Patterns are specified in `apps/admin_web/docs/UI_COMPONENTS.md`. [why: convention]
 
-- The left rail lists pages only and has no LX Admin brand. Section tabs sit in the page (a phone `<select>` when there are more than six). Dashboard, House Finance, LX Software, Siu Tin Dei, Evolve Sprouts, Banking, and Assets have no page title and no help popover. [why: convention]
+- The left rail lists pages only and has no LX Admin brand. Section tabs sit in the page (a phone `<select>` when there are more than six). Dashboard, House Finance, LX Software, Evolve Sprouts, Siu Tin Dei, Finding Alpha, Banking, and Assets have no page title and no help popover. [why: convention]
 - A record list is one untitled card: toolbar, then the table. The create control spells the noun. The editor opens under the clicked row. One row is open; its id is a query parameter (`new` is the draft). An unknown id is removed. Only the active table's row parameter stays in the URL. [why: convention]
 - The row editor has no title and no Cancel. One primary button, labeled with the verb, shows `Saving…` while the save is in flight. Deletes and dirty-row switches use `ConfirmDialog`. Every row action sits in the kebab menu. [why: fb5f692 row editor]
 - Summary figures use one `.admin-kpi-row` of `AdminKpi` tiles. House-level forms stay a separate card. Chat, tasks, and member editors stay in `BoardOffcanvas`. Statement import and Connect a bank open in a dialog. [why: convention]

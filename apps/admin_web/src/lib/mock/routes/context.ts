@@ -41,6 +41,7 @@ import {
   lxSoftwareBookFixture,
   siuTinDeiBookFixture,
 } from "../fixtures";
+import { findingAlphaBookFixture } from "../findingAlphaBook";
 import {
   DEFAULT_LINKEDIN_SETTINGS,
   SAMPLE_LINKEDIN_IDEAS,
@@ -192,6 +193,7 @@ function initialMockState(): MockState {
     finance: structuredClone(financeFixture) as FinancePersistedState,
     books: {
       siutindei: structuredClone(siuTinDeiBookFixture) as HouseFinanceData,
+      findingalpha: structuredClone(findingAlphaBookFixture) as HouseFinanceData,
       "lx-software": structuredClone(lxSoftwareBookFixture) as HouseFinanceData,
       evolvesprouts: structuredClone(evolveSproutsBookFixture) as HouseFinanceData,
     },

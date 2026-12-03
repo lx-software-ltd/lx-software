@@ -289,6 +289,24 @@ describe("mockAdminFetch", () => {
     expect(next.watch.district).toBeUndefined();
   });
 
+  it("serves the Finding Alpha book and accepts an expense", async () => {
+    const book = await mockAdminFetch("/v1/admin/findingalpha");
+    expect(book.ok).toBe(true);
+    const bookBody = (await book.json()) as { data: { lines: { id: string; type: string }[] } };
+    expect(bookBody.data.lines.map((line) => line.id)).toEqual(["fa-1", "fa-2"]);
+
+    const saved = await mockAdminFetch("/v1/admin/findingalpha", {
+      method: "PUT",
+      body: JSON.stringify({
+        ...bookBody.data,
+        lines: bookBody.data.lines.filter((line) => line.type === "expenditure"),
+      }),
+    });
+    expect(saved.ok).toBe(true);
+    const next = (await saved.json()) as { data: { lines: { id: string }[] } };
+    expect(next.data.lines.map((line) => line.id)).toEqual(["fa-2"]);
+  });
+
   it("serves the Evolve Sprouts book and refuses edits", async () => {
     const book = await mockAdminFetch("/v1/admin/evolvesprouts");
     expect(book.ok).toBe(true);

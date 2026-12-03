@@ -962,11 +962,18 @@ the first listing plan.
    exercises every view and a rolled-back insert with the same typed
    parameters `AdminApiFn` uses (`--dry-run` prints the statements).
 
+### Finding Alpha statement book
+
+The Finding Alpha page is the statement book `findingAlpha` at
+`/findingalpha`. Dashboard, Expenses, and Gains are editable and stored at
+`FINANCE#book#findingAlpha`. `GET` and `PUT` are `/v1/admin/findingalpha`.
+Statement import is `/v1/admin/findingalpha/parse-statement`.
+
 ### Evolve Sprouts finance (Aurora Data API)
 
 The Evolve Sprouts page is the statement book `evolveSprouts`. It is
 read-only: expenses and gains are mirrored, and `PUT` or statement import
-on that book returns 403. LX Software and Siu Tin Dei stay editable.
+on that book returns 403. LX Software, Siu Tin Dei, and Finding Alpha stay editable.
 
 1. On the Evolve Sprouts database, set `enableDataApi: true` on that
    product stack and create a **read-only** database user with a
