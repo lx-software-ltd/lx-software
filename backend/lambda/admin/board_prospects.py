@@ -13,7 +13,9 @@ import board_crawl
 import board_hk
 import board_opendata
 import board_pii
+import board_prospect_identity
 import board_store
+from board_prospect_identity import dedupe_key, e164_phone, is_public_mailbox_domain, registrable_domain, tool_raw
 from contract_constants import BOARD_STAFF_PROSPECT_STAGES, BOARD_STAFF_PROSPECT_TYPES
 from http_common import _log_event
 
@@ -37,74 +39,12 @@ BUSINESS_LOCAL_PARTS = frozenset(
 NEEDS_CONTACT_DAILY_CAP = 20
 _HOMEPAGE_UNREAD = "(homepage could not be fetched or had no readable text; that is not evidence the site is dead or the business closed)"
 OWNER_STAGES = frozenset({"suppressed", "declined", "qualified", "parked"})
-MULTI_LABEL_TLDS = frozenset({"com.hk", "org.hk", "net.hk", "edu.hk", "gov.hk", "idv.hk", "co.uk"})
-PUBLIC_MAILBOX_DOMAINS = frozenset(
-    {
-        "gmail.com",
-        "googlemail.com",
-        "yahoo.com",
-        "hotmail.com",
-        "outlook.com",
-        "live.com",
-        "icloud.com",
-        "me.com",
-        "qq.com",
-        "163.com",
-        "126.com",
-        "ymail.com",
-        "protonmail.com",
-    }
-)
 EMAIL_RE = board_pii.EMAIL_RE
 MAILTO_RE = re.compile(r"mailto:([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})", re.I)
 
 
 class ProspectError(ValueError):
     """Prospect input or state is invalid."""
-
-
-def registrable_domain(website: str) -> str:
-    raw = str(website or "").strip()
-    if not raw:
-        return ""
-    if "://" not in raw:
-        raw = "https://" + raw
-    host = (urlparse(raw).hostname or "").lower()
-    if host.startswith("www."):
-        host = host[4:]
-    if not host or "." not in host:
-        return host
-    parts = host.split(".")
-    if len(parts) >= 3 and ".".join(parts[-2:]) in MULTI_LABEL_TLDS:
-        return ".".join(parts[-3:])
-    return ".".join(parts[-2:])
-
-
-def e164_phone(phone: str) -> str:
-    digits = re.sub(r"[^\d+]", "", str(phone or ""))
-    if not digits:
-        return ""
-    if digits.startswith("+"):
-        return "+" + re.sub(r"\D", "", digits)
-    local = re.sub(r"\D", "", digits)
-    if len(local) == 8:
-        return f"+852{local}"
-    if local.startswith("852") and len(local) == 11:
-        return f"+{local}"
-    return f"+{local}" if local else ""
-
-
-def dedupe_key(website: str = "", phone: str = "", place_id: str = "") -> str:
-    domain = registrable_domain(website)
-    if domain:
-        return domain
-    phone_key = e164_phone(phone)
-    if phone_key:
-        return phone_key
-    pid = str(place_id or "").strip()
-    if pid:
-        return pid
-    return ""
 
 
 def _normalise_name(name: str) -> str:
@@ -153,10 +93,19 @@ def upsert(
     email = board_pii.normalize_email(email)
     place_id = str(place_id or "").strip()
     district = _district(district, " ".join(str((raw or {}).get("address") or "")))
-    key = dedupe_key(website, phone, place_id)
-    existing_id = board_store.get_prospect_by_dedupe(table, key) if key else None
-    if not existing_id and email:
-        existing_id = board_store.get_prospect_by_dedupe(table, email)
+    existing_id = board_prospect_identity.existing_prospect_id(
+        table,
+        website=website,
+        phone=phone,
+        place_id=place_id,
+        email=email,
+        name=display,
+        district=district,
+    )
+    if not existing_id:
+        skipped = board_prospect_identity.known_organisation(table, name=display, district=district, raw=raw)
+        if skipped:
+            return skipped, False
     now = board_store.now_iso()
     settings = board_store.load_settings(table)
     if existing_id:
@@ -173,13 +122,15 @@ def upsert(
         }
         created = True
     merged_raw = {**(row.get("raw") or {}), **(raw or {})}
+    stored_website = "" if created else str(row.get("website") or "")
+    website, merged_raw = board_prospect_identity.fold_website(stored_website, website, merged_raw)
     row.update(
         {
             "name": display,
             "type": ptype,
             "district": district,
             "source": str(source or row.get("source") or "")[:40],
-            "website": website or str(row.get("website") or ""),
+            "website": website,
             "phone": phone or str(row.get("phone") or ""),
             "email": email or str(row.get("email") or ""),
             "placeId": place_id or str(row.get("placeId") or ""),
@@ -198,6 +149,35 @@ def upsert(
     board_store.put_prospect(table, row)
     _index_keys(table, row)
     return row, created
+
+
+def upsert_from_tool(table: Any, args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        row, created = upsert(
+            table,
+            name=str(args.get("name") or ""),
+            type=str(args.get("type") or "provider"),
+            district=str(args.get("district") or ""),
+            source=str(args.get("source") or "staff"),
+            website=str(args.get("website") or ""),
+            phone=str(args.get("phone") or ""),
+            email=str(args.get("email") or ""),
+            place_id=str(args.get("placeId") or args.get("place_id") or ""),
+            raw=tool_raw(args),
+        )
+    except ProspectError as exc:
+        return {"error": str(exc)}
+    return upsert_result(table, row, created)
+
+
+def upsert_result(table: Any, row: dict[str, Any], created: bool) -> dict[str, Any]:
+    """Tool payload. A skip has no prospect row."""
+    if row.get("reason") == board_prospect_identity.ALREADY_IN_SIUTINDEI:
+        result: dict[str, Any] = {"created": False, "reason": board_prospect_identity.ALREADY_IN_SIUTINDEI}
+        if row.get("organizationId"):
+            result["organizationId"] = row["organizationId"]
+        return result
+    return {"prospect": mask_row(table, row), "created": created}
 
 
 def upsert_prospect(table: Any, row: dict[str, Any]) -> tuple[dict[str, Any], bool]:
@@ -226,6 +206,9 @@ def _index_keys(table: Any, row: dict[str, Any]) -> None:
         board_pii.normalize_email(str(row.get("contact") or "")),
         registrable_domain(str(row.get("website") or "")),
     ]
+    listing = board_prospect_identity.listing_key_for(str(row.get("name") or ""), str(row.get("district") or ""))
+    if listing and not listing.startswith("|"):
+        keys.append(listing)
     contact = str(row.get("contact") or row.get("email") or "")
     website_domain = registrable_domain(str(row.get("website") or ""))
     if "@" in contact:
@@ -235,10 +218,6 @@ def _index_keys(table: Any, row: dict[str, Any]) -> None:
     for key in keys:
         if key and not is_public_mailbox_domain(str(key)):
             board_store.put_prospect_key(table, key, pid)
-
-
-def is_public_mailbox_domain(domain: str) -> bool:
-    return str(domain or "").strip().lower() in PUBLIC_MAILBOX_DOMAINS
 
 
 def lookup_by_address(table: Any, address: str) -> dict[str, Any] | None:
@@ -486,13 +465,14 @@ def import_csv(table: Any, text: str, *, source: str = "owner") -> dict[str, Any
     reader = csv.DictReader(io.StringIO(text))
     created = 0
     updated = 0
+    skipped = 0
     errors: list[str] = []
     for i, raw in enumerate(reader, start=1):
         if i > 500:
             errors.append("stopped at 500 rows")
             break
         try:
-            _, was_new = upsert(
+            saved, was_new = upsert(
                 table,
                 name=str(raw.get("name") or ""),
                 type=str(raw.get("type") or "provider"),
@@ -505,11 +485,13 @@ def import_csv(table: Any, text: str, *, source: str = "owner") -> dict[str, Any
         except ProspectError as exc:
             errors.append(f"row {i}: {exc}")
             continue
-        if was_new:
+        if saved.get("reason") == board_prospect_identity.ALREADY_IN_SIUTINDEI:
+            skipped += 1
+        elif was_new:
             created += 1
         else:
             updated += 1
-    return {"created": created, "updated": updated, "errors": errors}
+    return {"created": created, "updated": updated, "skipped": skipped, "errors": errors}
 
 
 def mask_row(table: Any, row: dict[str, Any]) -> dict[str, Any]:

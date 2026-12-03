@@ -73,10 +73,17 @@ class TestTypedParameters(unittest.TestCase):
             plain=None,
         )
         by_name = {p["name"]: p for p in emitted}
-        self.assertEqual(by_name["id"], {"name": "id", "value": {"stringValue": "0f8fad5b-d9cb-469f-a165-70867728950e"}, "typeHint": "UUID"})
-        self.assertEqual(by_name["issued"], {"name": "issued", "value": {"stringValue": "2026-09-04"}, "typeHint": "DATE"})
+        self.assertEqual(
+            by_name["id"],
+            {"name": "id", "value": {"stringValue": "0f8fad5b-d9cb-469f-a165-70867728950e"}, "typeHint": "UUID"},
+        )
+        self.assertEqual(
+            by_name["issued"], {"name": "issued", "value": {"stringValue": "2026-09-04"}, "typeHint": "DATE"}
+        )
         self.assertEqual(by_name["when"]["typeHint"], "TIMESTAMP")
-        self.assertEqual(by_name["amount"], {"name": "amount", "value": {"stringValue": "388.00"}, "typeHint": "DECIMAL"})
+        self.assertEqual(
+            by_name["amount"], {"name": "amount", "value": {"stringValue": "388.00"}, "typeHint": "DECIMAL"}
+        )
         self.assertEqual(by_name["price"]["value"], {"stringValue": "3880"})
         self.assertEqual(by_name["status"], {"name": "status", "value": {"stringValue": "draft"}})
         self.assertEqual(by_name["lim"], {"name": "lim", "value": {"longValue": 100}})
@@ -94,13 +101,20 @@ class TestTypedParameters(unittest.TestCase):
         self.assertIsNone(Date("").value)
 
     def test_unique_violation_detection(self) -> None:
-        self.assertTrue(board_data_api.is_unique_violation(RuntimeError('duplicate key value violates unique constraint "x"')))
+        self.assertTrue(
+            board_data_api.is_unique_violation(RuntimeError('duplicate key value violates unique constraint "x"'))
+        )
         self.assertTrue(board_data_api.is_unique_violation(RuntimeError("SQLState: 23505")))
         self.assertFalse(board_data_api.is_unique_violation(RuntimeError("relation does not exist")))
 
     def test_statement_kwargs_include_transaction(self) -> None:
         kwargs = board_data_api.statement_kwargs(
-            "SELECT 1", None, resource_arn="arn:c", secret="arn:s", database="db", transaction_id="tx-1"  # nosec B106
+            "SELECT 1",
+            None,
+            resource_arn="arn:c",
+            secret="arn:s",
+            database="db",
+            transaction_id="tx-1",  # nosec B106
         )
         self.assertEqual(kwargs["resourceArn"], "arn:c")
         self.assertEqual(kwargs["transactionId"], "tx-1")
@@ -117,7 +131,9 @@ class TestCallSitesUseTypeHints(ReceivablesTestCase):
 
     def test_draft_invoice_emits_uuid_date_decimal(self) -> None:
         board_receivables.op_draft_invoice(None, {"subscriptionId": "sub-1", "amountHkd": 388, "reason": "r"})
-        insert = next(p for s, p in zip(self.db.sqls, self.db.parameters, strict=False) if s.startswith("INSERT INTO invoices"))
+        insert = next(
+            p for s, p in zip(self.db.sqls, self.db.parameters, strict=False) if s.startswith("INSERT INTO invoices")
+        )
         assert insert is not None
         hints = {p["name"]: p.get("typeHint") for p in insert}
         self.assertEqual(hints["id"], "UUID")
@@ -126,24 +142,36 @@ class TestCallSitesUseTypeHints(ReceivablesTestCase):
         self.assertEqual(hints["due"], "DATE")
         self.assertEqual(hints["amount"], "DECIMAL")
         self.assertIsNone(hints["number"])
-        lookup = next(p for s, p in zip(self.db.sqls, self.db.parameters, strict=False) if "FROM listing_subscriptions WHERE id" in s)
+        lookup = next(
+            p
+            for s, p in zip(self.db.sqls, self.db.parameters, strict=False)
+            if "FROM listing_subscriptions WHERE id" in s
+        )
         assert lookup is not None
         self.assertEqual(lookup[0]["typeHint"], "UUID")
 
     def test_manual_payment_and_plan_emit_hints(self) -> None:
         board_receivables.op_record_manual_payment(None, {"amountHkd": 50, "receivedOn": "2026-09-03", "reason": "r"})
-        insert = next(p for s, p in zip(self.db.sqls, self.db.parameters, strict=False) if s.startswith("INSERT INTO payments"))
+        insert = next(
+            p for s, p in zip(self.db.sqls, self.db.parameters, strict=False) if s.startswith("INSERT INTO payments")
+        )
         assert insert is not None
         hints = {p["name"]: p.get("typeHint") for p in insert}
         self.assertEqual((hints["id"], hints["received"], hints["amount"]), ("UUID", "DATE", "DECIMAL"))
         self.assertEqual(next(p for p in insert if p["name"] == "inv")["value"], {"isNull": True})
         board_receivables.op_propose_price_change(None, {"name": "Annual", "priceHkd": 3880, "billingPeriod": "annual"})
-        plan = next(p for s, p in zip(self.db.sqls, self.db.parameters, strict=False) if s.startswith("INSERT INTO listing_plans"))
+        plan = next(
+            p
+            for s, p in zip(self.db.sqls, self.db.parameters, strict=False)
+            if s.startswith("INSERT INTO listing_plans")
+        )
         assert plan is not None
         hints = {p["name"]: p.get("typeHint") for p in plan}
         self.assertEqual((hints["id"], hints["price"]), ("UUID", "DECIMAL"))
         with self.assertRaises(board_receivables.ReceivablesError):
-            board_receivables.op_record_manual_payment(None, {"amountHkd": 50, "receivedOn": "yesterday", "reason": "r"})
+            board_receivables.op_record_manual_payment(
+                None, {"amountHkd": 50, "receivedOn": "yesterday", "reason": "r"}
+            )
 
     def test_funnel_dates_are_typed_and_validated(self) -> None:
         board_product.op_funnel(None, {"from": "2026-09-01", "to": "2026-09-30"})
@@ -218,27 +246,44 @@ class TestStatusGuards(ReceivablesTestCase):
 
     def test_match_rejects_paid_void_and_attached_payments(self) -> None:
         self.db.invoices.append(_invoice(id="inv-paid", status="paid"))
-        self.db.invoices.append(_invoice(id="inv-open", status="sent", number="STD-2026-0002", fps_reference="STDFPS0002"))
+        self.db.invoices.append(
+            _invoice(id="inv-open", status="sent", number="STD-2026-0002", fps_reference="STDFPS0002")
+        )
         self.db.payments.append(_payment(id="pay-1"))
         self.db.payments.append(_payment(id="pay-taken", invoice_id="inv-elsewhere", bank_reference="STDFPS0002"))
         with self.assertRaises(board_receivables.ReceivablesError) as ctx:
             board_receivables.op_match_payment(None, {"paymentId": "pay-1", "invoiceId": "inv-paid"})
         self.assertIn("is paid; only draft or sent or overdue invoices can be matched", str(ctx.exception))
         self.assertIsNone(self.db.payments[0]["invoice_id"])
-        self.assertIn("is paid", board_receivables.act_guard_match(None, {"paymentId": "pay-1", "invoiceId": "inv-paid"}) or "")
+        self.assertIn(
+            "is paid", board_receivables.act_guard_match(None, {"paymentId": "pay-1", "invoiceId": "inv-paid"}) or ""
+        )
         with self.assertRaises(board_receivables.ReceivablesError) as ctx:
             board_receivables.op_match_payment(None, {"paymentId": "pay-taken", "invoiceId": "inv-open"})
         self.assertIn("already attached to invoice inv-elsewhere", str(ctx.exception))
-        self.assertIn("already attached", board_receivables.act_guard_match(None, {"paymentId": "pay-taken", "invoiceId": "inv-open"}) or "")
+        self.assertIn(
+            "already attached",
+            board_receivables.act_guard_match(None, {"paymentId": "pay-taken", "invoiceId": "inv-open"}) or "",
+        )
         # Re-matching the same payment to the invoice it is already on is allowed.
-        self.db.payments.append(_payment(id="pay-same", invoice_id="inv-open", amount_hkd=388.0, bank_reference="STDFPS0002"))
+        self.db.payments.append(
+            _payment(id="pay-same", invoice_id="inv-open", amount_hkd=388.0, bank_reference="STDFPS0002")
+        )
         self.assertIsNone(board_receivables.act_guard_match(None, {"paymentId": "pay-same", "invoiceId": "inv-open"}))
 
     def test_guard_and_op_surface_candidates(self) -> None:
         self.db.invoices.append(_invoice(id="inv-target", status="sent", amount_hkd=500.0, fps_reference="STDTARGET"))
-        self.db.invoices.append(_invoice(id="inv-amount", status="overdue", number="STD-2026-0002", amount_hkd=388.005, fps_reference="STDAMOUNT"))
-        self.db.invoices.append(_invoice(id="inv-ref", status="draft", number="STD-2026-0003", amount_hkd=900.0, fps_reference="STDFPS0001"))
-        self.db.invoices.append(_invoice(id="inv-paid", status="paid", number="STD-2026-0004", amount_hkd=388.0, fps_reference="STDPAID"))
+        self.db.invoices.append(
+            _invoice(
+                id="inv-amount", status="overdue", number="STD-2026-0002", amount_hkd=388.005, fps_reference="STDAMOUNT"
+            )
+        )
+        self.db.invoices.append(
+            _invoice(id="inv-ref", status="draft", number="STD-2026-0003", amount_hkd=900.0, fps_reference="STDFPS0001")
+        )
+        self.db.invoices.append(
+            _invoice(id="inv-paid", status="paid", number="STD-2026-0004", amount_hkd=388.0, fps_reference="STDPAID")
+        )
         self.db.payments.append(_payment(id="pay-1", amount_hkd=388.0, bank_reference="stdfps0001"))
         reason = board_receivables.act_guard_match(None, {"paymentId": "pay-1", "invoiceId": "inv-target"})
         self.assertIn("does not agree", reason or "")
@@ -373,7 +418,9 @@ class TestMirrorDiff(ReceivablesTestCase):
 class TestDunningExactDays(ReceivablesTestCase):
     def _overdue(self, inv_id: str, days: int, number: str) -> None:
         due = (date.today() - timedelta(days=days)).isoformat()
-        self.db.invoices.append(_invoice(id=inv_id, number=number, issued_on=due, due_on=due, fps_reference=f"FPS{inv_id}"))
+        self.db.invoices.append(
+            _invoice(id=inv_id, number=number, issued_on=due, due_on=due, fps_reference=f"FPS{inv_id}")
+        )
 
     def _run(self) -> dict[str, Any]:
         with patch.object(board_store, "records_table", return_value=self.table):
@@ -436,7 +483,9 @@ class TestDunningExactDays(ReceivablesTestCase):
     def test_rejected_earlier_stage_does_not_block_later_stage(self) -> None:
         self._overdue("inv-21", 21, "STD-2026-0021")
         rejected = board_tools.create_approval(
-            board_tools.ToolContext(table=self.table, settings=board_store.load_settings(self.table), persona_id="cfo", display_name="CFO"),
+            board_tools.ToolContext(
+                table=self.table, settings=board_store.load_settings(self.table), persona_id="cfo", display_name="CFO"
+            ),
             REGISTRY["finance_send_reminder"],
             {"invoiceId": "inv-21", "reason": "Earlier stage."},
             summary="Dunning reminder (D+7) for STD-2026-0021",
@@ -452,7 +501,9 @@ class TestDunningExactDays(ReceivablesTestCase):
     def test_pending_reminder_for_invoice_blocks_any_stage(self) -> None:
         self._overdue("inv-21", 21, "STD-2026-0021")
         board_tools.create_approval(
-            board_tools.ToolContext(table=self.table, settings=board_store.load_settings(self.table), persona_id="cfo", display_name="CFO"),
+            board_tools.ToolContext(
+                table=self.table, settings=board_store.load_settings(self.table), persona_id="cfo", display_name="CFO"
+            ),
             REGISTRY["finance_send_reminder"],
             {"invoiceId": "inv-21", "reason": "Legacy proposal without stage."},
             summary="Dunning reminder for STD-2026-0021",
@@ -463,7 +514,9 @@ class TestDunningExactDays(ReceivablesTestCase):
     def test_max_pending_error_is_logged_not_raised(self) -> None:
         self._overdue("inv-7", 7, "STD-2026-0007")
         self._overdue("inv-21", 21, "STD-2026-0021")
-        with patch.object(board_tools, "create_approval", side_effect=board_tools.ToolPermissionError("Too many pending approvals")):
+        with patch.object(
+            board_tools, "create_approval", side_effect=board_tools.ToolPermissionError("Too many pending approvals")
+        ):
             out = self._run()
         self.assertEqual((out["created"], out["refused"]), (0, 2))
         self.assertEqual(self._reminders(), [])
@@ -476,8 +529,24 @@ class TestReadTools(ReceivablesTestCase):
         aging = board_receivables.op_aging_report(None, {})
         self.assertEqual(aging["dso"], 0.0)
         self.assertEqual(aging["dsoBasis"], {"windowDays": 90, "paidRevenueHkd": 0.0})
-        self.db.invoices.append(_invoice(id="inv-paid", status="paid", number="STD-2026-0002", amount_hkd=1800.0, issued_on=(today - timedelta(days=30)).isoformat()))
-        self.db.invoices.append(_invoice(id="inv-old", status="paid", number="STD-2026-0003", amount_hkd=9999.0, issued_on=(today - timedelta(days=120)).isoformat()))
+        self.db.invoices.append(
+            _invoice(
+                id="inv-paid",
+                status="paid",
+                number="STD-2026-0002",
+                amount_hkd=1800.0,
+                issued_on=(today - timedelta(days=30)).isoformat(),
+            )
+        )
+        self.db.invoices.append(
+            _invoice(
+                id="inv-old",
+                status="paid",
+                number="STD-2026-0003",
+                amount_hkd=9999.0,
+                issued_on=(today - timedelta(days=120)).isoformat(),
+            )
+        )
         aging = board_receivables.op_aging_report(None, {})
         # 900 outstanding ÷ (1800 / 90 per day) = 45 days
         self.assertEqual(aging["dso"], 45.0)
@@ -500,9 +569,35 @@ class TestReadTools(ReceivablesTestCase):
         )
         self.db.subs.append({**self.db.subs[0], "id": "sub-1b"})
         self.db.invoices.append(_invoice(id="inv-cur", status="sent", amount_hkd=100.0, due_on=today.isoformat()))
-        self.db.invoices.append(_invoice(id="inv-a", number="STD-2026-0002", status="sent", amount_hkd=200.0, due_on=(today - timedelta(days=10)).isoformat()))
-        self.db.invoices.append(_invoice(id="inv-b", number="STD-2026-0003", subscription_id="sub-1b", status="overdue", amount_hkd=300.0, due_on=(today - timedelta(days=40)).isoformat()))
-        self.db.invoices.append(_invoice(id="inv-c", number="STD-2026-0004", subscription_id="sub-2", status="overdue", amount_hkd=50.0, due_on=(today - timedelta(days=3)).isoformat()))
+        self.db.invoices.append(
+            _invoice(
+                id="inv-a",
+                number="STD-2026-0002",
+                status="sent",
+                amount_hkd=200.0,
+                due_on=(today - timedelta(days=10)).isoformat(),
+            )
+        )
+        self.db.invoices.append(
+            _invoice(
+                id="inv-b",
+                number="STD-2026-0003",
+                subscription_id="sub-1b",
+                status="overdue",
+                amount_hkd=300.0,
+                due_on=(today - timedelta(days=40)).isoformat(),
+            )
+        )
+        self.db.invoices.append(
+            _invoice(
+                id="inv-c",
+                number="STD-2026-0004",
+                subscription_id="sub-2",
+                status="overdue",
+                amount_hkd=50.0,
+                due_on=(today - timedelta(days=3)).isoformat(),
+            )
+        )
         aging = board_receivables.op_aging_report(None, {})
         providers = aging["pastDueByProvider"]
         self.assertEqual([p["organizationId"] for p in providers], ["org-1", "org-2"])
@@ -525,9 +620,17 @@ class TestReadTools(ReceivablesTestCase):
         self.db.subs[0]["starts_on"] = month_start.isoformat()
         self.db.subs.append({**self.db.subs[0], "id": "sub-new", "starts_on": today.isoformat()})
         self.db.subs.append({**self.db.subs[0], "id": "sub-old", "starts_on": "2026-01-15"})
-        self.db.subs.append({**self.db.subs[0], "id": "sub-cancelled", "starts_on": today.isoformat(), "status": "cancelled"})
-        self.db.invoices.append(_invoice(id="inv-paid-now", status="paid", amount_hkd=1560.0, issued_on=today.isoformat()))
-        self.db.invoices.append(_invoice(id="inv-paid-old", status="paid", number="STD-2026-0002", amount_hkd=5000.0, issued_on="2026-01-20"))
+        self.db.subs.append(
+            {**self.db.subs[0], "id": "sub-cancelled", "starts_on": today.isoformat(), "status": "cancelled"}
+        )
+        self.db.invoices.append(
+            _invoice(id="inv-paid-now", status="paid", amount_hkd=1560.0, issued_on=today.isoformat())
+        )
+        self.db.invoices.append(
+            _invoice(
+                id="inv-paid-old", status="paid", number="STD-2026-0002", amount_hkd=5000.0, issued_on="2026-01-20"
+            )
+        )
         board_store.put_cache(self.table, "aws:monthly_cost", {"totalUsd": 60.0}, ttl_seconds=3600)
         board_store.record_ads_spend(self.table, daily_usd=10.0, monthly_usd=40.0)
         out = board_receivables.op_unit_economics(self._ctx(), {})
@@ -570,7 +673,7 @@ class TestSqlFileAndSmokeCli(unittest.TestCase):
         self.assertIn("listing_events_daily", text)
         self.assertRegex(text, r"IF NOT EXISTS \(SELECT 1 FROM pg_roles WHERE rolname = 'board_api'\)")
         self.assertIn(
-            "GRANT SELECT ON v_board_catalog_health, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;",
+            "GRANT SELECT ON v_board_catalog_health, v_board_organisations, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;",
             text,
         )
         self.assertIn("GRANT SELECT ON listing_plans, listing_subscriptions, invoices, payments TO board_api;", text)
@@ -625,7 +728,10 @@ class TestSqlFileAndSmokeCli(unittest.TestCase):
             self.assertIn(f'"typeHint": "{hint}"', text)
         write = module.write_statement()
         self.assertTrue(write.write)
-        self.assertEqual({p["name"]: p.get("typeHint") for p in write.parameters if p["name"] in ("id", "issued", "amount")}, {"id": "UUID", "issued": "DATE", "amount": "DECIMAL"})
+        self.assertEqual(
+            {p["name"]: p.get("typeHint") for p in write.parameters if p["name"] in ("id", "issued", "amount")},
+            {"id": "UUID", "issued": "DATE", "amount": "DECIMAL"},
+        )
         buf = io.StringIO()
         with redirect_stdout(buf), redirect_stderr(buf), self.assertRaises(SystemExit):
             module.main([])

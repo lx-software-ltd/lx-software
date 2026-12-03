@@ -328,13 +328,13 @@ snapshot of its `defaults`.
 | `research` | `board_research.py` | Brave Search or OpenRouter `:online`, cached 24 h | — | Secret `…-search-api-key` |
 | `aws` | `board_aws.py` | Cost Explorer by `Project` tag, CloudWatch alarms, Lambda health, Health events | budget-alert proposal | Alarm prefix `SiutindeiBoardAwsStackPrefix`; functions `SiutindeiBoardAwsLambdaNames` |
 | `security` | `board_security.py`, `board_dmarc.py` | GitHub alerts, Security Hub, Access Analyzer, Cognito MFA, DMARC aggregate summary | remediation issue proposal | Daily check is deterministic; see §6.1 |
-| `product` | `board_product.py`, `board_data_api.py` | `v_board_catalog_health`, `v_catalog_provider_counts`, `v_funnel_daily`, `v_provider_pipeline` views only | flag listing | RDS Data API on the siutindei Aurora cluster; see 6.3 |
+| `product` | `board_product.py`, `board_data_api.py` | `v_board_catalog_health`, `v_board_organisations`, `v_catalog_provider_counts`, `v_funnel_daily`, `v_provider_pipeline` views only | flag listing | RDS Data API on the siutindei Aurora cluster; see 6.3 |
 | `finance` | `board_finance.py`, `board_receivables.py`, `board_invoice_pdf.py` | subscriptions, invoices, aging, cash snapshot | draft / send invoice, reminder, match or record payment, price-change proposal | See 6.3. The board never initiates a bank payment. |
 | `meta` | `board_meta.py`, `board_meta_media.py` | Page / Instagram insights, recent Instagram posts and stories, comments, DMs, WhatsApp threads, ad spend, templates | post, story, reply, WhatsApp reply, ad set, boost, lead relay | See 6.2 |
 | `stores` | `board_stores.py` | App Store Connect + Play metrics, crashes, ratings, reviews (cached 20 h) | reply to review (CMO may `act`), release-notes draft (always Approval) | Secrets `…-app-store-connect-key` (ES256 JWT signed in Lambda), `…-google-play-sa` |
 | `web` | `board_web.py` | GA4 sessions / conversions, GTM live version (cached 20 h) | — | Dedicated SA `…-google-analytics-sa`; `SiutindeiBoardGa4PropertyIds` CSV, `SiutindeiBoardGtmContainers` `account:container` |
 | `intel` | `board_intel.py`, `board_watch.py`, `board_crawl.py`, `board_opendata.py` | watchlist, changes, single watchlist page, competitor reviews, search rank | — | Read-only; §10.1 |
-| `outreach` | `board_outreach.py`, `board_prospects.py`, `board_places.py`, `board_sequences.py`, `board_targets.py` | Places search, FEHD / EDB open data, prospects | upsert / score / suppress prospect, start sequence, `outreach_send` | §10.2 |
+| `outreach` | `board_outreach.py`, `board_prospects.py`, `board_prospect_identity.py`, `board_places.py`, `board_sequences.py`, `board_targets.py` | Places search, FEHD / EDB open data, prospects | upsert / score / suppress prospect, start sequence, `outreach_send` | §10.2 |
 | `content` | `board_content.py`, `board_creative.py` | calendar | `content_publish` | §10.3 |
 | `newsletter` | `board_newsletter.py` | subscribers, issues | draft issue, `newsletter_send` | §10.4 |
 | `code` | `board_code.py` | run status, PR review data, staging state | `code_run_task`, `code_merge_staging`, `code_close_pr`, `code_promote` | §11 |
@@ -474,7 +474,8 @@ Listing plans, subscriptions, invoices and payments live in the
 **siutindei** Aurora database (`scripts/siutindei/receivables.sql`:
 tables `listing_plans`, `listing_subscriptions`, `invoices`, `payments`,
 `listing_events_daily`; views `v_board_catalog_health`,
-`v_catalog_provider_counts`, `v_funnel_daily`, `v_provider_pipeline`
+`v_board_organisations`, `v_catalog_provider_counts`, `v_funnel_daily`,
+`v_provider_pipeline`
 written against the live siutindei Alembic schema). The product's own
 `v_catalog_health` (Alembic 0032+, approved organisations only, integer
 `has_*` counts) is not touched: `CREATE OR REPLACE VIEW` cannot change a
@@ -1157,11 +1158,21 @@ data: FEHD licensed premises and EDB schools (`edb_schools(..., keep_all=True)`)
 mapped to districts by `board_hk.HK_DISTRICTS`. Large open-data payloads
 live on S3 with a Dynamo pointer (see §6.4). **Market** section.
 
-### 10.2 Prospecting and outreach (`board_prospects.py`, `board_outreach.py`, `board_places.py`, `board_sequences.py`, `board_targets.py`)
+### 10.2 Prospecting and outreach (`board_prospects.py`, `board_prospect_identity.py`, `board_outreach.py`, `board_places.py`, `board_sequences.py`, `board_targets.py`)
 
 Prospects (`provider`, `venue`, `community`, `school`; `restaurant` and
 `media` are discovered and scored but `parked` until the owner enables the
 type) are deduplicated by registrable domain, E.164 phone or Places id,
+and by normalised name plus district (the catalog `listing_key`). A second
+website on that row is kept under `raw.otherWebsites` and does not replace
+the website already stored. The same name in another district stays a
+second prospect. A new row is not written when the listing mirror already
+has that key or a `geo|` key for the coordinates, or when
+`v_board_organisations` has the same normalised name. A district on both
+sides must match. An unknown prospect district skips only when exactly one
+organisation has that name. The skip reason is `already in siutindei`.
+A Data API failure still creates the row after the mirror check misses,
+and logs `board_prospect_org_lookup_failed`. They are
 scored against `boundaries.outreach.fitRubric` by one `desk` call, and
 `qualified` at ≥ 60. Contacts are business addresses only (`info@`,
 `hello@`, `enquiry@`, …) found on the prospect's site or Places data;
@@ -1199,7 +1210,8 @@ ISO week with `boundaries.outreach.targets.qualifiedPerWeek` (fallback 15)
 and opens `prospector` tasks for the shortfall and for due touches. The
 qualify brief names the shortfall, lists prospects already on file, asks
 for at most 8 new candidates in the shortfall districts, and tells the
-seat to upsert, score the returned id, and finish with a table copied
+seat to upsert, score the returned id, and move on when the result
+reason is `already in siutindei`. The seat finishes with a table copied
 from the tool results. Cached `intel:gaps` are limited to those
 districts. `outreach_list_prospects` accepts a district filter.
 `outreach_upsert_prospect` refuses a name that brackets a different

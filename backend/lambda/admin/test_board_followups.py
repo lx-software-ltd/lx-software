@@ -59,7 +59,9 @@ class TestMeetingWrites(ToolsTestCase):
 
         self.addCleanup(release.set)
 
-        ctx = ToolContext(table=self.table, settings=board_store.default_settings(), persona_id="ceo", display_name="CEO")
+        ctx = ToolContext(
+            table=self.table, settings=board_store.default_settings(), persona_id="ceo", display_name="CEO"
+        )
         started = time.monotonic()
         with patch.object(board_tools, "BOARD_TOOL_CALL_TIMEOUT_SECONDS", 1):
             out = execute_call(ctx, _slow_op(run, timeout_seconds=1), {})
@@ -76,7 +78,9 @@ class TestMeetingWrites(ToolsTestCase):
             seen.append(board_deadline.remaining(25))
             return {"ok": True}
 
-        ctx = ToolContext(table=self.table, settings=board_store.default_settings(), persona_id="ceo", display_name="CEO")
+        ctx = ToolContext(
+            table=self.table, settings=board_store.default_settings(), persona_id="ceo", display_name="CEO"
+        )
         out = execute_call(ctx, _slow_op(run, timeout_seconds=2), {})
         self.assertEqual(out.status, "ok")
         self.assertTrue(seen and seen[0] is not None and 0.5 <= seen[0] <= 2.0, seen)
@@ -147,7 +151,9 @@ class TestCommentAliases(MetaTestCase):
             if "/feed" in req.full_url:
                 payload = json.loads(resp.read())
                 payload["data"][0]["comments"]["data"][0]["from"] = {"id": "u1", "name": "Wendy Chan"}
-                payload["data"][0]["comments"]["data"].append({"id": "c2", "from": {"id": "u2", "name": "Ka Ming"}, "message": "Price?"})
+                payload["data"][0]["comments"]["data"].append(
+                    {"id": "c2", "from": {"id": "u2", "name": "Ka Ming"}, "message": "Price?"}
+                )
 
                 class _R:
                     def read(self) -> bytes:
@@ -228,7 +234,9 @@ class TestTemplates(MetaTestCase):
             after = url.split("after=", 1)[1].split("&", 1)[0] if "after=" in url else ""
             self.graph.calls.append((req.get_method(), url, None))
             payload = {
-                "data": [{"name": n, "status": "APPROVED", "language": "en", "category": "UTILITY"} for n in pages[after]]
+                "data": [
+                    {"name": n, "status": "APPROVED", "language": "en", "category": "UTILITY"} for n in pages[after]
+                ]
                 + ([{"name": "pending_one", "status": "PENDING"}] if not after else []),
             }
             if not after:
@@ -282,9 +290,16 @@ class TestInvoicePdf(unittest.TestCase):
         self.assertIn(b"/Encoding /WinAnsiEncoding", pdf)
         self.assertNotIn(b"?", pdf.split(b"stream\n", 1)[1].split(b"\nendstream", 1)[0])
         self.assertEqual(out.notes, ())
-        self.assertEqual(board_invoice_pdf.render_invoice_pdf(
-            number="STD-2026-0001", amount_hkd=388, fps_reference="STDABCDEF", issued_on="2026-09-04", due_on="2026-09-18"
-        )[:8], b"%PDF-1.4")
+        self.assertEqual(
+            board_invoice_pdf.render_invoice_pdf(
+                number="STD-2026-0001",
+                amount_hkd=388,
+                fps_reference="STDABCDEF",
+                issued_on="2026-09-04",
+                due_on="2026-09-18",
+            )[:8],
+            b"%PDF-1.4",
+        )
 
     def test_non_latin_payer_is_dropped_and_reported(self) -> None:
         out = self._render("陳小美 (Splash Ltd) café")
@@ -332,7 +347,9 @@ class TestInvoicePdfStorage(ToolsTestCase):
         db = self._db()
         with patch("runtime._s3") as s3:
             s3.put_object.side_effect = RuntimeError("AccessDenied")
-            out = board_receivables.op_draft_invoice(None, {"subscriptionId": "sub-1", "amountHkd": 388, "reason": "PDF."})
+            out = board_receivables.op_draft_invoice(
+                None, {"subscriptionId": "sub-1", "amountHkd": 388, "reason": "PDF."}
+            )
         self.assertTrue(out["ok"])
         self.assertEqual(out["pdfKey"], "")
         self.assertIn("could not be stored", out["pdfWarning"])
@@ -360,8 +377,14 @@ class TestInvoicePdfStorage(ToolsTestCase):
         env = {"BOARD_MAIL_SENDING_ENABLED": "true", "BOARD_MAIL_DOMAIN": "siutindei.com"}
         settings = board_store.default_settings()
         settings["tools"]["allowList"] = {"emails": ["billing@provider.example"], "phones": []}
-        ctx = ToolContext(table=self.table, settings=settings, persona_id="cfo", display_name="CFO", actor="owner", owner_sub="o")
-        with patch.dict("os.environ", env), patch.object(board_mail, "_ses_client", lambda: ses), patch("runtime._s3") as s3:
+        ctx = ToolContext(
+            table=self.table, settings=settings, persona_id="cfo", display_name="CFO", actor="owner", owner_sub="o"
+        )
+        with (
+            patch.dict("os.environ", env),
+            patch.object(board_mail, "_ses_client", lambda: ses),
+            patch("runtime._s3") as s3,
+        ):
             s3.get_object.side_effect = RuntimeError("NoSuchKey")
             s3.head_object.side_effect = RuntimeError("NoSuchKey")
             preview = board_receivables.owner_preview_send(ctx, {"invoiceId": "inv-1"}, op="finance_send_invoice")
@@ -385,7 +408,9 @@ class TestUnitEconomicsMeta(ToolsTestCase):
         self.addCleanup(lambda: board_data_api.set_executor_for_tests(None))
         if recorded:
             board_store.record_ads_spend(self.table, daily_usd=recorded, monthly_usd=recorded)
-        ctx = ToolContext(table=self.table, settings=board_store.default_settings(), persona_id="cfo", display_name="CFO")
+        ctx = ToolContext(
+            table=self.table, settings=board_store.default_settings(), persona_id="cfo", display_name="CFO"
+        )
         with patch.object(board_meta, "graph_month_spend_detail", return_value=graph):
             return board_receivables.op_unit_economics(ctx, {})
 
@@ -407,7 +432,9 @@ class TestUnitEconomicsMeta(ToolsTestCase):
         self.assertIn("HKD", out["note"])
 
     def test_unit_economics_is_a_slow_op(self) -> None:
-        self.assertEqual(REGISTRY["finance_unit_economics"].timeout_seconds, board_tools.BOARD_TOOL_CALL_TIMEOUT_SLOW_SECONDS)
+        self.assertEqual(
+            REGISTRY["finance_unit_economics"].timeout_seconds, board_tools.BOARD_TOOL_CALL_TIMEOUT_SLOW_SECONDS
+        )
 
 
 class TestGraphErrors(MetaTestCase):
@@ -504,7 +531,9 @@ class TestAlwaysPropose(ToolsTestCase):
         # github_comment_issue has no always_propose flag: it must run at act.
         op = REGISTRY["github_comment_issue"]
         self.assertFalse(op.always_propose)
-        ctx = ToolContext(table=self.table, settings=self._act_settings("github", "cto"), persona_id="cto", display_name="CTO")
+        ctx = ToolContext(
+            table=self.table, settings=self._act_settings("github", "cto"), persona_id="cto", display_name="CTO"
+        )
         with patch.object(board_tools, "_invoke_op", return_value={"ok": True}) as run:
             out = execute_call(ctx, op, {"number": 1, "body": "hi", "reason": "r"})
         self.assertEqual(out.status, "ok")
@@ -535,7 +564,9 @@ class TestArgumentValidation(ToolsTestCase):
 
     def test_unknown_keys_are_rejected_without_a_proposal(self) -> None:
         ctx = self._ctx("propose")
-        out = execute_call(ctx, REGISTRY["github_create_issue"], {"title": "t", "body": "b", "reason": "r", "pageId": "123"})
+        out = execute_call(
+            ctx, REGISTRY["github_create_issue"], {"title": "t", "body": "b", "reason": "r", "pageId": "123"}
+        )
         self.assertEqual(out.status, "error")
         self.assertIn("unknown argument 'pageId'", out.result["error"])
         self.assertEqual([a for a in board_store.list_approvals(self.table)], [])
@@ -568,7 +599,9 @@ class TestArgumentValidation(ToolsTestCase):
         )
         self.assertEqual(cleaned["dueInDays"], 7)
         self.assertNotIn("metric", cleaned)
-        cleaned = board_tools.validate_arguments(op, {"title": "t", "detail": "d", "priority": "now", "dueInDays": Decimal("7"), "reason": "r"})
+        cleaned = board_tools.validate_arguments(
+            op, {"title": "t", "detail": "d", "priority": "now", "dueInDays": Decimal("7"), "reason": "r"}
+        )
         self.assertEqual(cleaned["dueInDays"], 7)
 
     def test_oversized_arguments_are_an_error_outcome(self) -> None:
@@ -602,13 +635,17 @@ class TestArgumentValidation(ToolsTestCase):
         approval = self.propose_issue()
         approval_id = approval["approvalId"]
         status, body = self.call(
-            f"/v1/admin/siutindei/board/approvals/{approval_id}/approve", "POST", {"arguments": {"title": "", "labels": "billing"}}
+            f"/v1/admin/siutindei/board/approvals/{approval_id}/approve",
+            "POST",
+            {"arguments": {"title": "", "labels": "billing"}},
         )
         self.assertEqual(status, 400)
         self.assertIn("required", body["message"])
         _, listing = self.call("/v1/admin/siutindei/board/approvals", query="status=pending")
         self.assertEqual([a["approvalId"] for a in listing["approvals"]], [approval_id])
-        status, body = self.call(f"/v1/admin/siutindei/board/approvals/{approval_id}/approve", "POST", {"arguments": {"pageId": "1"}})
+        status, body = self.call(
+            f"/v1/admin/siutindei/board/approvals/{approval_id}/approve", "POST", {"arguments": {"pageId": "1"}}
+        )
         self.assertEqual(status, 400)
         self.assertIn("unknown argument", body["message"])
 
@@ -634,7 +671,9 @@ class TestDecideApprovalGates(ToolsTestCase):
     def test_crash_during_execution_marks_failed_not_approved(self) -> None:
         approval = self.propose_issue()
         with patch.object(board_tools, "execute_call", side_effect=RuntimeError("boom")):
-            status, body = self.call(f"/v1/admin/siutindei/board/approvals/{approval['approvalId']}/approve", "POST", {})
+            status, body = self.call(
+                f"/v1/admin/siutindei/board/approvals/{approval['approvalId']}/approve", "POST", {}
+            )
         self.assertEqual(status, 200)
         self.assertEqual(body["approval"]["status"], "failed")
         self.assertIn("boom", body["approval"]["errorMessage"])
@@ -681,6 +720,7 @@ class TestAuditMasking(ToolsTestCase):
 # ---------------------------------------------------------------------------
 # WP4: runtime limits
 # ---------------------------------------------------------------------------
+
 
 class TestLoopRuntimeLimits(ToolsTestCase):
     def test_budget_is_rechecked_between_rounds(self) -> None:
@@ -742,7 +782,9 @@ class TestLoopRuntimeLimits(ToolsTestCase):
             seen.append(kwargs)
             return SimpleNamespace(text="ok", usage={}, model="m", finish_reason="stop", tool_calls=[])
 
-        ctx = ToolContext(table=self.table, settings=board_store.default_settings(), persona_id="cto", display_name="CTO")
+        ctx = ToolContext(
+            table=self.table, settings=board_store.default_settings(), persona_id="cto", display_name="CTO"
+        )
         ctx.deadline = time.monotonic() + 120
         # Plenty of budget left: the call may run the whole leftover.
         self.assertEqual(board_tools._loop_wall_clock(ctx, 120.0, 90), 120.0)
@@ -754,8 +796,15 @@ class TestLoopRuntimeLimits(ToolsTestCase):
 
         with patch.object(board_budget, "board_completion", side_effect=fake_completion):
             board_tools._board_completion_with_length_retry(
-                ctx=ctx, messages=[], model="m", timeout_s=90, max_tokens=100, temperature=0.1,
-                json_mode=False, tag="t", wall_clock_seconds=120.0,
+                ctx=ctx,
+                messages=[],
+                model="m",
+                timeout_s=90,
+                max_tokens=100,
+                temperature=0.1,
+                json_mode=False,
+                tag="t",
+                wall_clock_seconds=120.0,
             )
             board_tools._board_completion_with_length_retry(
                 ctx=ctx, messages=[], model="m", timeout_s=90, max_tokens=100, temperature=0.1, json_mode=False, tag="t"
@@ -782,7 +831,9 @@ class TestLoopRuntimeLimits(ToolsTestCase):
     def test_op_timeout_is_clamped_to_the_turn_deadline(self) -> None:
         seen: list[int] = []
         op = _slow_op(lambda _c, _a: {"ok": True}, timeout_seconds=25)
-        ctx = ToolContext(table=self.table, settings=board_store.default_settings(), persona_id="ceo", display_name="CEO")
+        ctx = ToolContext(
+            table=self.table, settings=board_store.default_settings(), persona_id="ceo", display_name="CEO"
+        )
         ctx.deadline = time.monotonic() + 3
 
         class SpyPool(ThreadPoolExecutor):
@@ -825,10 +876,21 @@ class TestLoopRuntimeLimits(ToolsTestCase):
 # WP8: backend odds and ends
 # ---------------------------------------------------------------------------
 
+
 class TestUpdateActionReprioritise(ToolsTestCase):
     def test_priority_and_due_date_can_change(self) -> None:
         self.call("/v1/admin/siutindei/board/tools", "PUT", {"globalMode": "act"})
-        self.use_script([[("board_add_action", {"title": "Draft pricing tiers", "detail": "d", "priority": "later", "reason": "r"})]], "ok")
+        self.use_script(
+            [
+                [
+                    (
+                        "board_add_action",
+                        {"title": "Draft pricing tiers", "detail": "d", "priority": "later", "reason": "r"},
+                    )
+                ]
+            ],
+            "ok",
+        )
         self.chat("cfo")
         action_id = self.call("/v1/admin/siutindei/board/actions")[1]["actions"][0]["actionId"]
         settings = board_store.load_settings(self.table)
@@ -875,9 +937,10 @@ class TestExternalUsage(ToolsTestCase):
         board_research.reset_key_cache_for_tests()
         ctx = ToolContext(table=self.table, settings=board_store.load_settings(self.table), persona_id="cfo")
         completion = MagicMock(text='[{"title": "T", "url": "https://x.example", "snippet": "s"}]')
-        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "k"}), patch.object(
-            board_budget, "board_completion", return_value=completion
-        ) as bc:
+        with (
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "k"}),
+            patch.object(board_budget, "board_completion", return_value=completion) as bc,
+        ):
             out = board_research.op_search(ctx, {"query": "Tuen Mun swimming"})
         self.assertEqual(out["source"], "openrouter_online")
         self.assertEqual(bc.call_args.kwargs["table"], self.table)
@@ -905,6 +968,7 @@ class TestProductViewCache(unittest.TestCase):
         self.assertEqual(len([s for s in db.sqls if "v_board_catalog_health" in s]), 2)
         notes = board_product.refresh_caches(table)
         self.assertEqual(set(notes.values()), {"ok"})
+        self.assertTrue(any("v_board_organisations" in s for s in db.sqls))
         self.assertTrue(any(f"LIMIT {board_product.CATALOG_HEALTH_LIMIT}" in s for s in db.sqls))
         before = len(db.sqls)
         cached = board_product.cached_catalog_health(table)
@@ -918,6 +982,7 @@ if __name__ == "__main__":
 from typing import TypeVar
 
 _T = TypeVar("_T")
+
 
 def _nn(value: _T | None) -> _T:
     assert value is not None

@@ -24,6 +24,7 @@ CATALOG_CACHE = "product:catalog_health"
 FUNNEL_CACHE = "product:funnel"
 PIPELINE_CACHE = "product:provider_pipeline"
 PROVIDER_COUNTS_CACHE = "product:catalog_provider_counts"
+ORGANISATIONS_CACHE = "product:organisations"
 CATALOG_HEALTH_LIMIT = 200
 
 
@@ -68,6 +69,7 @@ def refresh_caches(table: Any) -> dict[str, str]:
         (CATALOG_CACHE, lambda: _q(_CATALOG_SQL + f" ORDER BY activities DESC LIMIT {CATALOG_HEALTH_LIMIT}")),
         (FUNNEL_CACHE, lambda: _q(_FUNNEL_SQL + " ORDER BY day DESC LIMIT 60")),
         (PIPELINE_CACHE, lambda: _q(_PIPELINE_SQL + " ORDER BY days_since_last_edit DESC LIMIT 50")),
+        (ORGANISATIONS_CACHE, lambda: _q(_ORGS_SQL)),
     ):
         try:
             board_store.put_cache(table, name, {"rows": fetcher()}, ttl_seconds=BOARD_CACHE_REFRESH_TTL_HOURS * 3600)
@@ -97,13 +99,24 @@ _CATALOG_SQL = (
 )
 _PROVIDER_COUNTS_SQL = "SELECT providers, providers_with_venue FROM v_catalog_provider_counts"
 _FUNNEL_SQL = (
-    "SELECT day, district, searches, listing_views, cta_taps, leads_relayed, bookings_confirmed "
-    "FROM v_funnel_daily"
+    "SELECT day, district, searches, listing_views, cta_taps, leads_relayed, bookings_confirmed FROM v_funnel_daily"
 )
 _PIPELINE_SQL = (
     "SELECT organization_id, organization_name, signed_up_on, onboarding_step, "
     "days_since_last_edit, subscription_status FROM v_provider_pipeline"
 )
+_ORGS_SQL = "SELECT organization_id, name, district, has_listing FROM v_board_organisations"
+
+
+def load_organisations(table: Any) -> list[dict[str, Any]]:
+    """Cached ``v_board_organisations`` rows. Raises ``ProductError`` when the Data API fails."""
+
+    def fetch() -> list[dict[str, Any]]:
+        return _q(_ORGS_SQL)
+
+    if table is None:
+        return fetch()
+    return list(_cached_rows(table, ORGANISATIONS_CACHE, fetch).get("rows") or [])
 
 
 def op_catalog_health(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
@@ -217,11 +230,20 @@ def op_provider_pipeline(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     status = str(args.get("status") or "").strip()
     sql = _PIPELINE_SQL
     if status:
-        rows = _q(sql + " WHERE subscription_status = :status ORDER BY days_since_last_edit DESC LIMIT 50", status=status)
+        rows = _q(
+            sql + " WHERE subscription_status = :status ORDER BY days_since_last_edit DESC LIMIT 50", status=status
+        )
         return {"providers": rows, "count": len(rows)}
-    hit = _cached_rows(getattr(ctx, "table", None), PIPELINE_CACHE, lambda: _q(sql + " ORDER BY days_since_last_edit DESC LIMIT 50"))
+    hit = _cached_rows(
+        getattr(ctx, "table", None), PIPELINE_CACHE, lambda: _q(sql + " ORDER BY days_since_last_edit DESC LIMIT 50")
+    )
     rows = hit["rows"]
-    return {"providers": rows, "count": len(rows), "cached": hit.get("cached", False), "fetchedAt": hit.get("fetchedAt")}
+    return {
+        "providers": rows,
+        "count": len(rows),
+        "cached": hit.get("cached", False),
+        "fetchedAt": hit.get("fetchedAt"),
+    }
 
 
 def op_flag_listing(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:

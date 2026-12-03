@@ -1,6 +1,6 @@
 # Plan: Pipeline skips duplicates and organisations already in siutindei
 
-**Status**: Draft
+**Status**: Implemented
 **Zone**: yellow
 
 ## Goal

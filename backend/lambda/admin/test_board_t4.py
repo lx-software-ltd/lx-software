@@ -66,6 +66,7 @@ class FakeAurora:
         self.provider_counts: dict[str, Any] | None = None
         self.funnel: list[dict[str, Any]] = []
         self.pipeline: list[dict[str, Any]] = []
+        self.organisations: list[dict[str, Any]] = []
         self.sqls: list[str] = []
         self.parameters: list[list[dict[str, Any]] | None] = []
         # When > 0, the next invoice INSERT loses a race: a competing row with
@@ -205,7 +206,18 @@ class FakeAurora:
                 sub = next((x for x in self.subs if x["id"] == inv.get("subscription_id")), None) or {}
                 rows.append(
                     {
-                        **{k: inv.get(k) for k in ("id", "number", "amount_hkd", "status", "due_on", "fps_reference", "subscription_id")},
+                        **{
+                            k: inv.get(k)
+                            for k in (
+                                "id",
+                                "number",
+                                "amount_hkd",
+                                "status",
+                                "due_on",
+                                "fps_reference",
+                                "subscription_id",
+                            )
+                        },
                         "organization_id": sub.get("organization_id"),
                         "payer_contact": sub.get("payer_contact"),
                     }
@@ -261,6 +273,8 @@ class FakeAurora:
             if p.get("district"):
                 rows = [r for r in rows if r.get("district") == p["district"]]
             return rows
+        if "from v_board_organisations" in low:
+            return [dict(row) for row in self.organisations]
         if "from v_provider_pipeline" in low:
             rows = list(self.pipeline)
             if p.get("status"):
