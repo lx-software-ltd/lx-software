@@ -11,8 +11,7 @@ application (``aws kms get-public-key``; see docs/deployment/admin-website.md);
 the resulting application id becomes the JWT `kid`.
 
 State in the records table:
-- ``pk=BANKSYNC#state, sk=STATE``: sessions, account→record mappings and
-  the last sync report.
+- ``pk=BANKSYNC#state, sk=STATE``: sessions, account→record mappings, and the last sync report.
 - ``pk=BANKSYNC#auth#{state}, sk=META``: pending authorization state token
   (CSRF guard for the bank redirect), expired via the table's TTL attribute.
 """
@@ -34,10 +33,10 @@ import board_store
 import boto3
 import runtime
 from ddb_convert import _from_ddb_nested, _to_ddb_nested
+from finance_history import save_finance_sheet
 from finance_store import (
     _load_accounts_records,
     _merge_accounts_last_updated,
-    put_finance_sheet,
 )
 from http_common import _audit, _json_response, _log_event, _parse_json_body, _read_http_error
 
@@ -775,7 +774,8 @@ def run_bank_sync(table: Any) -> dict[str, Any]:
             updated.pop("lastUpdated", None)
             new_records.append(updated)
         merged = _merge_accounts_last_updated(new_records, existing_records)
-        put_finance_sheet(table, "accounts", merged)
+        if not save_finance_sheet(table, "accounts", merged, actor="system:bank-sync", source="bank-sync"):
+            results.append({"status": "error", "message": "accounts sheet changed during sync"})
     report = {"at": _utc_now_iso(), "results": results}
     state["lastSync"] = report
     _save_bank_sync_state(table, state)

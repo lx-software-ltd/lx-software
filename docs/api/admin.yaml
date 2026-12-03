@@ -356,6 +356,20 @@ paths:
                 $ref: "#/components/schemas/Object"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/admin/finance/history:
+    get:
+      summary: finance history
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: JSON object. Field names are snake_case.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Object"
+        default:
+          $ref: "#/components/responses/Problem"
   "/v1/admin/finance/{house}":
     parameters:
       - name: house

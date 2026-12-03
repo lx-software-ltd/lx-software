@@ -138,6 +138,9 @@ the console.
 
 - Board rows (`BOARD#` prefix) are filtered out of `/records` and
   `/v1/partner/records`.
+- House Finance versions (`FINHIST#`) are append-only. A delete hides the
+  row on the current sheet and leaves the versions. The record scan omits
+  them.
 - Tool access is `off` / `read` / `propose` / `act` per tool per member,
   capped by a global mode (shipped default `propose`). `act` on outbound
   mail / WhatsApp is limited to the owner allow-list; Meta ads `act` to the

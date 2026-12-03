@@ -134,6 +134,16 @@ flowchart TD
 - Dependabot watches the workflows, the three npm projects, and the admin
   Lambda pip requirements.
 
+## House Finance
+
+Income, expenses, investments, savings, pension, accounts, liabilities, and
+allocations keep their current rows on `FINANCE#sheet#<slug>`. Each change
+appends immutable `FINHIST#` rows in the same records table. A delete drops
+the row from the current sheet and leaves those versions.
+`GET /v1/admin/finance/history` and `GET /v1/partner/finance/history` return
+them. Query `sheet`, and optionally `record_id`, `after_revision`, `since`,
+`until`, `order`, `limit`, and `cursor`.
+
 ## Executive Board
 
 The Siu Tin Dei Executive Board (AI personas, tools, staff tasks, holds,

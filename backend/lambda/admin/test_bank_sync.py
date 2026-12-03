@@ -70,6 +70,16 @@ class FakeTable:
     def scan(self, **kwargs) -> dict:
         return {"Items": list(self.items.values())}
 
+    def query(self, **kwargs) -> dict:
+        from test_support import query_rows
+
+        return query_rows(self.items, **kwargs)
+
+    def transact_write(self, ops) -> None:
+        from test_support import apply_transact
+
+        apply_transact(self, ops)
+
 
 ENABLED_ENV = {
     "RECORDS_TABLE_NAME": "records-test",
@@ -361,6 +371,32 @@ class TestRunBankSync(BankSyncTestCase):
         records = self._stored_accounts()
         self.assertEqual(records[0]["recordedValue"], 100.0)
         self.assertEqual(records[0]["lastUpdated"], "2026-01-01")
+        history = [item for item in self.table.items.values() if str(item.get("pk", "")).startswith("FINHIST#")]
+        self.assertEqual(history, [])
+
+    def test_changed_balance_keeps_a_baseline_and_an_update(self) -> None:
+        self._seed_linked()
+        balances = {
+            "balances": [
+                {
+                    "balance_type": "CLBD",
+                    "balance_amount": {"amount": "2450.75", "currency": "GBP"},
+                }
+            ]
+        }
+        with patch.object(bank_sync, "_eb_request", return_value=balances):
+            report = run_bank_sync(self.table)
+        self.assertEqual(report["results"][0]["status"], "ok")
+        rows = [
+            _from_ddb_nested(item)
+            for item in self.table.items.values()
+            if str(item.get("pk", "")).startswith("FINHIST#")
+        ]
+        found = sorted((row["action"], row["revision"], row["actor"], row["source"]) for row in rows)
+        self.assertEqual(
+            found,
+            [("baseline", 0, "system:bank-sync", "bank-sync"), ("updated", 1, "system:bank-sync", "bank-sync")],
+        )
 
     def test_currency_mismatch_is_error_and_skips_update(self) -> None:
         self._seed_linked()

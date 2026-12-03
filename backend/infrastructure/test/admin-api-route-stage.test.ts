@@ -48,6 +48,8 @@ const NET_NEW = [
   "PUT /v1/partner/siutindei/board/{proxy+}",
   "POST /v1/partner/siutindei/board/{proxy+}",
   "DELETE /v1/partner/siutindei/board/{proxy+}",
+  "GET /v1/admin/finance/history",
+  "GET /v1/partner/finance/history",
 ];
 
 function signature(route: AdminApiRoute): string {
@@ -69,7 +71,7 @@ describe("HTTP API route cutover stages", () => {
   test("stage 0 is the live table and the last stage equals the contract", () => {
     expect(sortedSignatures(routesForStage(0))).toEqual(sortedSignatures(LIVE_ROUTES));
     expect(sortedSignatures(routesForStage(FINAL_ROUTE_STAGE))).toEqual(sortedSignatures(ROUTES));
-    expect(routeMethodKeys(routesForStage(FINAL_ROUTE_STAGE))).toHaveLength(225);
+    expect(routeMethodKeys(routesForStage(FINAL_ROUTE_STAGE))).toHaveLength(227);
     expect(ROUTE_STAGE).toBeGreaterThan(0);
     expect(ROUTE_STAGE).toBeLessThanOrEqual(FINAL_ROUTE_STAGE);
   });
