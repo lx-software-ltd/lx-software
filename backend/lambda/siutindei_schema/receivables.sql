@@ -219,6 +219,27 @@ LEFT JOIN listing_subscriptions ls
     ON ls.organization_id = o.id
     AND ls.status IN ('trial', 'active', 'past_due');
 
+-- One row per approved organisation per activity district.
+-- review_status and status match v_catalog_health (Alembic 0033):
+-- approved, and operational or closed_temporarily. An organisation
+-- with no activity is absent, so an abandoned sign-up does not block
+-- prospecting. A second branch is a second row. has_listing stays, and
+-- is always true, so CREATE OR REPLACE does not drop a column.
+CREATE OR REPLACE VIEW v_board_organisations AS
+SELECT DISTINCT
+    o.id AS organization_id,
+    o.name AS name,
+    ga.name AS district,
+    TRUE AS has_listing
+FROM organizations o
+JOIN activities a ON a.org_id = o.id
+JOIN activity_locations al ON al.activity_id = a.id
+JOIN locations l ON l.id = al.location_id
+JOIN geographic_areas ga ON ga.id = l.area_id
+WHERE o.review_status = 'approved'
+  AND o.status IN ('operational', 'closed_temporarily')
+  AND NULLIF(btrim(ga.name), '') IS NOT NULL;
+
 -- Least-privilege group role for the Data API user AdminApiFn connects as.
 -- Idempotent: CREATE ROLE has no IF NOT EXISTS, so check pg_roles first.
 -- After applying, attach it to the login the DB secret names:
@@ -232,7 +253,7 @@ END
 $$;
 
 GRANT USAGE ON SCHEMA public TO board_api;
-GRANT SELECT ON v_board_catalog_health, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;
+GRANT SELECT ON v_board_catalog_health, v_board_organisations, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;
 GRANT SELECT ON listing_plans, listing_subscriptions, invoices, payments TO board_api;
 GRANT INSERT, UPDATE ON invoices, payments, listing_plans TO board_api;
 GRANT UPDATE (status) ON listing_subscriptions TO board_api;

@@ -30,4 +30,5 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-03-market-watchlist-page-links.md`](2026-12-03-market-watchlist-page-links.md) | Open market page links and highlight change-note words |
 | [`2026-12-03-openrouter-missing-choices.md`](2026-12-03-openrouter-missing-choices.md) | Report the provider error when OpenRouter returns no choices |
 | [`2026-12-03-pipeline-skip-known-orgs.md`](2026-12-03-pipeline-skip-known-orgs.md) | Skip pipeline duplicates and organisations already in siutindei |
+| [`2026-12-03-pipeline-identity-review-fixes.md`](2026-12-03-pipeline-identity-review-fixes.md) | Bound the organisation cache and tighten prospect matching |
 | [`2026-12-03-pipeline-hide-suppressed.md`](2026-12-03-pipeline-hide-suppressed.md) | Hide suppressed prospects from the Pipeline All view |

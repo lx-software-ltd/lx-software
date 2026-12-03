@@ -570,12 +570,16 @@ class TestSqlFileAndSmokeCli(unittest.TestCase):
         self.assertIn("listing_events_daily", text)
         self.assertRegex(text, r"IF NOT EXISTS \(SELECT 1 FROM pg_roles WHERE rolname = 'board_api'\)")
         self.assertIn(
-            "GRANT SELECT ON v_board_catalog_health, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;",
+            "GRANT SELECT ON v_board_catalog_health, v_board_organisations, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;",
             text,
         )
         self.assertIn("GRANT SELECT ON listing_plans, listing_subscriptions, invoices, payments TO board_api;", text)
         self.assertIn("GRANT INSERT, UPDATE ON invoices, payments, listing_plans TO board_api;", text)
         self.assertIn("GRANT UPDATE (status) ON listing_subscriptions TO board_api;", text)
+        self.assertIn("o.review_status = 'approved'", text)
+        self.assertIn("o.status IN ('operational', 'closed_temporarily')", text)
+        self.assertIn("TRUE AS has_listing", text)
+        self.assertNotIn("ORDER BY a.id, ga.name", text)
         # Completeness is computed per activity and then averaged.
         self.assertIn("WITH activity_completeness AS", text)
         self.assertIn("FILTER (WHERE p.venue_rank = 1)", text)

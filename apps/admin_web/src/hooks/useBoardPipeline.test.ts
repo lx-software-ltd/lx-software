@@ -26,12 +26,16 @@ describe("prospect pipeline mutations", () => {
   });
 
   it("imports CSV and invalidates the list", async () => {
-    fetchMock.mockResolvedValueOnce({ created: 1, updated: 0, errors: [] });
+    fetchMock.mockResolvedValueOnce({ created: 1, updated: 0, skipped: 0, skippedNames: [], errors: [] });
     const spy = vi.spyOn(qc, "invalidateQueries");
     const { mutationFn, onSuccess } = prospectImportMutationOptions(qc);
-    await mutationFn("name,type,district,website,email\nHall,venue,Sha Tin,,info@h.example");
+    await mutationFn({ csv: "name,type,district,website,email\nHall,venue,Sha Tin,,info@h.example", force: true });
     onSuccess();
     expect(fetchMock.mock.calls[0][0]).toBe("/v1/admin/siutindei/board/prospects/import");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      csv: "name,type,district,website,email\nHall,venue,Sha Tin,,info@h.example",
+      force: true,
+    });
     expect(spy).toHaveBeenCalledWith({ queryKey: BOARD_PROSPECTS_KEY });
   });
 });

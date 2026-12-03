@@ -49,6 +49,7 @@ export function BoardPipelineSection() {
   const selectedId = expanded.expandedId;
   const prospectDirtyRef = useRef(false);
   const [csv, setCsv] = useState("name,type,district,website,email\n");
+  const [forceKnown, setForceKnown] = useState(false);
   const [seqType, setSeqType] = useState("provider");
   const sequence = useBoardSequence(seqType);
   const [seqDraft, setSeqDraft] = useState<BoardSequenceStep[] | null>(null);
@@ -135,17 +136,31 @@ export function BoardPipelineSection() {
           <AdminDisclosure title="CSV import">
             <label className="form-label small" htmlFor="pipe-csv">name,type,district,website,email (≤ 500 rows)</label>
             <textarea id="pipe-csv" className="form-control font-monospace small" rows={4} value={csv} onChange={(e) => setCsv(e.target.value)} />
+            <div className="form-check mt-2">
+              <input
+                id="pipe-csv-force"
+                className="form-check-input"
+                type="checkbox"
+                checked={forceKnown}
+                onChange={(e) => setForceKnown(e.target.checked)}
+              />
+              <label className="form-check-label small" htmlFor="pipe-csv-force">
+                Add organisations already listed in siutindei
+              </label>
+            </div>
             <button
               type="button"
               className="btn btn-sm btn-outline-primary mt-2"
               disabled={pipeline.importCsv.isPending}
-              onClick={() => pipeline.importCsv.mutate(csv)}
+              onClick={() => pipeline.importCsv.mutate({ csv, force: forceKnown })}
             >
               {pipeline.importCsv.isPending ? "Uploading…" : "Import"}
             </button>
             {pipeline.importCsv.data ? (
               <p className="small mt-2 mb-0">
                 Created {pipeline.importCsv.data.created}, updated {pipeline.importCsv.data.updated}
+                {typeof pipeline.importCsv.data.skipped === "number" ? `, skipped ${pipeline.importCsv.data.skipped}` : ""}
+                {pipeline.importCsv.data.skippedNames?.length ? ` (${pipeline.importCsv.data.skippedNames.join(", ")})` : ""}
                 {pipeline.importCsv.data.errors.length ? `; ${pipeline.importCsv.data.errors.join("; ")}` : ""}
               </p>
             ) : null}

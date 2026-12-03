@@ -34,11 +34,14 @@ export function prospectPutMutationOptions(qc: QueryClient) {
 
 export function prospectImportMutationOptions(qc: QueryClient) {
   return {
-    mutationFn: async (csv: string) =>
-      adminFetchJson<{ created: number; updated: number; errors: string[] }>(boardProspectImportPath(), {
-        method: "POST",
-        body: JSON.stringify({ csv }),
-      }),
+    mutationFn: async (input: { csv: string; force?: boolean }) =>
+      adminFetchJson<{ created: number; updated: number; skipped?: number; skippedNames?: string[]; errors: string[] }>(
+        boardProspectImportPath(),
+        {
+          method: "POST",
+          body: JSON.stringify({ csv: input.csv, force: input.force === true }),
+        },
+      ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: BOARD_PROSPECTS_KEY });
     },

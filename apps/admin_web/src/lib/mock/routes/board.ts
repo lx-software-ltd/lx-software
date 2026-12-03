@@ -990,7 +990,7 @@ export function handleB50(ctx: MockCtx): Response | null {
         ];
         created += 1;
       }
-      return json({ created, updated: 0, errors: [] });
+      return json({ created, updated: 0, skipped: 0, skippedNames: [], errors: [] });
     return null;
 }
 
