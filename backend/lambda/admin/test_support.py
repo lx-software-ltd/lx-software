@@ -108,12 +108,106 @@ def _condition_holds(item: dict[str, Any] | None, expr: str, values: dict[str, A
     return True
 
 
+def transact_condition(item: dict[str, Any] | None, expr: str, values: dict[str, Any]) -> bool:
+    """Conditions used by a finance-sheet transaction. Unknown shapes fail the test."""
+    if expr == "attribute_not_exists(pk)":
+        return item is None
+    if expr == "attribute_not_exists(rev)":
+        return item is None or "rev" not in item
+    if expr == "rev = :rev":
+        return item is not None and item.get("rev") == values.get(":rev")
+    raise AssertionError(f"FakeTable transaction condition not supported: {expr}")
+
+
+def apply_transact(table: Any, ops: list[dict[str, Any]]) -> None:
+    """Apply every put, or none of them, when each condition holds."""
+    staged: list[tuple[tuple[str, str], dict[str, Any]]] = []
+    for op in ops:
+        item = op["item"]
+        key = (str(item["pk"]), str(item["sk"]))
+        current = table.items.get(key)
+        if not transact_condition(current, str(op.get("condition") or ""), op.get("values") or {}):
+            body = {
+                "Error": {"Code": "TransactionCanceledException", "Message": "conflict"},
+                "CancellationReasons": [{"Code": "ConditionalCheckFailed"}, {"Code": "None"}],
+            }
+            # A later test module can replace botocore's ClientError. Raise the class
+            # the finance saver already imported, so the conflict is still recognised.
+            import finance_history_commit
+
+            exc = finance_history_commit.ClientError(body, "TransactWriteItems")
+            exc.response = body  # type: ignore[attr-defined]
+            raise exc
+        staged.append((key, dict(item)))
+    for key, item in staged:
+        table.items[key] = item
+
+
+def query_rows(items: dict[tuple[str, str], dict[str, Any]], **kwargs: Any) -> dict[str, Any]:
+    """In-memory Query for pk equality, begins_with, and a sort-key lower bound."""
+    pk_attr, sk_attr = ("gsi1pk", "gsi1sk") if kwargs.get("IndexName") == "gsi1" else ("pk", "sk")
+    values = kwargs.get("ExpressionAttributeValues") or {}
+    expression = str(kwargs.get("KeyConditionExpression") or "")
+    pk_value = None
+    prefix = None
+    lower = None
+    lower_attr = sk_attr
+    for clause in (part.strip() for part in expression.split(" AND ")):
+        if not clause:
+            continue
+        equal = re.fullmatch(r"(\w+) = (:\w+)", clause)
+        if equal:
+            pk_value = values[equal.group(2)]
+            continue
+        begins = re.fullmatch(r"begins_with\((\w+), (:\w+)\)", clause)
+        if begins:
+            prefix = values[begins.group(2)]
+            continue
+        greater = re.fullmatch(r"(\w+) > (:\w+)", clause)
+        if greater:
+            lower_attr = greater.group(1)
+            lower = values[greater.group(2)]
+            continue
+        raise AssertionError(f"FakeTable query not supported: {clause}")
+    rows = [
+        dict(item)
+        for item in items.values()
+        if item.get(pk_attr) == pk_value
+        and (prefix is None or str(item.get(sk_attr, "")).startswith(str(prefix)))
+        and (lower is None or str(item.get(lower_attr, "")) > str(lower))
+    ]
+    rows.sort(key=lambda item: str(item.get(sk_attr) or ""))
+    if kwargs.get("ScanIndexForward", True) is False:
+        rows.reverse()
+    start = kwargs.get("ExclusiveStartKey")
+    if isinstance(start, dict) and start.get(sk_attr):
+        passed = False
+        kept: list[dict[str, Any]] = []
+        for row in rows:
+            if passed:
+                kept.append(row)
+            elif str(row.get(sk_attr) or "") == str(start.get(sk_attr)):
+                passed = True
+        rows = kept
+    last_key = None
+    limit = kwargs.get("Limit")
+    if isinstance(limit, int) and len(rows) > limit:
+        last = rows[limit - 1]
+        last_key = {key: last[key] for key in (pk_attr, sk_attr, "pk", "sk") if key in last}
+        rows = rows[:limit]
+    result: dict[str, Any] = {"Items": rows}
+    if last_key:
+        result["LastEvaluatedKey"] = last_key
+    return result
+
+
 class FakeTable:
     """In-memory stand-in for a DynamoDB Table resource."""
 
     def __init__(self) -> None:
         self.items: dict[tuple[str, str], dict[str, Any]] = {}
         self.scan_calls: list[dict[str, Any]] = []
+        self.transact_write = lambda ops: apply_transact(self, ops)
 
     @staticmethod
     def _key(item: dict[str, Any]) -> tuple[str, str]:
@@ -181,47 +275,7 @@ class FakeTable:
         return {}
 
     def query(self, **kwargs: Any) -> dict[str, Any]:
-        pk_attr, sk_attr = ("gsi1pk", "gsi1sk") if kwargs.get("IndexName") == "gsi1" else ("pk", "sk")
-        values = kwargs.get("ExpressionAttributeValues") or {}
-        expression = str(kwargs.get("KeyConditionExpression") or "")
-        pk_value = None
-        prefix = None
-        for clause in (part.strip() for part in expression.split(" AND ")):
-            equal = re.fullmatch(r"(\w+) = (:\w+)", clause)
-            if equal:
-                pk_value = values[equal.group(2)]
-                continue
-            begins = re.fullmatch(r"begins_with\((\w+), (:\w+)\)", clause)
-            if begins:
-                prefix = values[begins.group(2)]
-        rows = [
-            dict(item)
-            for item in self.items.values()
-            if item.get(pk_attr) == pk_value and (prefix is None or str(item.get(sk_attr, "")).startswith(str(prefix)))
-        ]
-        rows.sort(key=lambda item: str(item.get(sk_attr) or ""))
-        if kwargs.get("ScanIndexForward", True) is False:
-            rows.reverse()
-        start = kwargs.get("ExclusiveStartKey")
-        if isinstance(start, dict) and start.get(sk_attr):
-            passed = False
-            kept: list[dict[str, Any]] = []
-            for row in rows:
-                if passed:
-                    kept.append(row)
-                elif str(row.get(sk_attr) or "") == str(start.get(sk_attr)):
-                    passed = True
-            rows = kept
-        last_key = None
-        limit = kwargs.get("Limit")
-        if isinstance(limit, int) and len(rows) > limit:
-            last = rows[limit - 1]
-            last_key = {key: last[key] for key in (pk_attr, sk_attr, "pk", "sk") if key in last}
-            rows = rows[:limit]
-        result: dict[str, Any] = {"Items": rows}
-        if last_key:
-            result["LastEvaluatedKey"] = last_key
-        return result
+        return query_rows(self.items, **kwargs)
 
     def scan(self, **kwargs: Any) -> dict[str, Any]:
         self.scan_calls.append(kwargs)

@@ -134,6 +134,37 @@ flowchart TD
 - Dependabot watches the workflows, the three npm projects, and the admin
   Lambda pip requirements.
 
+## House Finance
+
+Income, expenses, investments, savings, pension, accounts, liabilities, and
+allocations keep their current rows on `FINANCE#sheet#<slug>`. Each change
+appends immutable `FINHIST#` rows in the same records table. A delete drops
+the row from the current sheet and leaves those versions.
+`GET /v1/admin/finance/history` and `GET /v1/partner/finance/history` return
+them. Query `sheet`, and optionally `record_id`, `after_revision`, `since`,
+`until`, `order`, `limit` (max 200), and `cursor`.
+
+A save replaces the whole sheet. If the stored revision changed, the save
+answers 409 and leaves the newer sheet in place. A transient transaction
+conflict is retried. Bank sync retries by applying the new balances onto the
+sheet as it stands, and a failed sync marks those accounts as errors.
+
+More than 99 changed rows commit in consecutive transactions. A conflict
+after an earlier transaction answers 409 and says that part of the save was
+stored.
+
+The first real change of a sheet with no revision writes one `baseline` row
+per stored row. A later gap between the versions and the sheet is a `resync`.
+Both record the actor and the time of the save that noticed them, which is
+not when those values were first entered.
+
+`revision` is a consistent read of the current sheet. The version list for
+the whole sheet is a consistent read too. A `record_id` query uses an index
+and can lag that revision for a moment. A cursor from another sheet or
+record is rejected. The partner history route allows 10 requests per second
+so a reader can page; other partner reads stay at 2. A save with a duplicate
+record id is rejected.
+
 ## Executive Board
 
 The Siu Tin Dei Executive Board (AI personas, tools, staff tasks, holds,

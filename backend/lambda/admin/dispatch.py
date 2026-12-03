@@ -34,7 +34,6 @@ from board_routes import handle_board_route
 from board_store import BOARD_PK_PREFIX
 from botocore.exceptions import ClientError
 from contract_constants import (
-    EXPENSE_RECORD_CATEGORIES,
     FINANCE_HOUSE_KEYS,
     FINANCE_STATEMENT_BOOK_KEYS,
     FINANCE_STATEMENT_OWNER_KEYS,
@@ -43,16 +42,24 @@ from contract_constants import (
     STATEMENT_BOOK_LABELS,
 )
 from ddb_convert import _from_ddb, _from_ddb_nested, _to_ddb, _to_ddb_nested
+from finance_history_api import finance_history_get_response, finance_history_http
+from finance_routes import (
+    _http_finance_accounts_put,
+    _http_finance_allocations_put,
+    _http_finance_investments_put,
+    _http_finance_ledger_put,
+    _http_finance_liabilities_put,
+    _http_finance_pension_put,
+    _http_finance_savings_put,
+)
 from finance_store import (
     MirroredBookError,
-    _allocated_expense_ids_for_allocations,
     _build_allocation_records_for_response,
     _enrich_scan_items_asset_meta,
     _finance_ddb_key,
     _finance_owner_ddb_key,
     _load_accounts_records,
     _load_allocation_stored_records,
-    _load_existing_expense_income_allocation_percentages,
     _load_finance_expenses_ledger_with_allocation,
     _load_finance_house,
     _load_finance_owner,
@@ -61,23 +68,9 @@ from finance_store import (
     _load_liabilities_records,
     _load_pension_records,
     _load_savings_records,
-    _merge_accounts_last_updated,
-    _merge_allocation_stored_last_updated,
-    _merge_investment_last_updated,
-    _merge_liabilities_last_updated,
-    _merge_pension_last_updated,
-    _normalize_accounts_sheet_payload,
-    _normalize_allocations_sheet_payload,
     _normalize_finance_payload,
-    _normalize_investment_sheet_payload,
-    _normalize_ledger_sheet_payload,
-    _normalize_liabilities_sheet_payload,
-    _normalize_pension_sheet_payload,
-    _normalize_savings_sheet_payload,
     _path_finance_house,
-    _sanitize_expense_income_allocation_percentages,
     _validate_record_pk,
-    put_finance_sheet,
 )
 from http_common import (
     _audit,
@@ -116,6 +109,7 @@ from runtime import PARSE_JOB_PK_PREFIX, RECORD_PK_PREFIX
 PUBLIC_READ_PATHS = frozenset(
     {
         "/v1/partner/finance",
+        "/v1/partner/finance/history",
         "/v1/partner/finance/quotes",
         "/v1/partner/records",
         "/v1/partner/fx/rates",
@@ -177,7 +171,7 @@ def _records_get_response(event: dict[str, Any]) -> dict[str, Any]:
         "FilterExpression": (
             "NOT begins_with(pk, :board) AND NOT begins_with(pk, :openrouter) "
             "AND NOT begins_with(pk, :parsejob) AND NOT begins_with(pk, :linkedin) "
-            "AND NOT begins_with(pk, :resume)"
+            "AND NOT begins_with(pk, :resume) AND NOT begins_with(pk, :finhist)"
         ),
         "ExpressionAttributeValues": {
             ":board": BOARD_PK_PREFIX,
@@ -185,6 +179,7 @@ def _records_get_response(event: dict[str, Any]) -> dict[str, Any]:
             ":parsejob": PARSE_JOB_PK_PREFIX,
             ":linkedin": "LINKEDIN#",
             ":resume": "RESUME#",
+            ":finhist": "FINHIST#",
         },
     }
     if start_key:
@@ -325,6 +320,8 @@ def _handle_public(
         return board_response
     if path == "/v1/partner/finance":
         response = _finance_get_response()
+    elif path == "/v1/partner/finance/history":
+        response = finance_history_get_response(event)
     elif path == "/v1/partner/finance/quotes":
         response = _proxy_finance_quotes(
             event.get("queryStringParameters"),
@@ -840,129 +837,6 @@ def _http_records_update(event, method, path, user_sub, admin_claims):
 def _http_finance_get(event, method, path, user_sub, admin_claims):
     return _finance_get_response()
 
-def _http_finance_ledger_put(event, method, path, user_sub, admin_claims):
-    sheet_routes: dict[str, tuple[str, frozenset[str], str]] = {
-        "/finance/income": ("income", INCOME_RECORD_CATEGORIES, "incomeRecords"),
-        "/finance/expenses": (
-            "expenses",
-            EXPENSE_RECORD_CATEGORIES,
-            "expenseRecords",
-        ),
-    }
-    sheet_slug, cats, body_key = sheet_routes[path]
-    body = _parse_json_body(event)
-    try:
-        normalized = _normalize_ledger_sheet_payload(
-            body, body_key=body_key, categories=cats
-        )
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    table = board_store.records_table()
-    if sheet_slug == "expenses":
-        existing_perc = _load_existing_expense_income_allocation_percentages(table)
-        if isinstance(body.get("expenseIncomeAllocationPercents"), dict):
-            patched_perc = _sanitize_expense_income_allocation_percentages(
-                body["expenseIncomeAllocationPercents"]
-            )
-        else:
-            patched_perc = existing_perc
-        extra = {"expenseIncomeAllocationPercents": patched_perc}
-    else:
-        extra = None
-    put_finance_sheet(table, sheet_slug, normalized, extra)
-    _audit(user_sub, "FINANCE_PUT", sheet_slug, event)
-    if sheet_slug == "expenses":
-        return _json_response(
-            200,
-            {
-                body_key: normalized,
-                "expenseIncomeAllocationPercents": patched_perc,
-            },
-        )
-    return _json_response(200, {body_key: normalized})
-
-def _http_finance_investments_put(event, method, path, user_sub, admin_claims):
-    body = _parse_json_body(event)
-    try:
-        normalized = _normalize_investment_sheet_payload(body)
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    table = board_store.records_table()
-    existing = _load_investment_records(table)
-    merged = _merge_investment_last_updated(normalized, existing)
-    put_finance_sheet(table, "investments", merged)
-    _audit(user_sub, "FINANCE_PUT", "investments", event)
-    return _json_response(200, {"investmentRecords": merged})
-
-def _http_finance_savings_put(event, method, path, user_sub, admin_claims):
-    body = _parse_json_body(event)
-    try:
-        normalized = _normalize_savings_sheet_payload(body)
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    table = board_store.records_table()
-    put_finance_sheet(table, "savings", normalized)
-    _audit(user_sub, "FINANCE_PUT", "savings", event)
-    return _json_response(200, {"savingsRecords": normalized})
-
-def _http_finance_pension_put(event, method, path, user_sub, admin_claims):
-    body = _parse_json_body(event)
-    try:
-        normalized = _normalize_pension_sheet_payload(body)
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    table = board_store.records_table()
-    existing = _load_pension_records(table)
-    merged = _merge_pension_last_updated(normalized, existing)
-    put_finance_sheet(table, "pension", merged)
-    _audit(user_sub, "FINANCE_PUT", "pension", event)
-    return _json_response(200, {"pensionRecords": merged})
-
-def _http_finance_accounts_put(event, method, path, user_sub, admin_claims):
-    body = _parse_json_body(event)
-    try:
-        normalized = _normalize_accounts_sheet_payload(body)
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    table = board_store.records_table()
-    existing = _load_accounts_records(table)
-    merged = _merge_accounts_last_updated(normalized, existing)
-    put_finance_sheet(table, "accounts", merged)
-    _audit(user_sub, "FINANCE_PUT", "accounts", event)
-    return _json_response(200, {"accountRecords": merged})
-
-def _http_finance_liabilities_put(event, method, path, user_sub, admin_claims):
-    body = _parse_json_body(event)
-    try:
-        normalized = _normalize_liabilities_sheet_payload(body)
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    table = board_store.records_table()
-    existing = _load_liabilities_records(table)
-    merged = _merge_liabilities_last_updated(normalized, existing)
-    put_finance_sheet(table, "liabilities", merged)
-    _audit(user_sub, "FINANCE_PUT", "liabilities", event)
-    return _json_response(200, {"liabilityRecords": merged})
-
-def _http_finance_allocations_put(event, method, path, user_sub, admin_claims):
-    body = _parse_json_body(event)
-    table = board_store.records_table()
-    allocated_ids = _allocated_expense_ids_for_allocations(table)
-    try:
-        normalized = _normalize_allocations_sheet_payload(body, allocated_ids)
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    existing = _load_allocation_stored_records(table)
-    merged_stored = _merge_allocation_stored_last_updated(normalized, existing)
-    put_finance_sheet(table, "allocations", merged_stored)
-    _audit(user_sub, "FINANCE_PUT", "allocations", event)
-    exp_rows, exp_pct = _load_finance_expenses_ledger_with_allocation(table)
-    inc_rows = _load_finance_sheet(table, "income", INCOME_RECORD_CATEGORIES)
-    allocation_response = _build_allocation_records_for_response(
-        exp_rows, merged_stored, inc_rows, exp_pct
-    )
-    return _json_response(200, {"allocationRecords": allocation_response})
-
 def _http_board(event, method, path, user_sub, admin_claims):
     return handle_board_route(event, method, path, user_sub)
 
@@ -1281,6 +1155,7 @@ HTTP_ROUTES = [
     Route('POST', '/records', _http_records_create, 'admin', kind='exact', match=None),
     Route('PUT', '/records', _http_records_update, 'admin', kind='exact', match=None),
     Route('GET', '/finance', _http_finance_get, 'admin', kind='exact', match=None),
+    Route('GET', '/finance/history', finance_history_http, 'admin', kind='exact', match=None),
     Route('PUT', '/finance/income', _http_finance_ledger_put, 'admin', kind='exact', match=None),
     Route('PUT', '/finance/expenses', _http_finance_ledger_put, 'admin', kind='exact', match=None),
     Route('PUT', '/finance/investments', _http_finance_investments_put, 'admin', kind='exact', match=None),
