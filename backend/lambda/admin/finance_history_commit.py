@@ -33,19 +33,18 @@ def _commit(table: Any, ops: list[dict[str, Any]]) -> None:
 
 
 def _commit_dynamo(table: Any, ops: list[dict[str, Any]]) -> None:
-    from boto3.dynamodb.types import TypeSerializer
     from config import records_table_name
 
-    serializer = TypeSerializer()
+    # The resource's client encodes Python values itself; typed values would be encoded twice.
     transact = []
     for op in ops:
         put: dict[str, Any] = {
             "TableName": records_table_name(),
-            "Item": {key: serializer.serialize(value) for key, value in op["item"].items()},
+            "Item": op["item"],
             "ConditionExpression": op["condition"],
         }
         if op.get("values"):
-            put["ExpressionAttributeValues"] = {key: serializer.serialize(value) for key, value in op["values"].items()}
+            put["ExpressionAttributeValues"] = op["values"]
         transact.append({"Put": put})
     try:
         table.meta.client.transact_write_items(TransactItems=transact)

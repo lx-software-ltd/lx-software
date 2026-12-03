@@ -24,4 +24,5 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-03-finding-alpha-aws-cost-split.md`](2026-12-03-finding-alpha-aws-cost-split.md) | Split Finding Alpha AWS spend out of the LX Software catch-all |
 | [`2026-12-03-finance-sheet-history.md`](2026-12-03-finance-sheet-history.md) | Keep every version of a House Finance sheet row |
 | [`2026-12-03-finance-history-review-fixes.md`](2026-12-03-finance-history-review-fixes.md) | Fix the history review findings on conflicts, duplicates, and paging |
+| [`2026-12-03-finance-history-commit-encoding.md`](2026-12-03-finance-history-commit-encoding.md) | Send House Finance sheet saves to DynamoDB once encoded |
 | [`2026-12-03-market-watchlist-page-links.md`](2026-12-03-market-watchlist-page-links.md) | Open market page links and highlight change-note words |
