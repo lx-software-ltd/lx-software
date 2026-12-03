@@ -1132,11 +1132,20 @@ link-local hosts refused, digests ≤ 6 000 chars stored under `intel/`)
 normalises text before hashing so counters and dates do not create false
 changes; each change writes a `changes#` note with a one-line summary.
 Monday 04:00 HKT (`…-board-intel-weekly`) runs discovery (fixed EN / ZH
-target queries through `research`; a domain seen in two weekly runs is
-promoted from candidate to competitor; results whose title reads as an
+target queries through `research`). A new host is filed as `candidate`
+only when the title or snippet reads as a catalogue of many providers'
+children's activities (`looks_like_competitor`: directory, marketplace,
+or a find/browse activities listing). Organiser nouns are judged on the
+title, including plurals, school, camp, and centre, so a snippet that
+names partner studios does not reject a directory. "Classes in Hong Kong"
+alone is not a catalogue signal. Discovery stores the title and snippet
+that passed. A candidate seen in two weekly runs is promoted to
+`competitor` when that stored text still passes, including when the
+stored name is only a brand or the host. `skippedNotCompetitor` counts
+each skipped host once per run. Results whose title reads as an
 editorial round-up — `looks_like_media`, EN "N best / things to do /
 this weekend" and ZH 好去處 / 推介 / 攻略 / N個 — are skipped, as are
-parenting and travel media hosts in `IGNORED_DOMAINS`). `DELETE
+parenting and travel media hosts in `IGNORED_DOMAINS`. `DELETE
 …/watchlist/{id}` also records the watch's hosts in the `watch:suppressed`
 state row so discovery does not re-add them; `GET …/watchlist` returns
 `suppressedHosts`, `POST` / `DELETE …/watchlist/suppressed` `{hosts}`
