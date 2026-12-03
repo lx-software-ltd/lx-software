@@ -5,7 +5,7 @@
 
 ## Goal
 
-Show Finding Alpha as its own bucket on **LX Software → Dashboard → AWS**, the same way Siu Tin Dei is split from the LX Software catch-all. Finding Alpha stacks already tag `Organization=LX Software` and `Project=Finding Alpha`.
+Show Finding Alpha as its own bucket on **LX Software → Dashboard → AWS**, the same way Siu Tin Dei is split from the LX Software catch-all. Finding Alpha stacks already tag `Organization=LX Software` and `Project=Finding Alpha`. Display order on that card is LX Software, Evolve Sprouts, Siu Tin Dei, Finding Alpha, Unallocated. The left rail lists Evolve Sprouts before Siu Tin Dei.
 
 ## Non-goals
 

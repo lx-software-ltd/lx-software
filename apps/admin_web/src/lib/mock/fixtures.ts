@@ -1039,18 +1039,16 @@ export const awsUsageFixture: AwsBillingPayload = {
   total: { usd: 858.69 },
   companies: [
     {
-      id: "siuTinDei",
-      label: "Siu Tin Dei",
-      usd: 420.64,
-      share: 0.4899,
-      projects: [{ id: "Siu Tin Dei", label: "Siu Tin Dei", usd: 420.64 }],
-    },
-    {
-      id: "findingAlpha",
-      label: "Finding Alpha",
-      usd: 0,
-      share: 0,
-      projects: [],
+      id: "lxSoftware",
+      label: "LX Software",
+      usd: 3.88,
+      share: 0.0045,
+      projects: [
+        { id: "(untagged)", label: "(untagged)", usd: 1.82 },
+        { id: "Admin Console", label: "Admin Console", usd: 1.65 },
+        { id: "Admin Portal", label: "Admin Portal", usd: 0.4 },
+        { id: "Public Website", label: "Public Website", usd: 0.01 },
+      ],
     },
     {
       id: "evolveSprouts",
@@ -1066,24 +1064,14 @@ export const awsUsageFixture: AwsBillingPayload = {
       ],
     },
     {
-      id: "lxSoftware",
-      label: "LX Software",
-      usd: 3.88,
-      share: 0.0045,
-      projects: [
-        { id: "(untagged)", label: "(untagged)", usd: 1.82 },
-        { id: "Admin Console", label: "Admin Console", usd: 1.65 },
-        { id: "Admin Portal", label: "Admin Portal", usd: 0.4 },
-        { id: "Public Website", label: "Public Website", usd: 0.01 },
-      ],
+      id: "siuTinDei",
+      label: "Siu Tin Dei",
+      usd: 420.64,
+      share: 0.4899,
+      projects: [{ id: "Siu Tin Dei", label: "Siu Tin Dei", usd: 420.64 }],
     },
-    {
-      id: "unallocated",
-      label: "Unallocated",
-      usd: 0.05,
-      share: 0.0001,
-      projects: [{ id: "(untagged)", label: "(untagged)", usd: 0.05 }],
-    },
+    { id: "findingAlpha", label: "Finding Alpha", usd: 0, share: 0, projects: [] },
+    { id: "unallocated", label: "Unallocated", usd: 0.05, share: 0.0001, projects: [{ id: "(untagged)", label: "(untagged)", usd: 0.05 }] },
   ],
 };
 

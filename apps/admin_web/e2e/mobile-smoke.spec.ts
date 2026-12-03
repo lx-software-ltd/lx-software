@@ -35,6 +35,13 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByText("LX Software net")).toBeVisible();
     await expect(page.getByText("Siu Tin Dei net")).toBeVisible();
     await expect(page.getByText("Evolve Sprouts net")).toBeVisible();
+    const productNav = page.locator(".admin-sidebar .admin-nav-group").nth(1).locator(".admin-nav-label");
+    await expect(productNav).toHaveText([
+      "House Finance",
+      "LX Software",
+      "Evolve Sprouts",
+      "Siu Tin Dei",
+    ]);
     const siuTinDeiNet = page.locator(".admin-kpi").filter({ hasText: "Siu Tin Dei net" });
     await expect(siuTinDeiNet.locator(".admin-kpi-value")).toContainText(/HK|HKD/);
     await expect(siuTinDeiNet.getByText(/US\$|\bUSD\b/)).toHaveCount(0);
@@ -86,6 +93,13 @@ test.describe("admin viewport smoke", () => {
     const awsCard = page.locator(".card").filter({
       has: page.getByRole("heading", { name: "AWS", exact: true }),
     });
+    await expect(awsCard.locator("ul.list-unstyled.mb-3 > li > div > strong")).toHaveText([
+      "LX Software",
+      "Evolve Sprouts",
+      "Siu Tin Dei",
+      "Finding Alpha",
+      "Unallocated",
+    ]);
     await expect(awsCard.getByText("Finding Alpha")).toBeVisible();
     await expect(awsCard.getByText("US$ 0.00 · 0.0%")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download allocation PDF" })).toBeVisible();

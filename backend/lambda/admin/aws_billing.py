@@ -42,6 +42,13 @@ OWNER_LABELS: dict[str, str] = {
     "lxSoftware": "LX Software",
     "evolveSprouts": "Evolve Sprouts",
 }
+# Dashboard and allocation PDF order. Catalog row order still controls matching.
+_DISPLAY_ORDER: tuple[str, ...] = (
+    "lxSoftware",
+    "evolveSprouts",
+    "siuTinDei",
+    "findingAlpha",
+)
 _MAX_RANGE_DAYS = 93
 _DATE_FMT = "%Y-%m-%d"
 
@@ -185,6 +192,24 @@ def _catalog_companies() -> list[dict[str, Any]]:
     return out
 
 
+def _ordered_company_ids(buckets: dict[str, dict[str, Any]]) -> list[str]:
+    """Catalog companies in display order, then other extras, Unallocated last."""
+    catalog_ids = {row["id"] for row in _catalog_companies()}
+    ordered = [cid for cid in _DISPLAY_ORDER if cid in buckets]
+    extras = [cid for cid in buckets if cid not in ordered and cid != UNALLOCATED_ID]
+    extras.sort(
+        key=lambda cid: (
+            0 if cid in catalog_ids else 1,
+            -float(buckets[cid]["usd"]),
+            cid,
+        )
+    )
+    ordered.extend(extras)
+    if UNALLOCATED_ID in buckets:
+        ordered.append(UNALLOCATED_ID)
+    return ordered
+
+
 def split_groups(groups: list[dict[str, Any]]) -> dict[str, Any]:
     buckets = {row["id"]: row for row in _catalog_companies()}
     for group in groups:
@@ -204,11 +229,8 @@ def split_groups(groups: list[dict[str, Any]]) -> dict[str, Any]:
         projects = bucket["projects"]
         projects[project_key] = float(projects.get(project_key) or 0) + usd
     total = sum(float(row["usd"]) for row in buckets.values())
-    ordered_ids = [row["id"] for row in _catalog_companies()]
-    extra_ids = [cid for cid in buckets if cid not in ordered_ids]
-    extra_ids.sort(key=lambda cid: (-float(buckets[cid]["usd"]), cid))
     companies: list[dict[str, Any]] = []
-    for company_id in ordered_ids + extra_ids:
+    for company_id in _ordered_company_ids(buckets):
         bucket = buckets[company_id]
         usd = round(float(bucket["usd"]), 2)
         share = (usd / total) if total else 0.0

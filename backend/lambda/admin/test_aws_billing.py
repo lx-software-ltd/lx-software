@@ -106,9 +106,24 @@ class TestSplitGroups(unittest.TestCase):
         split = aws_billing.split_groups([])
         self.assertEqual(
             [row["id"] for row in split["companies"]],
-            ["siuTinDei", "findingAlpha", "evolveSprouts", "lxSoftware"],
+            ["lxSoftware", "evolveSprouts", "siuTinDei", "findingAlpha"],
         )
         self.assertEqual(split["totalUsd"], 0.0)
+
+    def test_display_order_puts_unallocated_last(self) -> None:
+        split = aws_billing.split_groups(
+            [
+                _group("LX Software", "Finding Alpha", "1"),
+                _group("LX Software", "Admin Console", "1"),
+                _group("Evolve Sprouts", "Backend", "1"),
+                _group("LX Software", "Siu Tin Dei", "1"),
+                _group("", "", "1"),
+            ]
+        )
+        self.assertEqual(
+            [row["id"] for row in split["companies"]],
+            ["lxSoftware", "evolveSprouts", "siuTinDei", "findingAlpha", "unallocated"],
+        )
 
 
 class TestRange(unittest.TestCase):
