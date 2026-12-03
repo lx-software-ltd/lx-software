@@ -6,6 +6,7 @@ import {
   useBoardWhatsAppConnect,
   useBoardWhatsAppSync,
   type BoardMessageStatus,
+  type BoardWhatsAppSyncStep,
 } from "../../hooks/useBoardMessages";
 import { loadFacebookSdk, startWhatsAppSignup, type FacebookSdk } from "../../lib/board/metaSignup";
 
@@ -30,7 +31,9 @@ function saveSignupIds(ids: SignupIds): void {
   }
 }
 
-type Props = { readonly errorText: (err: unknown) => string | null };
+type Props = {
+  readonly errorText: (err: unknown) => string | null;
+};
 
 export function BoardMessagesConnections({ errorText }: Props) {
   const status = useBoardMessageStatus();
@@ -38,35 +41,37 @@ export function BoardMessagesConnections({ errorText }: Props) {
   const data = status.data;
 
   return (
-    <div className="border rounded p-3">
-      <div className="row g-3">
-        <div className="col-12 col-lg-7">
-          <h3 className="h6">WhatsApp</h3>
-          {data ? <WhatsAppPanel whatsapp={data.whatsapp} errorText={errorText} /> : <p className="small text-muted mb-0">Loading…</p>}
+    <div className="card shadow-sm mb-3">
+      <div className="card-body">
+        <div className="row g-3">
+          <div className="col-12 col-lg-7">
+            <h3 className="h6">WhatsApp</h3>
+            {data ? <WhatsAppPanel whatsapp={data.whatsapp} errorText={errorText} /> : <p className="small text-muted mb-0">Loading…</p>}
+          </div>
+          <div className="col-12 col-lg-5">
+            <h3 className="h6">Facebook and Instagram</h3>
+            <p className="small text-muted mb-2">
+              Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again.
+            </p>
+            <button type="button" className="btn btn-sm btn-outline-primary" disabled={page.isPending} onClick={() => page.mutate()}>
+              Subscribe Page
+            </button>
+            {page.isSuccess ? <span className="small text-success ms-2">Subscribed.</span> : null}
+            {page.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(page.error)}</p> : null}
+            <LastDeliveries deliveries={data?.lastDelivery} />
+          </div>
         </div>
-        <div className="col-12 col-lg-5">
-          <h3 className="h6">Facebook and Instagram</h3>
-          <p className="small text-muted mb-2">
-            Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again.
-          </p>
-          <button type="button" className="btn btn-sm btn-outline-primary" disabled={page.isPending} onClick={() => page.mutate()}>
-            Subscribe Page
-          </button>
-          {page.isSuccess ? <span className="small text-success ms-2">Subscribed.</span> : null}
-          {page.error ? <p className="text-danger small mb-0 mt-2">{errorText(page.error)}</p> : null}
-          <LastDeliveries deliveries={data?.lastDelivery} />
-        </div>
+        {status.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(status.error)}</p> : null}
       </div>
-      {status.error ? <p className="text-danger small mb-0 mt-2">{errorText(status.error)}</p> : null}
     </div>
   );
 }
 
 function LastDeliveries({ deliveries }: { readonly deliveries: BoardMessageStatus["lastDelivery"] | undefined }) {
   const rows = [
-    { label: "Facebook", at: deliveries?.page },
-    { label: "Instagram", at: deliveries?.instagram },
-    { label: "WhatsApp", at: deliveries?.whatsapp },
+    { label: "Facebook", at: deliveries?.page ?? "" },
+    { label: "Instagram", at: deliveries?.instagram ?? "" },
+    { label: "WhatsApp", at: deliveries?.whatsapp ?? "" },
   ];
   return (
     <dl className="small mb-0 mt-3">
@@ -103,11 +108,20 @@ function WhatsAppPanel({ whatsapp, errorText }: Props & { readonly whatsapp: Boa
   );
 }
 
+function syncStep(
+  contacts: BoardWhatsAppSyncStep | undefined,
+  history: BoardWhatsAppSyncStep | undefined,
+): BoardWhatsAppSyncStep | undefined {
+  if (contacts?.error) return contacts;
+  if (history?.error) return history;
+  return undefined;
+}
+
 function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: BoardMessageStatus["whatsapp"] }) {
   const sync = useBoardWhatsAppSync();
   const [confirming, setConfirming] = useState(false);
   const { done, startedAt, contacts, history } = whatsapp.sync;
-  const stepError = contacts?.error || history?.error;
+  const stepError = syncStep(contacts, history)?.error;
 
   if (done) {
     return (
@@ -122,8 +136,8 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
       <button type="button" className="btn btn-sm btn-outline-primary" disabled={sync.isPending} onClick={() => setConfirming(true)}>
         {startedAt ? "Retry history import" : "Import history"}
       </button>
-      {stepError && !sync.error ? <p className="text-danger small mb-0 mt-2">Last attempt: {stepError}</p> : null}
-      {sync.error ? <p className="text-danger small mb-0 mt-2">{errorText(sync.error)}</p> : null}
+      {stepError && !sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">Last attempt: {stepError}</p> : null}
+      {sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(sync.error)}</p> : null}
       <ConfirmDialog
         open={confirming}
         title="Import WhatsApp history"
@@ -217,7 +231,7 @@ function WhatsAppConnect({ errorText }: Props) {
           </button>
         </div>
       </div>
-      {notice ? <p className="text-danger small mb-0 mt-2">{notice}</p> : null}
+      {notice ? <p className="text-danger small mb-0 mt-2" role="alert">{notice}</p> : null}
       <details className="small mt-3">
         <summary>Enter the account ids by hand</summary>
         <p className="text-muted mt-2 mb-2">
@@ -255,7 +269,7 @@ function WhatsAppConnect({ errorText }: Props) {
           </div>
         </form>
       </details>
-      {connect.error ? <p className="text-danger small mb-0 mt-2">{errorText(connect.error)}</p> : null}
+      {connect.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(connect.error)}</p> : null}
     </>
   );
 }

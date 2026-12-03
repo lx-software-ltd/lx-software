@@ -61,6 +61,7 @@ def connect(table: Any, body: dict[str, Any]) -> dict[str, Any]:
         "platformType": str(number.get("platform_type") or ""),
     }
     board_store.put_cache(table, _STATE, state, ttl_seconds=_KEEP_SECONDS)
+    table.delete_item(Key=board_store.cache_key("meta:whatsapp-disconnected"))
     _log_event("info", tag="board_meta_whatsapp_connected", wabaId=waba, onBusinessApp=state["onBusinessApp"])
     return {"ok": True, "subscribed": bool(subscribed.get("success", True)), **status(table)}
 

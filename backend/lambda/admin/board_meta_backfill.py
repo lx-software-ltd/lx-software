@@ -37,6 +37,8 @@ def backfill(table: Any) -> dict[str, Any]:
         for row in rows[:_THREADS]:
             inserted += _conversation(table, writer, row, channel=channel, own=own, follow=follow)
     writer.flush()
+    # Threads already stored, including ones this run did not insert, get a received time here.
+    board_meta_store.refresh_last_inbound(table)
     board_meta_ingest.follow_up(list(follow.values()))
     return {"inserted": inserted}
 

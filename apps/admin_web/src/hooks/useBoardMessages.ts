@@ -43,7 +43,10 @@ export type BoardMessageAttachment = {
   readonly ref?: string;
 };
 
-export type BoardWhatsAppSyncStep = { readonly ok?: boolean; readonly error?: string };
+export type BoardWhatsAppSyncStep = {
+  readonly ok?: boolean;
+  readonly error?: string;
+};
 
 export type BoardMessageStatus = {
   readonly configured: boolean;

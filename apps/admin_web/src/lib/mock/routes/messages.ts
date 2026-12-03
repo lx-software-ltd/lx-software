@@ -40,9 +40,32 @@ const threads: Thread[] = [
     messageCount: 1,
     prospectId: "",
   },
+  {
+    threadId: "thread-ig",
+    channel: "instagram",
+    displayName: "",
+    handle: "tidepool",
+    phone: "",
+    lastText: "Is Saturday still free?",
+    lastDirection: "in",
+    lastMessageAt: "2026-11-17T08:00:00.000Z",
+    unread: false,
+    messageCount: 1,
+    prospectId: "",
+  },
 ];
 
 const messagesByThread: Record<string, unknown[]> = {
+  "thread-ig": [
+    {
+      messageId: "m-ig",
+      receivedAt: "2026-11-17T08:00:00.000Z",
+      direction: "in",
+      text: "Is Saturday still free?",
+      senderName: "tidepool",
+      attachments: [],
+    },
+  ],
   "thread-tide": [
     {
       messageId: "m-tide",
@@ -112,7 +135,11 @@ export function handleMessages(ctx: MockCtx): Response | null {
       pageSet: true,
       whatsappSet: whatsapp.connected,
       unreadCount: threads.filter((thread) => thread.unread).length,
-      lastDelivery: { page: "2026-11-17T03:00:00.000Z", instagram: "", whatsapp: whatsapp.connected ? "2026-11-18T08:00:00.000Z" : "" },
+      lastDelivery: {
+        page: "2026-11-17T03:00:00.000Z",
+        instagram: "2026-11-17T08:00:00.000Z",
+        whatsapp: "2026-11-18T08:00:00.000Z",
+      },
       whatsapp,
     });
   }

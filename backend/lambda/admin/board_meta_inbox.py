@@ -201,15 +201,23 @@ def _hidden(value: Any, placeholder: str) -> str:
 
 
 def status(table: Any) -> dict[str, Any]:
+    import board_meta_store
     import board_meta_whatsapp
 
     summary = board_meta.status_summary(table)
-    summary["lastDelivery"] = {
-        channel: ((board_store.get_cache(table, f"meta:webhook:{channel}") or {}).get("payload") or {}).get("at")
-        for channel in ("page", "instagram", "whatsapp")
-    }
-    summary["whatsapp"] = board_meta_whatsapp.status(table)
+    summary["lastDelivery"] = board_meta_store.last_inbound(table)
+    whatsapp = board_meta_whatsapp.status(table)
+    summary["whatsapp"] = _hide_stale_disconnect(whatsapp, summary["lastDelivery"].get("whatsapp"))
     return summary
+
+
+def _hide_stale_disconnect(whatsapp: dict[str, Any], last_whatsapp: Any) -> dict[str, Any]:
+    """A later inbound retires the notice. Reading status does not delete the row."""
+    disconnected = str(whatsapp.get("disconnectedAt") or "")
+    last = str(last_whatsapp or "")
+    if disconnected and last and last > disconnected:
+        return {**whatsapp, "disconnectedAt": ""}
+    return whatsapp
 
 
 def handle_after_ingest(event: dict[str, Any]) -> dict[str, Any]:
