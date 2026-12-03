@@ -318,6 +318,32 @@ class ContentTests(BoardTestCase):
         self.assertIn("Instagram", str(ctx.exception))
         self.assertEqual(_nn(board_store.get_content(self.table, ig["contentId"]))["status"], "published")
 
+    def test_remove_item_drops_published_and_vetoed_only(self) -> None:
+        published = board_content.upsert_item(
+            self.table,
+            {"channel": "facebook", "slotAt": "2026-11-05T02:00:00Z", "copyEn": "Old"},
+            status="published",
+        )
+        vetoed = board_content.upsert_item(
+            self.table,
+            {"channel": "instagram", "slotAt": "2026-11-06T02:00:00Z", "copyEn": "No"},
+            status="vetoed",
+        )
+        waiting = board_content.upsert_item(
+            self.table,
+            {"channel": "instagram_story", "slotAt": "2026-12-02T06:00:00Z", "copyEn": "Keep"},
+            status="scheduled",
+        )
+        board_content.remove_item(self.table, published["contentId"])
+        board_content.remove_item(self.table, vetoed["contentId"])
+        self.assertIsNone(board_store.get_content(self.table, published["contentId"]))
+        self.assertIsNone(board_store.get_content(self.table, vetoed["contentId"]))
+        with self.assertRaises(board_content.ContentError):
+            board_content.remove_item(self.table, waiting["contentId"])
+        self.assertEqual(_nn(board_store.get_content(self.table, waiting["contentId"]))["status"], "scheduled")
+        with self.assertRaises(KeyError):
+            board_content.remove_item(self.table, "missing")
+
     def test_stage_items_are_merged_into_task_finish(self) -> None:
         task = board_staff.create_task(
             self.table,

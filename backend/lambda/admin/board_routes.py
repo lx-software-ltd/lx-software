@@ -653,15 +653,12 @@ def _staff_route(event: dict[str, Any], method: str, rest: list[str], user_sub: 
         if method == "GET":
             if not board_staff.env_enabled():
                 return _staff_disabled()
-            return _json_response(
-                200,
-                {
-                    "enabled": board_staff.enabled(settings),
-                    "envEnabled": True,
-                    "seats": board_staff.seats(table, settings),
-                    "counts": board_staff.staff_counts(table),
-                },
-            )
+            return _json_response(200, {
+                "enabled": board_staff.enabled(settings),
+                "envEnabled": True,
+                "seats": board_staff.seats(table, settings),
+                "counts": board_staff.staff_counts(table),
+            })
         return method_not_allowed()
     if len(rest) == 2 and rest[1] == "tick":
         if method != "POST":
@@ -671,8 +668,7 @@ def _staff_route(event: dict[str, Any], method: str, rest: list[str], user_sub: 
         import board_async
 
         payload = {"internal": "board_staff_tick", "boardKey": board_store.BOARD_KEY, "requestedBy": "owner"}
-        # Bounded Event invoke: the default boto client can retry past API
-        # Gateway's 30 s cap; Safari then reports TypeError "Load failed".
+        # Bounded Event invoke so a boto retry cannot outlast API Gateway.
         invoked = board_async.try_invoke_event(payload)
         if not invoked:
             _log_event("warning", tag="board_staff_tick_enqueue_deferred", reason="invoke_timeout_or_unavailable")
@@ -1229,6 +1225,10 @@ def _content_dispatch(content: Any, event: dict[str, Any], method: str, rest: li
         return _json_response(200, {"item": content.public_row(row)})
     if len(rest) == 2 and method == "PUT":
         return saved(content.owner_put(table, rest[1], _parse_json_body(event)), "BOARD_CONTENT_PUT")
+    if len(rest) == 2 and method == "DELETE":
+        content.remove_item(table, rest[1])
+        _audit(user_sub, "BOARD_CONTENT_DELETE", rest[1], event)
+        return _json_response(200, {"ok": True})
     if len(rest) == 2:
         return method_not_allowed()
     if len(rest) == 3 and rest[2] == "delete-post" and method == "POST":

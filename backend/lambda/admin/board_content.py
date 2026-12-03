@@ -281,7 +281,6 @@ def op_stage_items(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     if not cleaned:
         return {"error": "each item needs slotAt and channel"}
     import board_content_brief
-
     kept, rejected = board_content_brief.screen(ctx.table, ctx.settings, cleaned)
     if not kept:
         return {"error": "no item passed the checks; fix them and stage again", "rejected": rejected}
@@ -326,13 +325,11 @@ def plan_week(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:
         return None
     today = board_hk.today_hkt()
     from board_triage import find_open_event_task
-
     if find_open_event_task(table, "duty", f"content-plan:{today}"):
         return None
     cfg = content_cfg(settings)
     import board_content_brief
     import board_content_pause
-
     if board_content_pause.skip_plan(cfg):
         return None
     brief = board_content_brief.full_brief(table, settings, cfg)
@@ -367,7 +364,6 @@ def on_plan_delivered(table: Any, settings: dict[str, Any], task: dict[str, Any]
             except json.JSONDecodeError:
                 parsed = {}
     import board_content_brief
-
     items = _g if isinstance(_g := parsed.get("items"), list) else []
     # The plan makes new rows only: an id from the model could overwrite an approved one.
     fresh = [{key: value for key, value in raw.items() if key != "contentId"} for raw in items if isinstance(raw, dict)]
@@ -384,7 +380,6 @@ def on_plan_delivered(table: Any, settings: dict[str, Any], task: dict[str, Any]
 def schedule_publish(table: Any, settings: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
     """Queue a rendered item for the founder's approval; nothing is published here."""
     import board_publish_gate
-
     return board_publish_gate.request_publish(table, settings, doc)
 
 
@@ -518,22 +513,29 @@ def delete_post(table: Any, content_id: str) -> dict[str, Any]:
     return _save(table, doc, status="vetoed", platformPostId="", deletedPostId=post_id, deletedAt=board_store.now_iso())
 
 
+def remove_item(table: Any, content_id: str) -> None:
+    """Drop a published or vetoed calendar row. The platform post stays."""
+    doc = board_store.get_content(table, content_id)
+    if not doc:
+        raise KeyError("content not found")
+    if str(doc.get("status") or "") not in {"published", "vetoed"}:
+        raise ContentError("only a published or vetoed item can be removed")
+    table.delete_item(Key=board_store.content_key(content_id))
+
+
 def _veto_lesson(table: Any, doc: dict[str, Any], reason: str) -> None:
     try:
         import board_lessons
 
-        board_lessons.create_from_veto(
-            table,
-            {
-                "summary": f"content {doc.get('contentId')}",
-                "op": "content_publish",
-                "preview": {"channel": doc.get("channel"), "copyEn": doc.get("copyEn")},
-                "vetoReason": reason or "owner veto",
-                "seatId": "content-marketer",
-                "classKey": f"publish:{doc.get('channel') or 'content'}",
-                "holdId": doc.get("holdId") or doc.get("contentId"),
-            },
-        )
+        board_lessons.create_from_veto(table, {
+            "summary": f"content {doc.get('contentId')}",
+            "op": "content_publish",
+            "preview": {"channel": doc.get("channel"), "copyEn": doc.get("copyEn")},
+            "vetoReason": reason or "owner veto",
+            "seatId": "content-marketer",
+            "classKey": f"publish:{doc.get('channel') or 'content'}",
+            "holdId": doc.get("holdId") or doc.get("contentId"),
+        })
     except Exception as exc:
         _log_event("warning", tag="board_content_lesson_failed", error=str(exc)[:200])
 
@@ -557,7 +559,6 @@ def owner_put(table: Any, content_id: str, body: dict[str, Any]) -> dict[str, An
         else:
             _veto_lesson(table, doc, str(body.get("reason") or ""))
     import board_publish_gate
-
     return _save(table, board_publish_gate.after_owner_edit(table, doc))
 
 
@@ -603,7 +604,6 @@ def weekly_readout(table: Any, settings: dict[str, Any]) -> dict[str, Any] | Non
         return None
     today = board_hk.today_hkt()
     from board_triage import find_open_event_task
-
     if find_open_event_task(table, "duty", f"content-readout:{today}"):
         return None
     import board_content_pause
