@@ -43,11 +43,12 @@ def _connect_page() -> dict[str, Any]:
     page = board_meta.page_id()
     if not page:
         return _json_response(400, {"message": "META_PAGE_ID is not set"})
-    fields = "messages,message_echoes,messaging_postbacks,message_reactions,feed"
+    fields = ",".join(board_meta_inbox.PAGE_SUBSCRIBE_FIELDS)
     try:
         result = board_meta.graph("POST", f"{page}/subscribed_apps", params={"subscribed_fields": fields})
     except board_meta.MetaError as exc:
         return _json_response(exc.status or 502, {"message": str(exc)})
+    board_meta_inbox.forget_page_subscription_check(page)
     return _json_response(200, {"ok": True, "fields": fields.split(","), "result": result})
 
 

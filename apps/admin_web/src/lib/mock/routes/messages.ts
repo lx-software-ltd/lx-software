@@ -108,6 +108,8 @@ const messages = [
   },
 ];
 
+const pageSubscribed = false;
+
 let whatsapp = {
   connected: false,
   phoneNumberId: "",
@@ -117,7 +119,7 @@ let whatsapp = {
   onBusinessApp: null as boolean | null,
   historyDeclined: false,
   disconnectedAt: "",
-  sync: { done: false } as { startedAt?: string; done: boolean; contacts?: { ok: boolean }; history?: { ok: boolean } },
+  sync: { done: false } as { startedAt?: string; done: boolean; contacts?: { ok: boolean }; history?: { ok: boolean; error?: string } },
 };
 
 export function handleMessages(ctx: MockCtx): Response | null {
@@ -134,6 +136,7 @@ export function handleMessages(ctx: MockCtx): Response | null {
       configured: true,
       pageSet: true,
       whatsappSet: whatsapp.connected,
+      pageSubscribed,
       unreadCount: threads.filter((thread) => thread.unread).length,
       lastDelivery: {
         page: "2026-11-17T03:00:00.000Z",

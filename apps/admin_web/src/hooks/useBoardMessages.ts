@@ -54,6 +54,8 @@ export type BoardMessageStatus = {
   readonly whatsappSet: boolean;
   readonly unreadCount: number;
   readonly lastDelivery: { readonly page?: string; readonly instagram?: string; readonly whatsapp?: string };
+  /** This app is already subscribed to the Page. */
+  readonly pageSubscribed?: boolean;
   readonly whatsapp: {
     readonly connected: boolean;
     readonly phoneNumberId: string;

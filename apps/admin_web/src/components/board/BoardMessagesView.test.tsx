@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   connectError: null as Error | null,
   whatsapp: {} as Record<string, unknown>,
   lastDelivery: {} as BoardMessageStatus["lastDelivery"],
+  pageSubscribed: false,
 }));
 
 const idle = { isPending: false, isSuccess: false, error: null };
@@ -77,7 +78,15 @@ vi.mock("../../hooks/useBoardMessages", () => ({
   }),
   useBoardMessageStatus: () => ({
     error: null,
-    data: { configured: true, pageSet: true, whatsappSet: true, unreadCount: 1, lastDelivery: mocks.lastDelivery, whatsapp: mocks.whatsapp } as unknown as BoardMessageStatus,
+    data: {
+      configured: true,
+      pageSet: true,
+      whatsappSet: true,
+      unreadCount: 1,
+      lastDelivery: mocks.lastDelivery,
+      pageSubscribed: mocks.pageSubscribed,
+      whatsapp: mocks.whatsapp,
+    } as unknown as BoardMessageStatus,
   }),
   useBoardMessageRead: () => ({ ...idle, mutate: mocks.read }),
   useBoardWhatsAppConnect: () => ({ ...idle, error: mocks.connectError, mutate: mocks.connect, reset: mocks.resetConnect }),
@@ -118,6 +127,7 @@ describe("BoardMessagesView", () => {
     mocks.connectError = null;
     mocks.whatsapp = { ...connected };
     mocks.lastDelivery = {};
+    mocks.pageSubscribed = false;
     // Newer Node versions define their own localStorage, which hides jsdom's.
     stored.clear();
     Object.defineProperty(window, "localStorage", {
@@ -183,7 +193,7 @@ describe("BoardMessagesView", () => {
     expect(mocks.sync).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a retry when a step of the import failed, and keeps the saved reason", () => {
+  it("offers a retry and shows the saved reason when a step of the import failed", () => {
     mocks.whatsapp = {
       ...connected,
       sync: { startedAt: "2026-11-18T09:00:00.000Z", done: false, history: { ok: false, error: "Meta refused the history request" } },
@@ -254,6 +264,17 @@ describe("BoardMessagesView", () => {
   it("subscribes the Page on request", () => {
     renderView();
     fireEvent.click(screen.getByRole("button", { name: "Subscribe Page" }));
+    expect(mocks.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Subscribe Page available when the Page is already subscribed", () => {
+    mocks.pageSubscribed = true;
+    renderView();
+    const button = screen.getByRole("button", { name: "Subscribe Page" });
+    expect(button).toBeEnabled();
+    expect(screen.getByText(/This Page is subscribed/)).toBeInTheDocument();
+    expect(screen.getByText(/Safe to run again/)).toBeInTheDocument();
+    fireEvent.click(button);
     expect(mocks.subscribe).toHaveBeenCalledTimes(1);
   });
 });

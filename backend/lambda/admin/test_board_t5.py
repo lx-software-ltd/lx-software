@@ -14,6 +14,7 @@ from urllib import request as urlrequest
 
 import board_context
 import board_meta
+import board_meta_inbox
 import board_store
 from board_tools import REGISTRY, ToolContext, execute_call
 from http_call import http_call
@@ -42,12 +43,24 @@ class FakeGraph:
         self.queue: list[Any] = []
         self.exchanges: list[str] = []
         self.page_token: str | None = PAGE_TOKEN
+        self.page_subscriptions: list[dict[str, Any]] = []
+        self.app_id = "app-1"
+        self.subscription_error: BaseException | None = None
+        self.subscription_reads = 0
 
     def __call__(self, req: urlrequest.Request, timeout=None):  # noqa: ARG002
         method = req.get_method()
         url = req.full_url
         raw_data = req.data
         body = json.loads(raw_data.decode("utf-8")) if isinstance(raw_data, (bytes, bytearray)) else None
+        path = url.split("?", 1)[0].rstrip("/")
+        if method == "GET" and path.endswith("/subscribed_apps"):
+            self.subscription_reads += 1
+            if self.subscription_error is not None:
+                raise self.subscription_error
+            return _Resp({"data": list(self.page_subscriptions)})
+        if method == "GET" and path.endswith("/app"):
+            return _Resp({"id": self.app_id})
         if method == "GET" and url.endswith("?fields=access_token"):
             self.exchanges.append(str(req.get_header("Authorization") or ""))
             payload: Any = {"id": url.rsplit("/", 1)[1].split("?", 1)[0]}
@@ -110,6 +123,7 @@ class MetaTestCase(ToolsTestCase):
     def setUp(self) -> None:
         super().setUp()
         board_meta.reset_caches_for_tests()
+        board_meta_inbox.reset_page_subscription_check()
         os.environ["META_BOARD_TOKEN"] = "token-local"  # nosec B105
         os.environ["META_APP_SECRET"] = "app-secret"  # nosec B105
         os.environ["META_VERIFY_TOKEN"] = "verify-me"  # nosec B105

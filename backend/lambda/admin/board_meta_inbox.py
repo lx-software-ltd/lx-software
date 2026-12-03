@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from typing import Any
 
 import board_meta
@@ -201,14 +202,90 @@ def _hidden(value: Any, placeholder: str) -> str:
 
 
 def status(table: Any) -> dict[str, Any]:
-    import board_meta_store
     import board_meta_whatsapp
 
-    summary = board_meta.status_summary(table)
-    summary["lastDelivery"] = board_meta_store.last_inbound(table)
+    threads = board_store.list_meta_threads(table)
+    summary = board_meta.status_summary(table, threads)
+    summary["lastDelivery"] = board_meta_store.delivery_times(table, threads)
     whatsapp = board_meta_whatsapp.status(table)
     summary["whatsapp"] = _hide_stale_disconnect(whatsapp, summary["lastDelivery"].get("whatsapp"))
+    summary["pageSubscribed"] = page_subscribed(table)
     return summary
+
+
+PAGE_SUBSCRIBE_FIELDS = ("messages", "message_echoes", "messaging_postbacks", "message_reactions", "feed")
+_PAGE_CHECK: dict[str, tuple[float, bool]] = {}
+_APP_ID: dict[str, str] = {}
+_CHECK_TRUE_SECONDS = 3600
+_CHECK_FALSE_SECONDS = 600
+
+
+def reset_page_subscription_check() -> None:
+    _PAGE_CHECK.clear()
+    _APP_ID.clear()
+
+
+def forget_page_subscription_check(page: str) -> None:
+    """A successful subscribe asks Meta again on the next status read."""
+    _PAGE_CHECK.pop(page, None)
+
+
+def page_subscribed(table: Any) -> bool:
+    """True when Meta says this app is subscribed to the current Page with every required field.
+
+    A stored row is ignored: Meta can drop the subscription, and the Page id can change.
+    The answer, including a Meta error, stays in this process until it expires. The status
+    read does not write it.
+    """
+    del table
+    page = board_meta.page_id()
+    if not page:
+        return False
+    now = time.time()
+    cached = _PAGE_CHECK.get(page)
+    if cached and now < cached[0]:
+        return cached[1]
+    answer = _ask_page_subscribed(page)
+    remembered = False if answer is None else answer
+    seconds = _CHECK_TRUE_SECONDS if remembered else _CHECK_FALSE_SECONDS
+    _PAGE_CHECK[page] = (now + seconds, remembered)
+    return remembered
+
+
+def _ask_page_subscribed(page: str) -> bool | None:
+    app_id = _this_app_id()
+    if not app_id:
+        return None
+    try:
+        rows = board_meta.graph_pages(
+            "GET", f"{page}/subscribed_apps", {"fields": "id,subscribed_fields"}, limit=20
+        )
+    except board_meta.MetaError:
+        return None
+    needed = set(PAGE_SUBSCRIBE_FIELDS)
+    for row in rows:
+        if str(row.get("id") or "") != app_id:
+            continue
+        fields = row.get("subscribed_fields") or []
+        if isinstance(fields, str):
+            fields = [part.strip() for part in fields.split(",") if part.strip()]
+        if needed <= {str(item) for item in fields}:
+            return True
+    return False
+
+
+def _this_app_id() -> str:
+    cached = _APP_ID.get("id") or ""
+    if cached:
+        return cached
+    try:
+        data = board_meta.graph("GET", "app", params={"fields": "id"})
+    except board_meta.MetaError:
+        return ""
+    app_id = str((data or {}).get("id") or "")
+    if app_id:
+        _APP_ID["id"] = app_id
+    return app_id
 
 
 def _hide_stale_disconnect(whatsapp: dict[str, Any], last_whatsapp: Any) -> dict[str, Any]:

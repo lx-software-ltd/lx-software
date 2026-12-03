@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import patch
@@ -9,8 +11,11 @@ from unittest.mock import patch
 import board_meta
 import board_meta_backfill
 import board_meta_inbox
+import board_meta_store
 import board_meta_whatsapp
+import board_routes
 import board_store
+from test_board import BoardTestCase
 from test_board_meta_inbox_fixes import InboxCase, dm, graph_time, wa, wa_history, wa_messages
 
 
@@ -140,3 +145,116 @@ class DisconnectTests(InboxCase):
         self.assertEqual(out["disconnectedAt"], "")
         self.assertIsNone(board_store.get_cache(self.table, "meta:whatsapp-disconnected"))
         self.assertEqual(board_meta_inbox.status(self.table)["whatsapp"]["disconnectedAt"], "")
+
+
+class StoredThreadTests(InboxCase):
+    def test_instagram_time_comes_from_the_thread_when_no_note_was_written(self) -> None:
+        self.ingest(dm("ig-1", "hello from instagram", 1_700_000_000_000, obj="instagram"))
+        self.table.delete_item(Key=board_store.cache_key("meta:last-inbound"))
+        self.table.delete_item(Key=board_store.cache_key("meta:webhook:instagram"))
+        thread = self.only_thread()
+        status = board_meta_inbox.status(self.table)
+        self.assertEqual(status["lastDelivery"]["instagram"], thread["lastInboundAt"])
+
+    def test_an_inbound_thread_that_never_stored_an_inbound_time_still_counts(self) -> None:
+        board_store.put_meta_thread(
+            self.table,
+            {
+                "threadId": "ig-old",
+                "channel": "instagram",
+                "displayName": "idadegregorio",
+                "lastDirection": "in",
+                "lastMessageAt": "2026-11-17T08:00:00.000Z",
+            },
+        )
+        self.table.delete_item(Key=board_store.cache_key("meta:webhook:instagram"))
+        status = board_meta_inbox.status(self.table)
+        self.assertEqual(status["lastDelivery"]["instagram"], "2026-11-17T08:00:00.000Z")
+
+    def test_an_outbound_reply_is_not_saved_as_a_received_time(self) -> None:
+        board_store.put_cache(
+            self.table, "meta:whatsapp-disconnected", {"at": "2026-11-01T00:00:00.000Z"}, ttl_seconds=86400
+        )
+        writer = board_meta_store.Writer(self.table)
+        self.assertTrue(
+            writer.add(
+                {
+                    "channel": "whatsapp",
+                    "threadKey": "85255500100",
+                    "messageId": "out-only",
+                    "text": "our reply",
+                    "timestampMs": "1762300800",
+                    "direction": "out",
+                    "phone": "85255500100",
+                }
+            )
+        )
+        writer.flush()
+        board_meta_store.refresh_last_inbound(self.table)
+        note = (board_store.get_cache(self.table, "meta:last-inbound") or {}).get("payload") or {}
+        self.assertFalse(str(note.get("whatsapp") or ""))
+        status = board_meta_inbox.status(self.table)
+        self.assertFalse(status["lastDelivery"]["whatsapp"])
+        self.assertEqual(status["whatsapp"]["disconnectedAt"], "2026-11-01T00:00:00.000Z")
+
+    def test_a_saved_import_error_stays_on_the_status_read(self) -> None:
+        board_store.put_cache(
+            self.table,
+            "meta:wa-sync",
+            {
+                "startedAt": "2026-12-02T00:00:00.000Z",
+                "history": {"ok": False, "error": "Meta Graph 400: phone numbers not onboarded"},
+            },
+            ttl_seconds=86400,
+        )
+        sync = board_meta_inbox.status(self.table)["whatsapp"]["sync"]
+        self.assertIn("phone numbers", (sync.get("history") or {}).get("error") or "")
+        self.assertFalse(sync["done"])
+        self.assertEqual(sync["startedAt"], "2026-12-02T00:00:00.000Z")
+
+
+def _this_app_subscribed(case: InboxCase) -> None:
+    case.graph.page_subscriptions = [
+        {"id": "app-1", "subscribed_fields": list(board_meta_inbox.PAGE_SUBSCRIBE_FIELDS)}
+    ]
+
+
+class PageSubscriptionTests(InboxCase):
+    def test_meta_saying_this_app_is_subscribed_does_not_write_on_the_status_read(self) -> None:
+        _this_app_subscribed(self)
+        self.assertTrue(board_meta_inbox.status(self.table)["pageSubscribed"])
+        self.assertIsNone(board_store.get_cache(self.table, "meta:page-subscribed"))
+
+    def test_another_app_or_a_missing_field_does_not_count(self) -> None:
+        self.graph.page_subscriptions = [
+            {"id": "other-app", "subscribed_fields": list(board_meta_inbox.PAGE_SUBSCRIBE_FIELDS)},
+            {"id": "app-1", "subscribed_fields": ["messages", "feed"]},
+        ]
+        self.assertFalse(board_meta_inbox.status(self.table)["pageSubscribed"])
+
+    def test_a_stored_subscribe_row_does_not_override_meta(self) -> None:
+        board_store.put_cache(self.table, "meta:page-subscribed", {"ok": True}, ttl_seconds=3650 * 86400)
+        self.graph.page_subscriptions = []
+        self.assertFalse(board_meta_inbox.status(self.table)["pageSubscribed"])
+
+    def test_a_meta_error_is_remembered_until_the_check_expires(self) -> None:
+        self.graph.subscription_error = board_meta.MetaError("down", status=503)
+        self.assertFalse(board_meta_inbox.status(self.table)["pageSubscribed"])
+        self.assertFalse(board_meta_inbox.status(self.table)["pageSubscribed"])
+        self.assertEqual(self.graph.subscription_reads, 1)
+
+    def test_subscribing_asks_meta_again_and_does_not_keep_the_queued_answer(self) -> None:
+        self.graph.queue.append({"success": True, "marker": "kept"})
+        self.assertFalse(board_meta_inbox.status(self.table)["pageSubscribed"])
+        _this_app_subscribed(self)
+        self.assertFalse(board_meta_inbox.status(self.table)["pageSubscribed"])
+        path = "/siutindei/board/messages/connect/page"
+        out = board_routes.handle_board_route(BoardTestCase.event(path, "POST", {}), "POST", path, "owner")
+        assert out is not None
+        self.assertEqual(out["statusCode"], 200)
+        self.assertEqual(json.loads(out["body"])["result"]["marker"], "kept")
+        self.assertIsNone(board_store.get_cache(self.table, "meta:page-subscribed"))
+        self.assertTrue(board_meta_inbox.status(self.table)["pageSubscribed"])
+        os.environ["META_PAGE_ID"] = "page-2"
+        self.graph.page_subscriptions = []
+        self.assertFalse(board_meta_inbox.status(self.table)["pageSubscribed"])
