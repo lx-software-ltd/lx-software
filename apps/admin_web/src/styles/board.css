@@ -194,6 +194,16 @@
   background: var(--bs-body-bg);
 }
 
+/* Messages sits on the same white cards as the other board sections. */
+.board-messages .list-group-item {
+  --bs-list-group-bg: var(--admin-surface);
+  --bs-list-group-action-hover-bg: var(--admin-hover);
+}
+
+.board-messages .board-mail-body {
+  background: var(--admin-surface);
+}
+
 .board-mail-body-masked {
   background: var(--bs-secondary-bg);
 }

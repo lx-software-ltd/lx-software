@@ -10,7 +10,11 @@ const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
   subscribe: vi.fn(),
   login: vi.fn(),
+  signup: vi.fn(),
+  resetConnect: vi.fn(),
+  connectError: null as Error | null,
   whatsapp: {} as Record<string, unknown>,
+  lastDelivery: {} as BoardMessageStatus["lastDelivery"],
 }));
 
 const idle = { isPending: false, isSuccess: false, error: null };
@@ -73,17 +77,17 @@ vi.mock("../../hooks/useBoardMessages", () => ({
   }),
   useBoardMessageStatus: () => ({
     error: null,
-    data: { configured: true, pageSet: true, whatsappSet: true, unreadCount: 1, lastDelivery: {}, whatsapp: mocks.whatsapp } as unknown as BoardMessageStatus,
+    data: { configured: true, pageSet: true, whatsappSet: true, unreadCount: 1, lastDelivery: mocks.lastDelivery, whatsapp: mocks.whatsapp } as unknown as BoardMessageStatus,
   }),
   useBoardMessageRead: () => ({ ...idle, mutate: mocks.read }),
-  useBoardWhatsAppConnect: () => ({ ...idle, mutate: mocks.connect }),
-  useBoardWhatsAppSync: () => ({ ...idle, mutate: mocks.sync }),
+  useBoardWhatsAppConnect: () => ({ ...idle, error: mocks.connectError, mutate: mocks.connect, reset: mocks.resetConnect }),
+  useBoardWhatsAppSync: () => ({ ...idle, mutate: mocks.sync, reset: vi.fn() }),
   useBoardPageSubscribe: () => ({ ...idle, mutate: mocks.subscribe }),
 }));
 
 vi.mock("../../lib/board/metaSignup", () => ({
   loadFacebookSdk: () => Promise.resolve({ init: vi.fn(), login: mocks.login }),
-  startWhatsAppSignup: () => Promise.resolve({ kind: "finished", wabaId: "111", phoneNumberId: "222" }),
+  startWhatsAppSignup: () => mocks.signup(),
 }));
 
 const stored = new Map<string, string>();
@@ -106,10 +110,14 @@ function renderView() {
 
 describe("BoardMessagesView", () => {
   beforeEach(() => {
+    vi.useRealTimers();
     Object.values(mocks).forEach((mock) => {
       if (typeof mock === "function") mock.mockReset();
     });
+    mocks.signup.mockResolvedValue({ kind: "finished", wabaId: "111", phoneNumberId: "222" });
+    mocks.connectError = null;
     mocks.whatsapp = { ...connected };
+    mocks.lastDelivery = {};
     // Newer Node versions define their own localStorage, which hides jsdom's.
     stored.clear();
     Object.defineProperty(window, "localStorage", {
@@ -175,11 +183,44 @@ describe("BoardMessagesView", () => {
     expect(mocks.sync).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a retry when a step of the import failed, and nothing once it is done", () => {
-    mocks.whatsapp = { ...connected, sync: { startedAt: "2026-11-18T09:00:00.000Z", done: false, history: { ok: false, error: "Meta refused the history request" } } };
+  it("offers a retry when a step of the import failed, and keeps the saved reason", () => {
+    mocks.whatsapp = {
+      ...connected,
+      sync: { startedAt: "2026-11-18T09:00:00.000Z", done: false, history: { ok: false, error: "Meta refused the history request" } },
+    };
     renderView();
     expect(screen.getByRole("button", { name: "Retry history import" })).toBeInTheDocument();
-    expect(screen.getByText(/Meta refused the history request/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Last attempt: Meta refused the history request");
+  });
+
+  it("keeps a refused connect and a closed WhatsApp window on screen", async () => {
+    mocks.signup.mockResolvedValue({ kind: "cancelled", step: "" });
+    mocks.connectError = new Error("Meta does not list that phone number");
+    mocks.whatsapp = { ...connected, connected: false, displayPhoneNumber: "" };
+    renderView();
+    expect(screen.getByRole("alert")).toHaveTextContent("Meta does not list that phone number");
+
+    fireEvent.change(screen.getByLabelText("Meta app id"), { target: { value: "123456789" } });
+    fireEvent.change(screen.getByLabelText("Signup configuration id"), { target: { value: "987654321" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Connect WhatsApp" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Connect WhatsApp" }));
+    expect(await screen.findByText(/Meta's window was closed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Connect WhatsApp" }));
+    expect(await screen.findByText(/Meta's window was closed/)).toBeInTheDocument();
+    expect(screen.getByText("Meta does not list that phone number")).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+  });
+
+  it("puts messages on white cards and shows the received time from status", () => {
+    mocks.lastDelivery = { instagram: "2026-11-17T08:00:00.000Z" };
+    renderView();
+    expect(screen.getByRole("heading", { name: "WhatsApp" }).closest(".card")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Harbour Club/ }).closest(".board-messages .card")).not.toBeNull();
+    const received = screen.getByText("Last message received").closest("dl");
+    expect(received).toHaveTextContent("Facebook: none yet");
+    expect(received).toHaveTextContent("Instagram:");
+    expect(received).toHaveTextContent("November 17, 2026");
+    expect(received).toHaveTextContent("WhatsApp: none yet");
   });
 
   it("hides the import once Meta accepted it", () => {
