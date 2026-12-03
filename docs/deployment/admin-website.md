@@ -852,7 +852,11 @@ account total; the internal split is **LX Software → Dashboard → AWS**
 allocation PDF** (`GET /v1/admin/aws/usage/pdf`). The card lists LX Software,
 Evolve Sprouts, Siu Tin Dei, Finding Alpha, then Unallocated. Keep tagging new
 stacks with `cdk.Tags` and never rotate the tag keys (Cost Explorer only groups
-by activated tags; a key change orphans history).
+by activated tags; a key change orphans history). Finding Alpha used the slug
+`findingalpha` for both keys until 16 November 2026; those leftover values and
+resources CloudFormation cannot tag (Scheduler, imported ACM, bootstrap) stay
+Unallocated until they are tagged in the console. The path is
+[`aws-cost-tags.md`](./aws-cost-tags.md).
 
 ### Schedules and invoke permissions
 
