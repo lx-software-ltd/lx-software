@@ -140,7 +140,10 @@ the console.
   `/v1/partner/records`.
 - House Finance versions (`FINHIST#`) are append-only. A delete hides the
   row on the current sheet and leaves the versions. The record scan omits
-  them.
+  them. A `baseline` or `resync` version is stamped with the actor and time
+  of the save that recorded it. A save of more than 99 row changes commits
+  in parts; a conflict after the first part answers 409 and leaves that
+  part stored.
 - Tool access is `off` / `read` / `propose` / `act` per tool per member,
   capped by a global mode (shipped default `propose`). `act` on outbound
   mail / WhatsApp is limited to the owner allow-list; Meta ads `act` to the

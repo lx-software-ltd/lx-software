@@ -9,6 +9,8 @@ const PATCH = apigwv2.HttpMethod.PATCH;
 /** Per-route throttle copied onto the $default stage RouteSettings. */
 export const WEBHOOK_THROTTLE = { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 };
 export const PUBLIC_READ_THROTTLE = { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10 };
+/** Sheet history is paged, so a reader sends several GETs while catching up. */
+export const HISTORY_READ_THROTTLE = { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 };
 export const PUBLIC_WRITE_THROTTLE = { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5 };
 
 export type RouteAuth = "none" | "jwt" | "apiKey";
@@ -216,5 +218,5 @@ export const ROUTES: readonly AdminApiRoute[] = [
   { path: "/v1/partner/siutindei/board/{proxy+}", methods: [GET], auth: "apiKey", throttle: PUBLIC_READ_THROTTLE },
   { path: "/v1/partner/siutindei/board/{proxy+}", methods: [PUT, POST, DELETE], auth: "apiKey", throttle: PUBLIC_WRITE_THROTTLE },
   { path: "/v1/admin/finance/history", methods: [GET], auth: "jwt" },
-  { path: "/v1/partner/finance/history", methods: [GET], auth: "apiKey", throttle: PUBLIC_READ_THROTTLE },
+  { path: "/v1/partner/finance/history", methods: [GET], auth: "apiKey", throttle: HISTORY_READ_THROTTLE },
 ];

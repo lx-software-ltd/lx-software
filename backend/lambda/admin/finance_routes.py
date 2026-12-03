@@ -56,6 +56,8 @@ def _save(
         )
     except FinanceSheetConflict as exc:
         return _json_response(409, {"message": str(exc)})
+    except ValueError as exc:
+        return _json_response(400, {"message": str(exc)})
     return None
 
 

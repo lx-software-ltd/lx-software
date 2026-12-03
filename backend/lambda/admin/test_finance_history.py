@@ -170,7 +170,7 @@ SHEETS = {
 
 
 class _FlakyTable(FakeTable):
-    def __init__(self, fails: int) -> None:
+    def __init__(self, fails: int, reason: str = "TransactionConflict") -> None:
         super().__init__()
         self.fails = fails
         self.attempts = 0
@@ -179,11 +179,12 @@ class _FlakyTable(FakeTable):
         def wrapped(ops: list) -> None:
             self.attempts += 1
             if self.attempts <= self.fails:
-                exc = finance_history.ClientError(
-                    {"Error": {"Code": "TransactionCanceledException", "Message": "conflict"}},
-                    "TransactWriteItems",
-                )
-                exc.response = {"Error": {"Code": "TransactionCanceledException", "Message": "conflict"}}  # type: ignore[attr-defined]
+                body = {
+                    "Error": {"Code": "TransactionCanceledException", "Message": "conflict"},
+                    "CancellationReasons": [{"Code": reason}, {"Code": "None"}],
+                }
+                exc = finance_history.ClientError(body, "TransactWriteItems")
+                exc.response = body  # type: ignore[attr-defined]
                 raise exc
             inner(ops)
 
@@ -321,16 +322,17 @@ class FinanceHistoryTests(unittest.TestCase):
         folded = {row["recordId"]: row["record"]["id"] for row in versions}
         self.assertEqual(len(folded), 100)
 
-    def test_a_lost_race_retries_then_returns_409(self) -> None:
+    def test_a_transient_conflict_retries_and_a_lost_revision_returns_409(self) -> None:
         flaky = _FlakyTable(2)
         self._bind(flaky)
         self._put("/v1/admin/finance/income", _income())
         self.assertEqual(flaky.attempts, 3)
-        blocked = _FlakyTable(3)
+        blocked = _FlakyTable(3, "ConditionalCheckFailed")
         self._bind(blocked)
         status, payload = self._call(_admin("/v1/admin/finance/income", "PUT", _income()))
         self.assertEqual(status, 409)
         self.assertEqual(payload["message"], CONFLICT_MESSAGE)
+        self.assertEqual(blocked.attempts, 1)
         self.assertNotIn(FakeTable._key(_finance_sheet_ddb_key("income")), blocked.items)
 
     def test_history_query_filters_order_and_pages(self) -> None:

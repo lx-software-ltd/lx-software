@@ -442,6 +442,63 @@ class TestRunBankSync(BankSyncTestCase):
         statuses = [r["status"] for r in report["results"]]
         self.assertEqual(statuses, ["error", "error"])
 
+    def _balances(self, amount: str) -> dict:
+        return {
+            "balances": [
+                {
+                    "balance_type": "CLBD",
+                    "balance_amount": {"amount": amount, "currency": "GBP"},
+                }
+            ]
+        }
+
+    def test_a_lost_revision_marks_the_account_and_keeps_the_sheet(self) -> None:
+        self._seed_linked()
+        key = FakeTable._key(_finance_sheet_ddb_key("accounts"))
+        self.table.items[key]["rev"] = 4
+        attempts = {"n": 0}
+
+        def wrapped(ops: list) -> None:
+            attempts["n"] += 1
+            self.table.items[key]["rev"] = 4 + attempts["n"]
+            from test_support import apply_transact
+
+            apply_transact(self.table, ops)
+
+        self.table.transact_write = wrapped
+        with patch.object(bank_sync, "_eb_request", return_value=self._balances("2450.75")):
+            report = run_bank_sync(self.table)
+        self.assertEqual(attempts["n"], 3)
+        self.assertEqual(len(report["results"]), 1)
+        self.assertEqual(report["results"][0]["status"], "error")
+        self.assertEqual(report["results"][0]["accountRecordId"], "acc-hsbc-uk")
+        self.assertIn("changed", report["results"][0]["message"])
+        self.assertEqual(self._stored_accounts()[0]["recordedValue"], 100.0)
+
+    def test_a_concurrent_edit_survives_the_balance_update(self) -> None:
+        self._seed_linked()
+        key = FakeTable._key(_finance_sheet_ddb_key("accounts"))
+        self.table.items[key]["rev"] = 4
+        attempts = {"n": 0}
+
+        def wrapped(ops: list) -> None:
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                self.table.items[key]["rev"] = 9
+                self.table.items[key]["records"][0]["description"] = "Joint account"
+            from test_support import apply_transact
+
+            apply_transact(self.table, ops)
+
+        self.table.transact_write = wrapped
+        with patch.object(bank_sync, "_eb_request", return_value=self._balances("2450.75")):
+            report = run_bank_sync(self.table)
+        self.assertEqual(attempts["n"], 2)
+        self.assertEqual(report["results"][0]["status"], "ok")
+        stored = self._stored_accounts()[0]
+        self.assertEqual(stored["description"], "Joint account")
+        self.assertEqual(stored["recordedValue"], 2450.75)
+
 
 class TestBankingRoutesDisabled(BankSyncTestCase):
     env = DISABLED_ENV

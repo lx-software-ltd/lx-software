@@ -33,11 +33,8 @@ import board_store
 import boto3
 import runtime
 from ddb_convert import _from_ddb_nested, _to_ddb_nested
-from finance_history import save_finance_sheet
-from finance_store import (
-    _load_accounts_records,
-    _merge_accounts_last_updated,
-)
+from finance_history import store_synced_balances
+from finance_store import _load_accounts_records
 from http_common import _audit, _json_response, _log_event, _parse_json_body, _read_http_error
 
 EB_DEFAULT_API_ORIGIN = "https://api.enablebanking.com"
@@ -766,16 +763,7 @@ def run_bank_sync(table: Any) -> dict[str, Any]:
         )
         results.append(result)
     if updated_values:
-        new_records: list[dict[str, Any]] = []
-        for record in existing_records:
-            updated = dict(record)
-            if record["id"] in updated_values:
-                updated["recordedValue"] = updated_values[record["id"]]
-            updated.pop("lastUpdated", None)
-            new_records.append(updated)
-        merged = _merge_accounts_last_updated(new_records, existing_records)
-        if not save_finance_sheet(table, "accounts", merged, actor="system:bank-sync", source="bank-sync"):
-            results.append({"status": "error", "message": "accounts sheet changed during sync"})
+        store_synced_balances(table, updated_values, results)
     report = {"at": _utc_now_iso(), "results": results}
     state["lastSync"] = report
     _save_bank_sync_state(table, state)

@@ -23,7 +23,7 @@ For income, expenses, investments, savings, pension, accounts, liabilities and a
 
 `recordId` is `id`, and `expenseId` on allocations. The expenses allocation percentages are the row `__allocation-percents__`. Rows do not set `expiresAt`.
 
-`save_finance_sheet` diffs the stored rows against the incoming rows, ignoring `lastUpdated` and treating `100` and `100.0` as the same. No difference rewrites `STATE` at the same `rev` and writes no versions. A difference is one `TransactWriteItems` call: the `STATE` put, conditioned on `rev`, and one put per version, conditioned on the item not existing. More than 99 changed rows use consecutive transactions. Three lost races answer 409.
+`save_finance_sheet` diffs the stored rows against the incoming rows, ignoring `lastUpdated` and treating `100` and `100.0` as the same. No difference rewrites `STATE` at the same `rev` and writes no versions. A difference is one `TransactWriteItems` call: the `STATE` put, conditioned on `rev`, and one put per version, conditioned on the item not existing. More than 99 changed rows use consecutive transactions; a conflict after an earlier chunk answers 409 and says part of the save was stored. A lost revision answers 409 without retrying the caller's sheet. A transient transaction conflict retries up to three times. Bank sync rebuilds the balance merge from the rows just read. Duplicate record ids are rejected. See `2026-12-03-finance-history-review-fixes.md`.
 
 The first real change of a sheet that has no `rev` writes a `baseline` row at revision 0 for each stored row, then the change at revision 1. If versions exist but `rev` does not (a rollback), the gap between the replay and `STATE` is recorded with `source: resync` before the new save.
 

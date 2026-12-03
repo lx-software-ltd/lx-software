@@ -108,7 +108,6 @@ def _condition_holds(item: dict[str, Any] | None, expr: str, values: dict[str, A
     return True
 
 
-
 def transact_condition(item: dict[str, Any] | None, expr: str, values: dict[str, Any]) -> bool:
     """Conditions used by a finance-sheet transaction. Unknown shapes fail the test."""
     if expr == "attribute_not_exists(pk)":
@@ -128,13 +127,16 @@ def apply_transact(table: Any, ops: list[dict[str, Any]]) -> None:
         key = (str(item["pk"]), str(item["sk"]))
         current = table.items.get(key)
         if not transact_condition(current, str(op.get("condition") or ""), op.get("values") or {}):
-            from botocore.exceptions import ClientError
+            body = {
+                "Error": {"Code": "TransactionCanceledException", "Message": "conflict"},
+                "CancellationReasons": [{"Code": "ConditionalCheckFailed"}, {"Code": "None"}],
+            }
+            # A later test module can replace botocore's ClientError. Raise the class
+            # the finance saver already imported, so the conflict is still recognised.
+            import finance_history_commit
 
-            exc = ClientError(
-                {"Error": {"Code": "TransactionCanceledException", "Message": "conflict"}},
-                "TransactWriteItems",
-            )
-            exc.response = {"Error": {"Code": "TransactionCanceledException", "Message": "conflict"}}  # type: ignore[attr-defined]
+            exc = finance_history_commit.ClientError(body, "TransactWriteItems")
+            exc.response = body  # type: ignore[attr-defined]
             raise exc
         staged.append((key, dict(item)))
     for key, item in staged:

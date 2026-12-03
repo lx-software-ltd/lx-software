@@ -76,6 +76,13 @@ describe("HTTP API route cutover stages", () => {
     expect(ROUTE_STAGE).toBeLessThanOrEqual(FINAL_ROUTE_STAGE);
   });
 
+  test("partner finance history can page faster than the other partner reads", () => {
+    const history = ROUTES.find((route) => route.path === "/v1/partner/finance/history");
+    const finance = ROUTES.find((route) => route.path === "/v1/partner/finance");
+    expect(history?.throttle).toEqual({ ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 });
+    expect(finance?.throttle).toEqual({ ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10 });
+  });
+
   test("GET /health is the first registered route in every stage", () => {
     for (const routes of stages) {
       expect(routes[0]).toMatchObject({ path: "/health", methods: ["GET"], auth: "none" });

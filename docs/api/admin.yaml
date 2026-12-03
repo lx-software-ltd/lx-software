@@ -363,7 +363,10 @@ paths:
         - AdminBearerAuth: []
       responses:
         "200":
-          description: JSON object. Field names are snake_case.
+          description: >
+            JSON object. Field names are snake_case. revision is a consistent
+            read of the current sheet. baseline and resync versions use the
+            actor and time of the save that recorded them.
           content:
             application/json:
               schema:

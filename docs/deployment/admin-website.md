@@ -453,6 +453,8 @@ the `lxsoftware` stack. It is not a GitHub variable.
 
 ```bash
 curl -H "Authorization: Bearer lxpk_..." "$ADMIN_API_BASE_URL/v1/partner/finance"
+# History pages with limit (max 200). This route allows 10 requests per second.
+# baseline and resync versions use the actor and time of the save that recorded them.
 curl -H "Authorization: Bearer lxpk_..." \
   "$ADMIN_API_BASE_URL/v1/partner/finance/history?sheet=investments"
 curl -H "Authorization: Bearer lxpk_..." "$ADMIN_API_BASE_URL/v1/partner/lx-software/linkedin/posts"

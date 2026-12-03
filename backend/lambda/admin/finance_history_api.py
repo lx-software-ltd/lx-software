@@ -29,9 +29,12 @@ def finance_history_get_response(event: dict[str, Any]) -> dict[str, Any]:
     parsed = _read_query(qs)
     if isinstance(parsed, str):
         return _json_response(400, {"message": parsed})
+    cursor_error = _cursor_error(sheet, parsed)
+    if cursor_error:
+        return _json_response(400, {"message": cursor_error})
     table = records_table()
     items, cursor = _collect(table, sheet, parsed)
-    rev = _rev_of(_sheet_doc(table, sheet))
+    rev = _rev_of(_sheet_doc(table, sheet, consistent=True))
     body: dict[str, Any] = {
         "sheet": sheet,
         "revision": 0 if rev is None else rev,
@@ -92,6 +95,31 @@ def _read_query(qs: dict[str, Any]) -> dict[str, Any] | str:
     }
 
 
+def _cursor_error(sheet: str, query: dict[str, Any]) -> str | None:
+    cursor = query["cursor"]
+    if cursor is None:
+        return None
+    pk = cursor.get("pk")
+    sk = cursor.get("sk")
+    if not isinstance(pk, str) or not isinstance(sk, str) or not sk or pk != f"FINHIST#{sheet}":
+        return "cursor is not valid"
+    if not query["record_id"]:
+        return None
+    expected = f"FINHIST#{sheet}#{query['record_id']}"
+    gsi_sk = cursor.get("gsi1sk")
+    if cursor.get("gsi1pk") != expected or not isinstance(gsi_sk, str) or not gsi_sk:
+        return "cursor is not valid"
+    return None
+
+
+def _start_key(cursor: dict[str, Any], by_record: bool) -> dict[str, str]:
+    key = {"pk": str(cursor["pk"]), "sk": str(cursor["sk"])}
+    if by_record:
+        key["gsi1pk"] = str(cursor["gsi1pk"])
+        key["gsi1sk"] = str(cursor["gsi1sk"])
+    return key
+
+
 def _collect(table: Any, sheet: str, query: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     record_id = str(query["record_id"])
     by_record = bool(record_id)
@@ -102,17 +130,21 @@ def _collect(table: Any, sheet: str, query: dict[str, Any]) -> tuple[list[dict[s
     if after is not None:
         values[":sk"] = f"{after:010d}" if by_record else f"{after:010d}#\uffff"
         expression += f" AND {sk_name} > :sk"
-    start = query["cursor"]
+    want = int(query["limit"])
+    start = _start_key(query["cursor"], by_record) if isinstance(query["cursor"], dict) else None
     found: list[dict[str, Any]] = []
+    last_kept: dict[str, Any] | None = None
     for _page in range(50):
         kwargs: dict[str, Any] = {
             "KeyConditionExpression": expression,
             "ExpressionAttributeValues": values,
             "ScanIndexForward": query["order"] == "asc",
-            "Limit": int(query["limit"]),
+            "Limit": want - len(found) + 1,
         }
         if by_record:
             kwargs["IndexName"] = "gsi1"
+        else:
+            kwargs["ConsistentRead"] = True
         if start is not None:
             kwargs["ExclusiveStartKey"] = start
         result = table.query(**kwargs)
@@ -120,10 +152,12 @@ def _collect(table: Any, sheet: str, query: dict[str, Any]) -> tuple[list[dict[s
         last = result.get("LastEvaluatedKey")
         for item in batch:
             nested = _from_ddb_nested(item)
-            if isinstance(nested, dict) and _in_window(nested, str(query["since"]), str(query["until"])):
-                found.append(nested)
-            if len(found) == int(query["limit"]):
-                return found, _position(item)
+            if not isinstance(nested, dict) or not _in_window(nested, str(query["since"]), str(query["until"])):
+                continue
+            if len(found) == want:
+                return found, _position(last_kept) if last_kept is not None else None
+            found.append(nested)
+            last_kept = item
         if not last:
             return found, None
         start = last

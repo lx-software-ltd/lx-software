@@ -6,12 +6,14 @@ edits an older one. A delete drops the row from the sheet and keeps the versions
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
 from botocore.exceptions import ClientError
 from contract_constants import INCOME_RECORD_CATEGORIES
 from ddb_convert import _from_ddb_nested, _to_ddb_nested
+from finance_history_commit import CONFLICT_MESSAGE, PARTIAL_MESSAGE, FinanceSheetConflict, _commit, _error_code
 from finance_store import (
     _finance_sheet_ddb_key,
     _load_accounts_records,
@@ -22,6 +24,7 @@ from finance_store import (
     _load_liabilities_records,
     _load_pension_records,
     _load_savings_records,
+    _merge_accounts_last_updated,
 )
 from http_common import _log_event
 from timeutil import format_iso_millis, utc_now
@@ -37,14 +40,20 @@ SHEETS = (
     "allocations",
 )
 PERCENTS_ID = "__allocation-percents__"
-CONFLICT_MESSAGE = "The sheet changed while it was being saved. Reload and try again."
 _CHUNK = 99
 _ATTEMPTS = 3
 _ID_FIELD = {slug: "expenseId" if slug == "allocations" else "id" for slug in SHEETS}
-
-
-class FinanceSheetConflict(RuntimeError):
-    """Another save won the revision check."""
+_RECORD_LABEL = {
+    "income": "incomeRecords",
+    "expenses": "expenseRecords",
+    "investments": "investmentRecords",
+    "savings": "savingsRecords",
+    "pension": "pensionRecords",
+    "accounts": "accountRecords",
+    "liabilities": "liabilityRecords",
+    "allocations": "allocationRecords",
+}
+Rebuild = Callable[[list[dict[str, Any]]], list[dict[str, Any]]]
 
 
 def save_finance_sheet(
@@ -56,16 +65,38 @@ def save_finance_sheet(
     actor: str,
     source: str,
     request_id: str = "",
+    rebuild: Rebuild | None = None,
 ) -> bool:
-    """Write the sheet. Return False when a bank sync loses the revision race."""
-    for _attempt in range(_ATTEMPTS):
+    """Write the sheet.
+
+    A lost revision check is not retried: the caller's list would overwrite the
+    newer sheet. A transient transaction conflict is retried. ``rebuild`` is
+    called with the rows just loaded, and those retries use its result. Bank
+    sync uses that so a concurrent edit of another field survives. Return False
+    when a bank sync still cannot land. A partial chunk raises even for bank sync.
+    """
+    failure: FinanceSheetConflict | None = None
+    for attempt in range(_ATTEMPTS):
         try:
-            _save_once(table, slug, records, extra, actor, source, request_id)
+            _save_once(table, slug, records, extra, actor, source, request_id, rebuild)
             return True
-        except FinanceSheetConflict:
-            _log_event("warning", tag="finance_sheet_conflict", sheet=slug, source=source)
-    if source == "bank-sync":
+        except FinanceSheetConflict as exc:
+            failure = exc
+            _log_event(
+                "warning",
+                tag="finance_sheet_conflict",
+                sheet=slug,
+                source=source,
+                transient=exc.transient,
+                partial=exc.partial,
+            )
+            can_retry = (exc.transient or rebuild is not None) and not exc.partial
+            if not can_retry or attempt + 1 == _ATTEMPTS:
+                break
+    if failure is not None and source == "bank-sync" and not failure.partial:
         return False
+    if failure is not None:
+        raise failure
     raise FinanceSheetConflict(CONFLICT_MESSAGE)
 
 
@@ -77,11 +108,18 @@ def _save_once(
     actor: str,
     source: str,
     request_id: str,
+    rebuild: Rebuild | None,
 ) -> None:
     id_field = _ID_FIELD[slug]
     doc = _sheet_doc(table, slug)
     rev = _rev_of(doc)
-    stored = _tagged(_load_rows(table, slug), _stored_percents(doc), id_field)
+    loaded = _load_rows(table, slug)
+    if rebuild is not None:
+        records = rebuild(loaded)
+    duplicate = _duplicate_record_id(slug, records, id_field)
+    if duplicate:
+        raise ValueError(duplicate)
+    stored = _tagged(loaded, _stored_percents(doc), id_field)
     incoming = _tagged(list(records), _incoming_percents(extra), id_field)
     history = _all_versions(table, slug) if rev is None else []
     base = rev if rev is not None else 0
@@ -93,12 +131,14 @@ def _save_once(
         if gap:
             layers.append(("resync", gap))
     changed = _diff(stored, incoming, id_field)
+    progressed = False
     if rev is None and not history and changed and stored:
-        _write_baselines(table, slug, stored, id_field, actor, source, request_id)
+        progressed = _write_baselines(table, slug, stored, id_field, actor, source, request_id)
     if changed:
         layers.append((source, changed))
     if not layers:
-        _commit(table, [_state_op(slug, records, extra, rev, rev)])
+        stamp = base if rev is None and history else rev
+        _commit(table, [_state_op(slug, records, extra, stamp, rev)])
         return
     rev_now = base
     expected = rev
@@ -109,15 +149,23 @@ def _save_once(
             offset += len(chunk)
             rev_now += 1
             last = index == len(layers) - 1 and offset >= len(events)
-            written_records = records if last else _untag(_apply(stored, chunk, id_field), id_field)[0]
-            written_extra = extra if last else _untag(_apply(stored, chunk, id_field), id_field)[1]
-            if not last:
-                stored = _apply(stored, chunk, id_field)
+            if last:
+                written_records, written_extra = records, extra
+            else:
+                applied = _apply(stored, chunk, id_field)
+                written_records, written_extra = _untag(applied, id_field)
+                stored = applied
             ops = [_state_op(slug, written_records, written_extra, rev_now, expected)]
             changed_at = format_iso_millis(utc_now())
             for event in chunk:
                 ops.append(_version_op(slug, rev_now, event, actor, layer_source, request_id, changed_at))
-            _commit(table, ops)
+            try:
+                _commit(table, ops)
+            except FinanceSheetConflict as exc:
+                if progressed:
+                    raise FinanceSheetConflict(PARTIAL_MESSAGE, transient=exc.transient, partial=True) from exc
+                raise
+            progressed = True
             expected = rev_now
 
 
@@ -140,8 +188,11 @@ def _load_rows(table: Any, slug: str) -> list[dict[str, Any]]:
     return _load_allocation_stored_records(table)
 
 
-def _sheet_doc(table: Any, slug: str) -> dict[str, Any] | None:
-    item = table.get_item(Key=_finance_sheet_ddb_key(slug)).get("Item")
+def _sheet_doc(table: Any, slug: str, *, consistent: bool = False) -> dict[str, Any] | None:
+    kwargs: dict[str, Any] = {"Key": _finance_sheet_ddb_key(slug)}
+    if consistent:
+        kwargs["ConsistentRead"] = True
+    item = table.get_item(**kwargs).get("Item")
     if not item:
         return None
     payload = {key: value for key, value in item.items() if key not in ("pk", "sk")}
@@ -275,16 +326,19 @@ def _write_baselines(
     actor: str,
     source: str,
     request_id: str,
-) -> None:
+) -> bool:
     changed_at = format_iso_millis(utc_now())
+    wrote = False
     for row in stored:
         event = {"action": "baseline", "recordId": _row_id(row, id_field), "record": dict(row)}
         item = _version_item(slug, 0, event, actor, source, request_id, changed_at)
         try:
             table.put_item(Item=item, ConditionExpression="attribute_not_exists(pk)")
+            wrote = True
         except ClientError as exc:
             if _error_code(exc) != "ConditionalCheckFailedException":
                 raise
+    return wrote
 
 
 def _state_op(
@@ -354,40 +408,20 @@ def _version_item(
     return nested if isinstance(nested, dict) else item
 
 
-def _commit(table: Any, ops: list[dict[str, Any]]) -> None:
-    writer = getattr(table, "transact_write", None)
-    if callable(writer):
-        try:
-            writer(ops)
-        except ClientError as exc:
-            if _error_code(exc) in ("TransactionCanceledException", "ConditionalCheckFailedException"):
-                raise FinanceSheetConflict(CONFLICT_MESSAGE) from exc
-            raise
-        return
-    _commit_dynamo(table, ops)
-
-
-def _commit_dynamo(table: Any, ops: list[dict[str, Any]]) -> None:
-    from boto3.dynamodb.types import TypeSerializer
-    from config import records_table_name
-
-    serializer = TypeSerializer()
-    transact = []
-    for op in ops:
-        put: dict[str, Any] = {
-            "TableName": records_table_name(),
-            "Item": {key: serializer.serialize(value) for key, value in op["item"].items()},
-            "ConditionExpression": op["condition"],
-        }
-        if op.get("values"):
-            put["ExpressionAttributeValues"] = {key: serializer.serialize(value) for key, value in op["values"].items()}
-        transact.append({"Put": put})
-    try:
-        table.meta.client.transact_write_items(TransactItems=transact)
-    except ClientError as exc:
-        if _error_code(exc) in ("TransactionCanceledException", "ConditionalCheckFailedException"):
-            raise FinanceSheetConflict(CONFLICT_MESSAGE) from exc
-        raise
+def _duplicate_record_id(slug: str, records: list[dict[str, Any]], id_field: str) -> str | None:
+    seen: set[str] = set()
+    label = _RECORD_LABEL[slug]
+    for index, row in enumerate(records):
+        if not isinstance(row, dict):
+            continue
+        raw = row.get(id_field)
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        record_id = raw.strip()
+        if record_id in seen:
+            return f"{label}[{index}].{id_field} is duplicated"
+        seen.add(record_id)
+    return None
 
 
 def _all_versions(table: Any, slug: str) -> list[dict[str, Any]]:
@@ -410,11 +444,51 @@ def _all_versions(table: Any, slug: str) -> list[dict[str, Any]]:
             return rows
 
 
-def _error_code(exc: ClientError) -> str:
-    response = getattr(exc, "response", None)
-    if not isinstance(response, dict):
-        return ""
-    error = response.get("Error")
-    if not isinstance(error, dict):
-        return ""
-    return str(error.get("Code") or "")
+def store_synced_balances(table: Any, updated_values: dict[str, float], results: list[dict[str, Any]]) -> None:
+    """Apply bank balances onto the accounts sheet as it stands now.
+
+    A lost race retries from a fresh read, so an edit to another field is kept.
+    When the save still fails, the accounts this sync tried to update are errors.
+    """
+    seen: set[str] = set(updated_values)
+
+    def rebuild(stored: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        merged_rows: list[dict[str, Any]] = []
+        seen.clear()
+        for record in stored:
+            updated = dict(record)
+            record_id = record.get("id")
+            if isinstance(record_id, str) and record_id in updated_values:
+                updated["recordedValue"] = updated_values[record_id]
+                seen.add(record_id)
+            updated.pop("lastUpdated", None)
+            merged_rows.append(updated)
+        return _merge_accounts_last_updated(merged_rows, stored)
+
+    message = "accounts sheet changed during sync"
+    try:
+        saved = save_finance_sheet(
+            table,
+            "accounts",
+            [],
+            actor="system:bank-sync",
+            source="bank-sync",
+            rebuild=rebuild,
+        )
+    except FinanceSheetConflict as exc:
+        saved = False
+        message = str(exc)
+    except ValueError as exc:
+        saved = False
+        message = str(exc)
+    if saved:
+        for result in results:
+            record_id = result.get("accountRecordId")
+            if result.get("status") == "ok" and record_id in updated_values and record_id not in seen:
+                result["status"] = "error"
+                result["message"] = "Accounts-sheet record not found"
+        return
+    for result in results:
+        if result.get("status") == "ok" and result.get("accountRecordId") in updated_values:
+            result["status"] = "error"
+            result["message"] = message
