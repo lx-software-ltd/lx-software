@@ -16,7 +16,7 @@ import { useExpandedRecord } from "../../hooks/useExpandedRecord";
 import { useBoardPipeline, useBoardSequence } from "../../hooks/useBoardPipeline";
 import { getAdminApiErrorMessage } from "../../lib/apiAdminClient";
 import type { BoardProspect, BoardProspectWrite, BoardSequenceStep } from "../../lib/boardModel";
-import { matchesProspectStage } from "../../lib/board/prospectList";
+import { matchesProspectDistrict, matchesProspectStage } from "../../lib/board/prospectList";
 import { BOARD_STAFF_PROSPECT_STAGES, BOARD_STAFF_PROSPECT_TYPES } from "../../lib/contracts/generated";
 
 function errorText(err: unknown): string | null {
@@ -28,6 +28,7 @@ const COLUMNS = [
   { key: "name", header: "Name" },
   { key: "type", header: "Type", priority: "secondary" as const },
   { key: "district", header: "District", priority: "secondary" as const },
+  { key: "neighbour", header: "Neighbourhood", priority: "secondary" as const },
   { key: "stage", header: "Stage" },
   { key: "score", header: "Score", priority: "secondary" as const },
 ] as const;
@@ -67,10 +68,10 @@ export function BoardPipelineSection() {
     return pipeline.prospects.filter((p) => {
       if (!matchesProspectStage(p.stage, stage)) return false;
       if (ptype && p.type !== ptype) return false;
-      if (district && (p.district || "").toLowerCase() !== district.toLowerCase()) return false;
+      if (!matchesProspectDistrict(p.district, district, p.neighbour)) return false;
       if (min !== null && !Number.isNaN(min) && (p.score ?? 0) < min) return false;
       if (!q) return true;
-      return [p.name, p.district, p.website, p.stage].join(" ").toLowerCase().includes(q);
+      return [p.name, p.district, p.neighbour, p.website, p.stage].join(" ").toLowerCase().includes(q);
     });
   }, [pipeline.prospects, stage, ptype, district, scoreMin, filter]);
 
@@ -211,6 +212,7 @@ export function BoardPipelineSection() {
               </AdminCell>
               <AdminCell column="type">{p.type}</AdminCell>
               <AdminCell column="district">{p.district}</AdminCell>
+              <AdminCell column="neighbour">{p.neighbour || "—"}</AdminCell>
               <AdminCell column="stage">{p.stage}</AdminCell>
               <AdminCell column="score">{p.score ?? "—"}</AdminCell>
             </AdminExpandableRow>
@@ -399,7 +401,8 @@ function ProspectEditor({
   return (
     <div>
       <p className="small mb-2">
-        {prospect.type} · {prospect.district} · {prospect.stage} · score {prospect.score ?? "—"}
+        {prospect.type} · {prospect.district}
+        {prospect.neighbour ? ` · ${prospect.neighbour}` : ""} · {prospect.stage} · score {prospect.score ?? "—"}
       </p>
       <p className="small mb-2">{prospect.fitNote || "No fit note yet."}</p>
       <p className="small mb-2">

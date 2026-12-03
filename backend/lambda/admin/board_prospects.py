@@ -14,6 +14,7 @@ import board_hk
 import board_opendata
 import board_pii
 import board_prospect_identity
+import board_prospect_neighbour
 import board_store
 from board_prospect_identity import UpsertOutcome, dedupe_key, e164_phone, is_public_mailbox_domain, registrable_domain
 from contract_constants import BOARD_STAFF_PROSPECT_STAGES, BOARD_STAFF_PROSPECT_TYPES
@@ -93,6 +94,7 @@ def upsert(
     phone = e164_phone(phone)
     email = board_pii.normalize_email(email)
     place_id = str(place_id or "").strip()
+    district_input = district
     district = _district(district, " ".join(str((raw or {}).get("address") or "")))
     existing_id = board_prospect_identity.existing_prospect_id(
         table,
@@ -135,6 +137,9 @@ def upsert(
             "name": display,
             "type": ptype,
             "district": district,
+            "neighbour": board_prospect_neighbour.stored_neighbour(
+                district_input, district, raw, str(row.get("neighbour") or "")
+            ),
             "source": str(source or row.get("source") or "")[:40],
             "website": website,
             "phone": phone or str(row.get("phone") or ""),
@@ -504,6 +509,7 @@ def public_row(row: dict[str, Any], *, duplicates: list[dict[str, Any]] | None =
         "name": row.get("name"),
         "type": row.get("type"),
         "district": row.get("district"),
+        "neighbour": board_prospect_neighbour.neighbour_label(row),
         "stage": row.get("stage"),
         "source": row.get("source"),
         "website": row.get("website"),
@@ -587,12 +593,6 @@ def open_data_rows(table: Any, kind: str, district: str = "") -> list[dict[str, 
         if len(out) >= 40:
             break
     return out
-
-
-def _num(value: Any | None) -> float:
-    if value is None:
-        raise TypeError("expected a number")
-    return float(value)
 
 
 def _whole(value: Any | None) -> int:
