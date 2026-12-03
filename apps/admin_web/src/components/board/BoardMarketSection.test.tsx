@@ -1,7 +1,7 @@
 import { fireEvent, render as rtlRender, screen, type RenderResult } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import type { BoardWatch } from "../../lib/boardModel";
+import type { BoardChangeNote, BoardWatch } from "../../lib/boardModel";
 import { BoardMarketSection } from "./BoardMarketSection";
 
 function render(ui: React.ReactElement): RenderResult {
@@ -34,11 +34,23 @@ const watches: BoardWatch[] = [
   },
 ];
 
+const changes: BoardChangeNote[] = [
+  {
+    changeId: "chg-1",
+    watchId: "watch-1",
+    url: "https://kiztopia.example/pricing",
+    kind: "pricing",
+    summary: "Saturday class price rose from $280 to $320.",
+    beforeDigest: "Saturday class $280",
+    afterDigest: "Saturday class $320",
+  },
+];
+
 vi.mock("../../hooks/useBoardMarket", () => ({
   useBoardMarket: () => ({
     watches,
     latestBrief: null,
-    changes: [],
+    changes,
     isLoading: false,
     isError: false,
     error: null,
@@ -91,5 +103,22 @@ describe("BoardMarketSection page links", () => {
     render(<BoardMarketSection />);
     fireEvent.click(screen.getByText("Kiztopia"));
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
+  });
+
+  it("opens a change-note address in a new tab and marks the changed words", () => {
+    render(<BoardMarketSection />);
+    expectNewTab("https://kiztopia.example/pricing", "https://kiztopia.example/pricing");
+    fireEvent.click(screen.getByText("Before / after digest"));
+    const before = screen.getByLabelText("Before");
+    const after = screen.getByLabelText("After");
+    expect(before).toHaveTextContent("Saturday class $280");
+    expect(after).toHaveTextContent("Saturday class $320");
+    const removed = before.querySelector("[data-change='removed']");
+    const added = after.querySelector("[data-change='added']");
+    expect(removed).toHaveTextContent("$280");
+    expect(removed).toHaveClass("bg-danger");
+    expect(added).toHaveTextContent("$320");
+    expect(added).toHaveClass("bg-success");
+    expect(before.querySelector("[data-change]")?.textContent).toBe("$280");
   });
 });

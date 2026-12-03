@@ -1,5 +1,10 @@
 /* Executive Board */
 
+.board-change-digest {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .board-tools-matrix th:first-child,
 .board-tools-matrix td:first-child {
   position: sticky;

@@ -21,6 +21,7 @@ import { useBoardMarket } from "../../hooks/useBoardMarket";
 import { useBoardTask, useBoardTasks } from "../../hooks/useBoardTasks";
 import { getAdminApiErrorMessage } from "../../lib/apiAdminClient";
 import type { BoardWatch, BoardWatchWrite } from "../../lib/boardModel";
+import { highlightChangeText, type ChangeHighlightSegment } from "../../lib/board/changeHighlight";
 import { BOARD_CATALOG_DISTRICTS, BOARD_STAFF_WATCH_KINDS } from "../../lib/contracts/generated";
 
 function errorText(err: unknown): string | null {
@@ -80,6 +81,35 @@ function WatchPageLinks({ urls }: { readonly urls: readonly string[] }) {
         </span>
       ))}
     </>
+  );
+}
+
+function ChangeDigest({
+  text,
+  segments,
+  tone,
+}: {
+  readonly text: string;
+  readonly segments: readonly ChangeHighlightSegment[];
+  readonly tone: "before" | "after";
+}) {
+  const panel = tone === "before" ? "bg-danger-subtle text-danger-emphasis" : "bg-success-subtle text-success-emphasis";
+  const mark = tone === "before" ? "bg-danger text-white" : "bg-success text-white";
+  const kind = tone === "before" ? "removed" : "added";
+  return (
+    <pre className={`board-change-digest small p-2 mb-0 ${panel}`} aria-label={tone === "before" ? "Before" : "After"}>
+      {text
+        ? segments.map((segment, index) =>
+            segment.kind === kind ? (
+              <span key={index} className={mark} data-change={kind}>
+                {segment.text}
+              </span>
+            ) : (
+              <span key={index}>{segment.text}</span>
+            ),
+          )
+        : "(empty)"}
+    </pre>
   );
 }
 
@@ -477,25 +507,28 @@ export function BoardMarketSection() {
             </p>
           ) : (
             <ol className="list-unstyled mb-0">
-              {market.changes.map((change) => (
-                <li key={change.changeId} className="border-bottom py-2">
-                  <div className="small text-muted">
-                    {change.kind} · {change.url}
-                  </div>
-                  <div>{change.summary}</div>
-                  <details className="small mt-1">
-                    <summary>Before / after digest</summary>
-                    <div className="row g-2 mt-1">
-                      <div className="col-md-6">
-                        <pre className="small bg-light p-2">{change.beforeDigest || "(empty)"}</pre>
-                      </div>
-                      <div className="col-md-6">
-                        <pre className="small bg-light p-2">{change.afterDigest || "(empty)"}</pre>
-                      </div>
+              {market.changes.map((change) => {
+                const highlighted = highlightChangeText(change.beforeDigest ?? "", change.afterDigest ?? "");
+                return (
+                  <li key={change.changeId} className="border-bottom py-2">
+                    <div className="small text-muted">
+                      {change.kind} · {change.url ? <WatchPageLink url={change.url} /> : "—"}
                     </div>
-                  </details>
-                </li>
-              ))}
+                    <div>{change.summary}</div>
+                    <details className="small mt-1">
+                      <summary>Before / after digest</summary>
+                      <div className="row g-2 mt-1">
+                        <div className="col-md-6">
+                          <ChangeDigest text={change.beforeDigest ?? ""} segments={highlighted.before} tone="before" />
+                        </div>
+                        <div className="col-md-6">
+                          <ChangeDigest text={change.afterDigest ?? ""} segments={highlighted.after} tone="after" />
+                        </div>
+                      </div>
+                    </details>
+                  </li>
+                );
+              })}
             </ol>
           )}
         </div>
