@@ -6,7 +6,6 @@ import {
   useBoardWhatsAppConnect,
   useBoardWhatsAppSync,
   type BoardMessageStatus,
-  type BoardWhatsAppSyncStep,
 } from "../../hooks/useBoardMessages";
 import { loadFacebookSdk, startWhatsAppSignup, type FacebookSdk } from "../../lib/board/metaSignup";
 
@@ -37,7 +36,6 @@ type Props = {
 
 export function BoardMessagesConnections({ errorText }: Props) {
   const status = useBoardMessageStatus();
-  const page = useBoardPageSubscribe();
   const data = status.data;
 
   return (
@@ -50,20 +48,36 @@ export function BoardMessagesConnections({ errorText }: Props) {
           </div>
           <div className="col-12 col-lg-5">
             <h3 className="h6">Facebook and Instagram</h3>
-            <p className="small text-muted mb-2">
-              Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again.
-            </p>
-            <button type="button" className="btn btn-sm btn-outline-primary" disabled={page.isPending} onClick={() => page.mutate()}>
-              Subscribe Page
-            </button>
-            {page.isSuccess ? <span className="small text-success ms-2">Subscribed.</span> : null}
-            {page.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(page.error)}</p> : null}
+            <PageSubscribe errorText={errorText} already={Boolean(data?.pageSubscribed)} />
             <LastDeliveries deliveries={data?.lastDelivery} />
           </div>
         </div>
         {status.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(status.error)}</p> : null}
       </div>
     </div>
+  );
+}
+
+function PageSubscribe({ errorText, already }: Props & { readonly already: boolean }) {
+  const page = useBoardPageSubscribe();
+  const subscribed = already || page.isSuccess;
+  return (
+    <>
+      <p className="small text-muted mb-2">
+        {subscribed
+          ? "This Page is subscribed, so its messages, replies and comments are delivered."
+          : "Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again."}
+      </p>
+      <button
+        type="button"
+        className={`btn btn-sm ${subscribed ? "btn-outline-secondary" : "btn-outline-primary"}`}
+        disabled={page.isPending || subscribed}
+        onClick={() => page.mutate()}
+      >
+        Subscribe Page
+      </button>
+      {page.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(page.error)}</p> : null}
+    </>
   );
 }
 
@@ -108,20 +122,10 @@ function WhatsAppPanel({ whatsapp, errorText }: Props & { readonly whatsapp: Boa
   );
 }
 
-function syncStep(
-  contacts: BoardWhatsAppSyncStep | undefined,
-  history: BoardWhatsAppSyncStep | undefined,
-): BoardWhatsAppSyncStep | undefined {
-  if (contacts?.error) return contacts;
-  if (history?.error) return history;
-  return undefined;
-}
-
 function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: BoardMessageStatus["whatsapp"] }) {
   const sync = useBoardWhatsAppSync();
   const [confirming, setConfirming] = useState(false);
-  const { done, startedAt, contacts, history } = whatsapp.sync;
-  const stepError = syncStep(contacts, history)?.error;
+  const { done, startedAt } = whatsapp.sync;
 
   if (done) {
     return (
@@ -136,7 +140,6 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
       <button type="button" className="btn btn-sm btn-outline-primary" disabled={sync.isPending} onClick={() => setConfirming(true)}>
         {startedAt ? "Retry history import" : "Import history"}
       </button>
-      {stepError && !sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">Last attempt: {stepError}</p> : null}
       {sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(sync.error)}</p> : null}
       <ConfirmDialog
         open={confirming}

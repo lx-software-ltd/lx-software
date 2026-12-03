@@ -108,16 +108,22 @@ const messages = [
   },
 ];
 
+const pageSubscribed = true;
+
 let whatsapp = {
-  connected: false,
-  phoneNumberId: "",
-  wabaId: "",
-  displayPhoneNumber: "",
-  verifiedName: "",
-  onBusinessApp: null as boolean | null,
+  connected: true,
+  phoneNumberId: "222",
+  wabaId: "111",
+  displayPhoneNumber: "+852 9446 0861",
+  verifiedName: "Siu Tin Dei",
+  onBusinessApp: true as boolean | null,
   historyDeclined: false,
   disconnectedAt: "",
-  sync: { done: false } as { startedAt?: string; done: boolean; contacts?: { ok: boolean }; history?: { ok: boolean } },
+  sync: {
+    startedAt: "2026-12-02T15:23:00.000Z",
+    done: false,
+    history: { ok: false, error: "Meta Graph 400: phone numbers not onboarded" },
+  } as { startedAt?: string; done: boolean; contacts?: { ok: boolean }; history?: { ok: boolean; error?: string } },
 };
 
 export function handleMessages(ctx: MockCtx): Response | null {
@@ -134,13 +140,20 @@ export function handleMessages(ctx: MockCtx): Response | null {
       configured: true,
       pageSet: true,
       whatsappSet: whatsapp.connected,
+      pageSubscribed,
       unreadCount: threads.filter((thread) => thread.unread).length,
       lastDelivery: {
         page: "2026-11-17T03:00:00.000Z",
         instagram: "2026-11-17T08:00:00.000Z",
         whatsapp: "2026-11-18T08:00:00.000Z",
       },
-      whatsapp,
+      whatsapp: {
+        ...whatsapp,
+        sync: {
+          ...whatsapp.sync,
+          history: whatsapp.sync.history ? { ok: whatsapp.sync.history.ok } : undefined,
+        },
+      },
     });
   }
   if (path === `${prefix}/whatsapp/connect` && ctx.method === "POST") {

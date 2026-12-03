@@ -48,6 +48,7 @@ def _connect_page() -> dict[str, Any]:
         result = board_meta.graph("POST", f"{page}/subscribed_apps", params={"subscribed_fields": fields})
     except board_meta.MetaError as exc:
         return _json_response(exc.status or 502, {"message": str(exc)})
+    board_meta_inbox.remember_page_subscribed(board_store.records_table())
     return _json_response(200, {"ok": True, "fields": fields.split(","), "result": result})
 
 

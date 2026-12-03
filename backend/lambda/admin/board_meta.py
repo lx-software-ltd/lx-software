@@ -231,15 +231,15 @@ def reset_caches_for_tests() -> None:
     board_meta_token.reset_caches()
 
 
-def status_summary(table: Any) -> dict[str, Any]:
-    threads = board_store.list_meta_threads(table) if table is not None else []
-    unread = sum(1 for t in threads if t.get("unread"))
+def status_summary(table: Any, threads: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    if threads is None:
+        threads = board_store.list_meta_threads(table) if table is not None else []
     return {
         "configured": configured(),
         "pageSet": bool(page_id()),
         "whatsappSet": bool(wa_phone_id()),
         "threadCount": len(threads),
-        "unreadCount": unread,
+        "unreadCount": sum(1 for t in threads if t.get("unread")),
         "adsDailyCapUsd": ads_caps(None)[0],
         "adsMonthlyCapUsd": ads_caps(None)[1],
     }

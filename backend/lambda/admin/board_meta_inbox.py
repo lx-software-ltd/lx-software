@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from typing import Any
 
 import board_meta
@@ -201,14 +202,72 @@ def _hidden(value: Any, placeholder: str) -> str:
 
 
 def status(table: Any) -> dict[str, Any]:
-    import board_meta_store
     import board_meta_whatsapp
 
-    summary = board_meta.status_summary(table)
-    summary["lastDelivery"] = board_meta_store.last_inbound(table)
-    whatsapp = board_meta_whatsapp.status(table)
+    threads = board_store.list_meta_threads(table)
+    summary = board_meta.status_summary(table, threads)
+    summary["lastDelivery"] = board_meta_store.delivery_times(table, threads)
+    whatsapp = _without_sync_errors(board_meta_whatsapp.status(table))
     summary["whatsapp"] = _hide_stale_disconnect(whatsapp, summary["lastDelivery"].get("whatsapp"))
+    summary["pageSubscribed"] = page_subscribed(table)
     return summary
+
+
+def _without_sync_errors(whatsapp: dict[str, Any]) -> dict[str, Any]:
+    """A saved import failure stays in the record. The status read does not repeat its text."""
+    sync = whatsapp.get("sync")
+    if not isinstance(sync, dict):
+        return whatsapp
+    quiet: dict[str, Any] = {}
+    for key, value in sync.items():
+        if isinstance(value, dict) and "error" in value:
+            quiet[key] = {item: value[item] for item in value if item != "error"}
+        else:
+            quiet[key] = value
+    return {**whatsapp, "sync": quiet}
+
+
+_PAGE_SUB = "meta:page-subscribed"
+_PAGE_CHECK: dict[str, tuple[float, bool]] = {}
+
+
+def reset_page_subscription_check() -> None:
+    _PAGE_CHECK.clear()
+
+
+def remember_page_subscribed(table: Any) -> None:
+    board_store.put_cache(table, _PAGE_SUB, {"ok": True}, ttl_seconds=3650 * 86400)
+    _PAGE_CHECK.clear()
+
+
+def page_subscribed(table: Any) -> bool:
+    """True after this app subscribed the Page, or after Meta says it already is.
+
+    The Meta answer is remembered in this process. The status read does not write it.
+    """
+    payload = (board_store.get_cache(table, _PAGE_SUB) or {}).get("payload") or {}
+    if payload.get("ok") is True:
+        return True
+    now = time.time()
+    cached = _PAGE_CHECK.get("at")
+    if cached and now < cached[0]:
+        return cached[1]
+    answer = _ask_page_subscribed()
+    if answer is None:
+        return False
+    _PAGE_CHECK["at"] = (now + (3600 if answer else 600), answer)
+    return answer
+
+
+def _ask_page_subscribed() -> bool | None:
+    page = board_meta.page_id()
+    if not page:
+        return False
+    try:
+        rows = board_meta.graph_pages("GET", f"{page}/subscribed_apps", {}, limit=20)
+    except board_meta.MetaError:
+        return None
+    return bool(rows)
 
 
 def _hide_stale_disconnect(whatsapp: dict[str, Any], last_whatsapp: Any) -> dict[str, Any]:

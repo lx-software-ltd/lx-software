@@ -21,10 +21,8 @@ _LAST_INBOUND_TTL = 3650 * 86400
 
 
 def inbound_stamp(thread: dict[str, Any]) -> str:
-    at = str(thread.get("lastInboundAt") or "")
-    if not at and str(thread.get("lastDirection") or "") != "out":
-        at = str(thread.get("lastMessageAt") or "")
-    return at
+    """Inbound time, or the thread time when an older row never stored one."""
+    return str(thread.get("lastInboundAt") or thread.get("lastMessageAt") or "")
 
 
 def _inbound_payload(table: Any) -> dict[str, Any]:
@@ -64,17 +62,32 @@ def refresh_last_inbound(table: Any) -> None:
         board_store.put_cache(table, _LAST_INBOUND, payload, ttl_seconds=_LAST_INBOUND_TTL)
 
 
-def last_inbound(table: Any) -> dict[str, str | None]:
-    """Stored message time. A channel with no row yet falls back to the webhook note."""
+def delivery_times(table: Any, threads: list[dict[str, Any]]) -> dict[str, str | None]:
+    """Latest time on the threads already loaded, then the stored note, then the webhook note."""
+    latest = {name: "" for name in _INBOUND_CHANNELS}
+    for thread in threads:
+        channel = str(thread.get("channel") or "")
+        if channel not in latest:
+            continue
+        at = inbound_stamp(thread)
+        if at > latest[channel]:
+            latest[channel] = at
     current = _inbound_payload(table)
     out: dict[str, str | None] = {}
     for name in _INBOUND_CHANNELS:
-        at = str(current.get(name) or "")
+        at = latest[name]
+        remembered = str(current.get(name) or "")
+        if remembered > at:
+            at = remembered
         if not at:
             note = (board_store.get_cache(table, f"meta:webhook:{name}") or {}).get("payload") or {}
             at = str(note.get("at") or "")
         out[name] = at or None
     return out
+
+
+def last_inbound(table: Any) -> dict[str, str | None]:
+    return delivery_times(table, [])
 
 
 

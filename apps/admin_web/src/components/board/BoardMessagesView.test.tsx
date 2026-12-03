@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   connectError: null as Error | null,
   whatsapp: {} as Record<string, unknown>,
   lastDelivery: {} as BoardMessageStatus["lastDelivery"],
+  pageSubscribed: false,
 }));
 
 const idle = { isPending: false, isSuccess: false, error: null };
@@ -77,7 +78,15 @@ vi.mock("../../hooks/useBoardMessages", () => ({
   }),
   useBoardMessageStatus: () => ({
     error: null,
-    data: { configured: true, pageSet: true, whatsappSet: true, unreadCount: 1, lastDelivery: mocks.lastDelivery, whatsapp: mocks.whatsapp } as unknown as BoardMessageStatus,
+    data: {
+      configured: true,
+      pageSet: true,
+      whatsappSet: true,
+      unreadCount: 1,
+      lastDelivery: mocks.lastDelivery,
+      pageSubscribed: mocks.pageSubscribed,
+      whatsapp: mocks.whatsapp,
+    } as unknown as BoardMessageStatus,
   }),
   useBoardMessageRead: () => ({ ...idle, mutate: mocks.read }),
   useBoardWhatsAppConnect: () => ({ ...idle, error: mocks.connectError, mutate: mocks.connect, reset: mocks.resetConnect }),
@@ -118,6 +127,7 @@ describe("BoardMessagesView", () => {
     mocks.connectError = null;
     mocks.whatsapp = { ...connected };
     mocks.lastDelivery = {};
+    mocks.pageSubscribed = false;
     // Newer Node versions define their own localStorage, which hides jsdom's.
     stored.clear();
     Object.defineProperty(window, "localStorage", {
@@ -183,14 +193,15 @@ describe("BoardMessagesView", () => {
     expect(mocks.sync).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a retry when a step of the import failed, and keeps the saved reason", () => {
+  it("offers a retry when a step of the import failed, and leaves the saved error off the screen", () => {
     mocks.whatsapp = {
       ...connected,
       sync: { startedAt: "2026-11-18T09:00:00.000Z", done: false, history: { ok: false, error: "Meta refused the history request" } },
     };
     renderView();
     expect(screen.getByRole("button", { name: "Retry history import" })).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Last attempt: Meta refused the history request");
+    expect(screen.queryByText(/Meta refused the history request/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last attempt/)).not.toBeInTheDocument();
   });
 
   it("keeps a refused connect and a closed WhatsApp window on screen", async () => {
@@ -255,5 +266,14 @@ describe("BoardMessagesView", () => {
     renderView();
     fireEvent.click(screen.getByRole("button", { name: "Subscribe Page" }));
     expect(mocks.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("greys out Subscribe Page when the Page is already subscribed", () => {
+    mocks.pageSubscribed = true;
+    renderView();
+    const button = screen.getByRole("button", { name: "Subscribe Page" });
+    expect(button).toBeDisabled();
+    expect(button.className).toContain("btn-outline-secondary");
+    expect(screen.getByText(/This Page is subscribed/)).toBeInTheDocument();
   });
 });
