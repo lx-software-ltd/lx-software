@@ -289,6 +289,24 @@ describe("mockAdminFetch", () => {
     expect(next.watch.district).toBeUndefined();
   });
 
+  it("serves the Finding Alpha book and accepts an expense", async () => {
+    const book = await mockAdminFetch("/v1/admin/findingalpha");
+    expect(book.ok).toBe(true);
+    const bookBody = (await book.json()) as { data: { lines: { id: string; type: string }[] } };
+    expect(bookBody.data.lines.map((line) => line.id)).toEqual(["fa-1", "fa-2"]);
+
+    const saved = await mockAdminFetch("/v1/admin/findingalpha", {
+      method: "PUT",
+      body: JSON.stringify({
+        ...bookBody.data,
+        lines: bookBody.data.lines.filter((line) => line.type === "expenditure"),
+      }),
+    });
+    expect(saved.ok).toBe(true);
+    const next = (await saved.json()) as { data: { lines: { id: string }[] } };
+    expect(next.data.lines.map((line) => line.id)).toEqual(["fa-2"]);
+  });
+
   it("serves the Evolve Sprouts book and refuses edits", async () => {
     const book = await mockAdminFetch("/v1/admin/evolvesprouts");
     expect(book.ok).toBe(true);
@@ -336,9 +354,13 @@ describe("mockAdminFetch", () => {
     const lx = await mockAdminFetch("/v1/admin/lx-software");
     const lxBody = (await lx.json()) as { data: { lines: { id: string }[] } };
     expect(lxBody.data.lines.map((line) => line.id)).toEqual(["lx-1"]);
-    const alpha = await mockAdminFetch("/v1/admin/finding-alpha");
+    const alpha = await mockAdminFetch("/v1/admin/findingalpha");
     const alphaBody = (await alpha.json()) as { data: { lines: { id: string; description: string }[] } };
-    expect(alphaBody.data.lines.map((line) => line.description)).toEqual(["Company secretary annual fee"]);
+    expect(alphaBody.data.lines.map((line) => line.description)).toEqual([
+      "Paper fill — sample account",
+      "Market data — sample vendor",
+      "Company secretary annual fee",
+    ]);
     const denied = await mockAdminFetch("/v1/admin/finance/move-expense", {
       method: "POST",
       body: JSON.stringify({ from: "evolveSprouts", to: "findingAlpha", lineId: "es-exp-1" }),

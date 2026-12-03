@@ -50,10 +50,10 @@ const NET_NEW = [
   "DELETE /v1/partner/siutindei/board/{proxy+}",
   "GET /v1/admin/finance/history",
   "GET /v1/partner/finance/history",
-  "GET /v1/admin/finding-alpha",
-  "PUT /v1/admin/finding-alpha",
-  "POST /v1/admin/finding-alpha/parse-statement",
-  "GET /v1/admin/finding-alpha/parse-statement/jobs/{job_id}",
+  "GET /v1/admin/findingalpha",
+  "PUT /v1/admin/findingalpha",
+  "POST /v1/admin/findingalpha/parse-statement",
+  "GET /v1/admin/findingalpha/parse-statement/jobs/{job_id}",
   "POST /v1/admin/finance/move-expense",
 ];
 

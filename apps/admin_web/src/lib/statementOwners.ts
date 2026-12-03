@@ -9,9 +9,9 @@ import {
 } from "./financeTypes";
 
 export const SIU_TIN_DEI_BOOK_KEY: StatementBookKey = "siuTinDei";
+export const FINDING_ALPHA_BOOK_KEY: StatementBookKey = "findingAlpha";
 export const LX_SOFTWARE_BOOK_KEY: StatementBookKey = "lxSoftware";
 export const EVOLVE_SPROUTS_BOOK_KEY: StatementBookKey = "evolveSprouts";
-export const FINDING_ALPHA_BOOK_KEY: StatementBookKey = "findingAlpha";
 
 /** Expenses can move among these books. Evolve Sprouts stays on its own ledger. */
 export const MOVABLE_EXPENSE_BOOKS: readonly StatementBookKey[] = [
@@ -48,9 +48,9 @@ export function statementOwnerQueryKey(
 
 const BOOK_API_SLUG: Record<StatementBookKey, string> = {
   siuTinDei: "siutindei",
+  findingAlpha: "findingalpha",
   lxSoftware: "lx-software",
   evolveSprouts: "evolvesprouts",
-  findingAlpha: "finding-alpha",
 };
 
 export function parseStatementStartPath(owner: StatementOwnerKey): string {

@@ -76,6 +76,28 @@ test.describe("admin viewport smoke", () => {
     expect(await pageHasHorizontalOverflow(page)).toBe(false);
   });
 
+  test("Finding Alpha expenses and gains can be edited", async ({ page }) => {
+    await page.goto("/findingalpha");
+    await expect(page.getByRole("heading", { name: "Finding Alpha", level: 1 })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "About this page" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Dashboard" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "Executive Board" })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Expenses" }).click();
+    await expect(page.getByText("Market data — sample vendor")).toBeVisible();
+    await page.getByRole("button", { name: "New expense" }).click();
+    await page.getByLabel("Description").fill("Sample data fee");
+    await page.getByLabel("Net amount").fill("12");
+    await page.getByLabel("VAT").fill("0");
+    await page.getByLabel("Gross amount").fill("12");
+    await page.getByRole("button", { name: "Add line" }).click();
+    await expect(page.getByText("Sample data fee")).toBeVisible();
+    await page.getByRole("tab", { name: "Gains" }).click();
+    await expect(page.getByText("Paper fill — sample account")).toBeVisible();
+    await expect(page.getByRole("button", { name: "New gain" })).toBeVisible();
+    await expect(page.getByText("Sample data fee")).toHaveCount(0);
+    expect(await pageHasHorizontalOverflow(page)).toBe(false);
+  });
+
   test("LX Software dashboard shows the OpenRouter bill", async ({ page }) => {
     await page.goto("/lx-software");
     await expect(page.getByRole("heading", { name: "LX Software" })).toHaveCount(0);

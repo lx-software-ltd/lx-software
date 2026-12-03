@@ -12,13 +12,11 @@ import { FinancePage } from "./pages/FinancePage";
 import { LinkedInCallbackPage } from "./pages/LinkedInCallbackPage";
 import { LxSoftwarePage } from "./pages/LxSoftwarePage";
 import { EvolveSproutsPage } from "./pages/EvolveSproutsPage";
+import { FindingAlphaPage } from "./pages/FindingAlphaPage";
 
 const AssetsPage = lazy(() => import("./pages/AssetsPage").then((m) => ({ default: m.AssetsPage })));
 const BankingPage = lazy(() => import("./pages/BankingPage").then((m) => ({ default: m.BankingPage })));
 const SiuTinDeiPage = lazy(() => import("./pages/SiuTinDeiPage").then((m) => ({ default: m.SiuTinDeiPage })));
-const FindingAlphaPage = lazy(() =>
-  import("./pages/FindingAlphaPage").then((m) => ({ default: m.FindingAlphaPage })),
-);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,7 +42,7 @@ export function App() {
                 <Route path="banking" element={<LazyPage><BankingPage /></LazyPage>} />
                 <Route path="banking/callback" element={<BankingCallbackPage />} />
                 <Route path="siutindei" element={<LazyPage><SiuTinDeiPage /></LazyPage>} />
-                <Route path="finding-alpha" element={<LazyPage><FindingAlphaPage /></LazyPage>} />
+                <Route path="findingalpha" element={<FindingAlphaPage />} />
                 <Route path="evolvesprouts" element={<EvolveSproutsPage />} />
                 <Route path="lx-software" element={<LxSoftwarePage />} />
                 <Route path="lx-software/linkedin/callback" element={<LinkedInCallbackPage />} />

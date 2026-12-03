@@ -962,15 +962,19 @@ the first listing plan.
    exercises every view and a rolled-back insert with the same typed
    parameters `AdminApiFn` uses (`--dry-run` prints the statements).
 
+### Finding Alpha statement book
+
+The Finding Alpha page is the statement book `findingAlpha` at
+`/findingalpha`. Dashboard, Expenses, and Gains are editable and stored at
+`FINANCE#book#findingAlpha`. `GET` and `PUT` are `/v1/admin/findingalpha`.
+Statement import is `/v1/admin/findingalpha/parse-statement`.
+An expense on LX Software, Siu Tin Dei, or Finding Alpha can move to either of the other two from **Move to…** on the Expenses row. That calls `POST /v1/admin/finance/move-expense` with `from`, `to`, and `lineId`. The line keeps its id, amounts, currency, and attachments. Gains stay where they were recorded. Evolve Sprouts is refused. The Executive Board still totals only the Siu Tin Dei book, so a line that moves onto or off Siu Tin Dei changes that total. The move route goes out with the admin stack deploy.
+
 ### Evolve Sprouts finance (Aurora Data API)
 
 The Evolve Sprouts page is the statement book `evolveSprouts`. It is
 read-only: expenses and gains are mirrored, and `PUT` or statement import
 on that book returns 403. LX Software, Siu Tin Dei, and Finding Alpha stay editable.
-
-### Finding Alpha statement book
-
-Finding Alpha is the statement book `findingAlpha` (`GET` and `PUT /v1/admin/finding-alpha`). Expenses and gains are edited on that page. An expense on LX Software, Siu Tin Dei, or Finding Alpha can move to either of the other two from **Move to…** on the Expenses row. That calls `POST /v1/admin/finance/move-expense` with `from`, `to`, and `lineId`. The line keeps its id, amounts, currency, and attachments. Gains stay where they were recorded. Evolve Sprouts is refused. The Executive Board still totals only the Siu Tin Dei book, so a line that moves onto or off Siu Tin Dei changes that total. These routes go out with the admin stack deploy.
 
 1. On the Evolve Sprouts database, set `enableDataApi: true` on that
    product stack and create a **read-only** database user with a

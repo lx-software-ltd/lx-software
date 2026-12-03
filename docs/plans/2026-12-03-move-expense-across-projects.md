@@ -17,7 +17,7 @@ Move an expenditure line from one editable statement book to another. The books 
 ## Files
 
 - `contracts/finance.json`: add `findingAlpha`. Leave it out of `mirroredStatementBooks`. Sync generated copies.
-- `backend/infrastructure/lib/admin-api-routes.ts`: `GET`/`PUT /v1/admin/finding-alpha`, the two parse-statement routes, and `POST /v1/admin/finance/move-expense`. These are net-new gateway routes.
+- `backend/infrastructure/lib/admin-api-routes.ts`: `POST /v1/admin/finance/move-expense`. The Finding Alpha book routes are `/v1/admin/findingalpha`, already on main.
 - `backend/lambda/admin/statement_book_move.py`: the transaction.
 - `backend/lambda/admin/statement_book_http.py`: the existing book handler, moved out of `dispatch.py` so that file stays under its ceiling.
 - Admin page, nav, mock, and the Expenses **Move to…** action.

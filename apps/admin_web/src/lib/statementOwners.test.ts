@@ -9,6 +9,7 @@ import {
   statementOwnerQueryKey,
   financeOwnerDisplayLabel,
   EVOLVE_SPROUTS_BOOK_KEY,
+  FINDING_ALPHA_BOOK_KEY,
   LX_SOFTWARE_BOOK_KEY,
   SIU_TIN_DEI_BOOK_KEY,
   STATEMENT_BOOK_DASHBOARD_ORDER,
@@ -22,8 +23,8 @@ describe("statementOwners", () => {
     expect(isHouseKey("lxSoftware")).toBe(false);
     expect(isStatementBookKey("siuTinDei")).toBe(true);
     expect(isStatementBookKey("lxSoftware")).toBe(true);
-    expect(isStatementBookKey("evolveSprouts")).toBe(true);
     expect(isStatementBookKey("findingAlpha")).toBe(true);
+    expect(isStatementBookKey("evolveSprouts")).toBe(true);
     expect(isStatementBookKey("morrison")).toBe(false);
     expect(isMirroredStatementBook("evolveSprouts")).toBe(true);
     expect(isMirroredStatementBook("findingAlpha")).toBe(false);
@@ -58,24 +59,25 @@ describe("statementOwners", () => {
   it("maps camelCase book keys to API slugs", () => {
     expect(statementBookApiPath(SIU_TIN_DEI_BOOK_KEY)).toBe("/v1/admin/siutindei");
     expect(statementBookApiPath(LX_SOFTWARE_BOOK_KEY)).toBe("/v1/admin/lx-software");
+    expect(statementBookApiPath(FINDING_ALPHA_BOOK_KEY)).toBe("/v1/admin/findingalpha");
     expect(statementBookApiPath(EVOLVE_SPROUTS_BOOK_KEY)).toBe("/v1/admin/evolvesprouts");
-    expect(statementBookApiPath("findingAlpha")).toBe("/v1/admin/finding-alpha");
     expect(STATEMENT_BOOK_DASHBOARD_ORDER).toEqual([
       "lxSoftware",
       "siuTinDei",
-      "evolveSprouts",
       "findingAlpha",
+      "evolveSprouts",
     ]);
   });
 
   it("labels books for asset lists", () => {
     expect(financeOwnerDisplayLabel("siuTinDei")).toBe("Siu Tin Dei");
     expect(financeOwnerDisplayLabel("lxSoftware")).toBe("LX Software");
-    expect(financeOwnerDisplayLabel("evolveSprouts")).toBe("Evolve Sprouts");
     expect(financeOwnerDisplayLabel("findingAlpha")).toBe("Finding Alpha");
+    expect(financeOwnerDisplayLabel("evolveSprouts")).toBe("Evolve Sprouts");
     expect(financeOwnerDisplayLabel("")).toBe("—");
     expect(houseDisplayLabel("siuTinDei")).toBe("Siu Tin Dei");
     expect(houseDisplayLabel("lxSoftware")).toBe("LX Software");
+    expect(houseDisplayLabel("findingAlpha")).toBe("Finding Alpha");
     expect(houseDisplayLabel("evolveSprouts")).toBe("Evolve Sprouts");
   });
 });

@@ -194,7 +194,7 @@ class MoveExpenseHttpTests(unittest.TestCase):
         return event
 
     def test_get_finding_alpha_starts_empty(self) -> None:
-        out = http_call(self._event("/v1/admin/finding-alpha"), None)
+        out = http_call(self._event("/v1/admin/findingalpha"), None)
         self.assertEqual(out["statusCode"], 200)
         self.assertEqual(json.loads(out["body"])["data"]["lines"], [])
 

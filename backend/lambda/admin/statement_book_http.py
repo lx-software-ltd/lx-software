@@ -39,7 +39,7 @@ _STATEMENT_BOOK_MIRRORS = {
 
 
 def _statement_book_slug(book_key: str) -> str:
-    if book_key in ("siuTinDei", "evolveSprouts"):
+    if book_key in ("siuTinDei", "evolveSprouts", "findingAlpha"):
         return book_key.lower()
     out: list[str] = []
     for ch in book_key:
