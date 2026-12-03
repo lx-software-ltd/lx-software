@@ -146,6 +146,31 @@ def district_from_address(address: str) -> str:
     return "unknown"
 
 
+def brand(name: str) -> str:
+    """Name without a trailing venue.
+
+    ``Harbour Art House (Stanley Plaza)`` and the ingested
+    ``Harbour Art House (Stanley Plaza Studio)`` are one brand.
+    A trailing ``@ venue`` or ``- <district>`` is the same kind of suffix.
+    """
+    text = " ".join(str(name or "").split())
+    original = text
+    while text.endswith(")") and "(" in text:
+        nxt = text[: text.rfind("(")].strip()
+        if not nxt:
+            break
+        text = nxt
+    if " @ " in text:
+        head = text.rsplit(" @ ", 1)[0].strip()
+        if head:
+            text = head
+    if " - " in text:
+        head, _, suffix = text.rpartition(" - ")
+        if head.strip() and district_from_address(suffix) != "unknown":
+            text = head.strip()
+    return text or original
+
+
 def districts_named_in_address(address: str) -> list[str]:
     """Districts named in an address, longest token first and non-overlapping.
 

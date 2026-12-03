@@ -1164,7 +1164,10 @@ Prospects (`provider`, `venue`, `community`, `school`; `restaurant` and
 `media` are discovered and scored but `parked` until the owner enables the
 type) are deduplicated by registrable domain, E.164 phone or Places id,
 and by normalised name plus a known canonical district (the catalog
-`listing_key`). A name with no district stays its own row. A new website
+`listing_key`). A trailing venue in parentheses, after `@`, or after a
+dash that names a district, is not part of that name, so a Stanley Plaza
+branch matches the ingested Stanley Plaza Studio listing of the same
+brand in that district. A name with no district stays its own row. A new website
 replaces the stored one and is indexed; the previous address is kept under
 `raw.otherWebsites`. The same name in another district stays a second
 prospect. A new row is not written when the listing mirror already has
