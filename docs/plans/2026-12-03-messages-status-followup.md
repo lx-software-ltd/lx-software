@@ -9,13 +9,15 @@ On the Siu Tin Dei Messages tab:
 
 - "Last message received" for Instagram uses the threads the status read already
   loaded for the unread count. A thread saved before the received-time note
-  existed still counts, including one whose preview text is empty.
-- Subscribe Page is disabled once this app is subscribed to the Page. A
-  successful subscribe is remembered. An earlier subscribe is read from Meta
-  and kept in memory for the life of the process, not written by the status
-  read.
-- A failed WhatsApp history import no longer returns its saved error text.
-  Retry stays. The raw Graph error does not sit on the screen.
+  existed still counts when its last message was inbound, including one whose
+  preview text is empty. An outbound reply does not count and is not written
+  into the stored received-time note.
+- Subscribe Page stays enabled. The status read asks Meta whether this app is
+  subscribed to the current Page with messages, message echoes, postbacks,
+  reactions and feed. The answer, including a Meta error, is kept in this
+  process and is keyed by the Page id. A stored row does not override Meta.
+- A failed WhatsApp history import still returns its saved reason, next to
+  Retry, so the owner can see why it failed.
 
 ## Non-goals
 
@@ -53,8 +55,8 @@ On the Siu Tin Dei Messages tab:
 - `npx vitest run src/components/board/BoardMessagesView.test.tsx` in `apps/admin_web`
 - `python3 -m ruff check` on the edited Python files
 - eslint on the edited admin files
-- Browser: Instagram shows a received time, Subscribe Page is disabled when the Page is subscribed, the saved WhatsApp import error is not on screen
+- Browser: Instagram shows a received time, WhatsApp starts disconnected with Connect visible, Subscribe Page stays enabled, and a saved import failure shows its reason
 
 ## Rollback
 
-Revert the commit. No data migration. A `meta:page-subscribed` row written by a successful subscribe is ignored by the previous code.
+Revert the commit. No data migration. A leftover `meta:page-subscribed` row is ignored. A leftover `meta:last-inbound` time is only moved forward by a later inbound message.

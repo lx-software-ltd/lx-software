@@ -21,8 +21,11 @@ _LAST_INBOUND_TTL = 3650 * 86400
 
 
 def inbound_stamp(thread: dict[str, Any]) -> str:
-    """Inbound time, or the thread time when an older row never stored one."""
-    return str(thread.get("lastInboundAt") or thread.get("lastMessageAt") or "")
+    """Inbound time. An older row that never stored one uses its thread time, unless that message was outbound."""
+    at = str(thread.get("lastInboundAt") or "")
+    if not at and str(thread.get("lastDirection") or "") != "out":
+        at = str(thread.get("lastMessageAt") or "")
+    return at
 
 
 def _inbound_payload(table: Any) -> dict[str, Any]:

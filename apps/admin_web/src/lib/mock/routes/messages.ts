@@ -108,22 +108,18 @@ const messages = [
   },
 ];
 
-const pageSubscribed = true;
+const pageSubscribed = false;
 
 let whatsapp = {
-  connected: true,
-  phoneNumberId: "222",
-  wabaId: "111",
-  displayPhoneNumber: "+852 9446 0861",
-  verifiedName: "Siu Tin Dei",
-  onBusinessApp: true as boolean | null,
+  connected: false,
+  phoneNumberId: "",
+  wabaId: "",
+  displayPhoneNumber: "",
+  verifiedName: "",
+  onBusinessApp: null as boolean | null,
   historyDeclined: false,
   disconnectedAt: "",
-  sync: {
-    startedAt: "2026-12-02T15:23:00.000Z",
-    done: false,
-    history: { ok: false, error: "Meta Graph 400: phone numbers not onboarded" },
-  } as { startedAt?: string; done: boolean; contacts?: { ok: boolean }; history?: { ok: boolean; error?: string } },
+  sync: { done: false } as { startedAt?: string; done: boolean; contacts?: { ok: boolean }; history?: { ok: boolean; error?: string } },
 };
 
 export function handleMessages(ctx: MockCtx): Response | null {
@@ -147,13 +143,7 @@ export function handleMessages(ctx: MockCtx): Response | null {
         instagram: "2026-11-17T08:00:00.000Z",
         whatsapp: "2026-11-18T08:00:00.000Z",
       },
-      whatsapp: {
-        ...whatsapp,
-        sync: {
-          ...whatsapp.sync,
-          history: whatsapp.sync.history ? { ok: whatsapp.sync.history.ok } : undefined,
-        },
-      },
+      whatsapp,
     });
   }
   if (path === `${prefix}/whatsapp/connect` && ctx.method === "POST") {

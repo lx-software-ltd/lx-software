@@ -65,13 +65,13 @@ function PageSubscribe({ errorText, already }: Props & { readonly already: boole
     <>
       <p className="small text-muted mb-2">
         {subscribed
-          ? "This Page is subscribed, so its messages, replies and comments are delivered."
+          ? "This Page is subscribed, so its messages, replies and comments are delivered. Safe to run again if Meta drops the subscription or a field is missing."
           : "Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again."}
       </p>
       <button
         type="button"
-        className={`btn btn-sm ${subscribed ? "btn-outline-secondary" : "btn-outline-primary"}`}
-        disabled={page.isPending || subscribed}
+        className="btn btn-sm btn-outline-primary"
+        disabled={page.isPending}
         onClick={() => page.mutate()}
       >
         Subscribe Page
@@ -126,6 +126,7 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
   const sync = useBoardWhatsAppSync();
   const [confirming, setConfirming] = useState(false);
   const { done, startedAt } = whatsapp.sync;
+  const savedError = whatsapp.sync.history?.error || whatsapp.sync.contacts?.error || "";
 
   if (done) {
     return (
@@ -141,6 +142,7 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
         {startedAt ? "Retry history import" : "Import history"}
       </button>
       {sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(sync.error)}</p> : null}
+      {!sync.error && savedError ? <p className="text-danger small mb-0 mt-2" role="alert">Last attempt: {savedError}</p> : null}
       <ConfirmDialog
         open={confirming}
         title="Import WhatsApp history"

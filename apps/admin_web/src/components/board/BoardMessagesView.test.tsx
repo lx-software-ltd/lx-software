@@ -193,15 +193,14 @@ describe("BoardMessagesView", () => {
     expect(mocks.sync).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a retry when a step of the import failed, and leaves the saved error off the screen", () => {
+  it("offers a retry and shows the saved reason when a step of the import failed", () => {
     mocks.whatsapp = {
       ...connected,
       sync: { startedAt: "2026-11-18T09:00:00.000Z", done: false, history: { ok: false, error: "Meta refused the history request" } },
     };
     renderView();
     expect(screen.getByRole("button", { name: "Retry history import" })).toBeInTheDocument();
-    expect(screen.queryByText(/Meta refused the history request/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Last attempt/)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Last attempt: Meta refused the history request");
   });
 
   it("keeps a refused connect and a closed WhatsApp window on screen", async () => {
@@ -268,12 +267,14 @@ describe("BoardMessagesView", () => {
     expect(mocks.subscribe).toHaveBeenCalledTimes(1);
   });
 
-  it("greys out Subscribe Page when the Page is already subscribed", () => {
+  it("keeps Subscribe Page available when the Page is already subscribed", () => {
     mocks.pageSubscribed = true;
     renderView();
     const button = screen.getByRole("button", { name: "Subscribe Page" });
-    expect(button).toBeDisabled();
-    expect(button.className).toContain("btn-outline-secondary");
+    expect(button).toBeEnabled();
     expect(screen.getByText(/This Page is subscribed/)).toBeInTheDocument();
+    expect(screen.getByText(/Safe to run again/)).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(mocks.subscribe).toHaveBeenCalledTimes(1);
   });
 });
