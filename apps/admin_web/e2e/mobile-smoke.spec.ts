@@ -263,7 +263,13 @@ test.describe("admin viewport smoke", () => {
     }
     await expect(page.getByRole("heading", { name: "Market" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Watchlist" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "Kiztopia", exact: true })).toBeVisible();
+    await expect(page.getByRole("cell", { name: /^Kiztopia/ })).toBeVisible();
+    const watchlist = page.getByRole("region", { name: "Watchlist" });
+    await expect(watchlist.getByRole("link", { name: "https://kiztopia.example/pricing" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "https://newkidslab.example/" })).toBeVisible();
+    await expect(
+      page.getByRole("listitem").getByRole("link", { name: "https://kiztopia.example/pricing" }),
+    ).toBeVisible();
     if (testInfo.project.name === "phone") {
       await page.locator("#board-section-select").selectOption("pipeline");
     } else {
