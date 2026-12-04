@@ -1,8 +1,9 @@
 """Decisions a ``siutindei-board-full`` key may make.
 
-The paths are not on the owner-only list in ``board_public_api.write_blocked``.
-``POST …/approvals/{id}/approve`` stays owner-only. A key must send a note
-when it approves, returns, or cancels.
+A key may add a catalog focus area, and accept or return a task. Approving
+goes through ``key_actor_decision_problem`` and stays with the owner. Cancel,
+micro-batch, and auto-import stay on the delegate routes named by
+``write_blocked``. ``digestTo`` stays behind ``siutindei-pii``.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import board_catalog_focus
+import board_delegate
 import board_staff
 import board_store
 import board_tools
@@ -17,8 +19,8 @@ from board_tools_core import InvalidArgumentsError
 from contract_constants import BOARD_MAX_APPROVAL_NOTE_LEN, BOARD_MAX_UPDATE_LEN
 from http_common import _audit, _json_response, _parse_json_body
 
-_CATALOG_FIELDS = frozenset({"microBatchEnabled", "autoImport", "addFocusAreas", "focusAreas"})
-_TASK_ACTIONS = frozenset({"accept", "return", "cancel"})
+_CATALOG_FIELDS = frozenset({"addFocusAreas"})
+_TASK_ACTIONS = frozenset({"accept", "return"})
 
 
 def _is_key_actor(user_sub: str | None) -> bool:
@@ -42,18 +44,19 @@ def _note(body: dict[str, Any]) -> str | None:
 
 
 def _record(table: Any, user_sub: str | None, text: str) -> None:
-    who = user_sub or "owner"
-    prefix = "Full scope" if _is_key_actor(user_sub) else "Owner"
+    """A key action is a board update. An owner action is not; the owner routes do not write one."""
+    if not _is_key_actor(user_sub):
+        return
     board_store.add_update(
         table,
-        text=f"{prefix} {who} {text}"[:BOARD_MAX_UPDATE_LEN],
+        text=f"Full scope {user_sub} {text}"[:BOARD_MAX_UPDATE_LEN],
         owner_sub=user_sub,
         kind="system",
     )
 
 
 def review(table: Any) -> dict[str, Any]:
-    """The digest address. The overview still hides it without ``siutindei-pii``."""
+    """Digest settings. The public API still blanks ``digestTo`` without ``siutindei-pii``."""
     stored = board_store.load_settings(table).get("review") or {}
     return _json_response(
         200,
@@ -78,8 +81,10 @@ def approve(event: dict[str, Any], approval_id: str, user_sub: str | None) -> di
         return _json_response(400, {"message": "note must be a string"})
     if len(note) > BOARD_MAX_APPROVAL_NOTE_LEN:
         return _json_response(400, {"message": f"note must be at most {BOARD_MAX_APPROVAL_NOTE_LEN} characters"})
-    if _is_key_actor(user_sub) and not note:
-        return _json_response(400, {"message": "note is required"})
+    problem = board_delegate.key_actor_decision_problem(user_sub, approve=True, note=note)
+    if problem:
+        status, message = problem
+        return _json_response(status, {"message": message})
     table = board_store.records_table()
     settings = board_store.load_settings(table)
     try:
@@ -97,7 +102,6 @@ def approve(event: dict[str, Any], approval_id: str, user_sub: str | None) -> di
         return _json_response(400, {"message": str(exc)})
     except ValueError as exc:
         return _json_response(409, {"message": str(exc)})
-    _record(table, user_sub, f"approved {approval_id}: {note}".strip())
     _audit(user_sub, "BOARD_DECISION_APPROVE", approval_id, event)
     return _json_response(200, {"approval": board_tools.public_approval(decided)})
 
@@ -131,46 +135,27 @@ def _area_list(raw: Any, *, field: str) -> list[str]:
     return ids
 
 
-def _catalog_checked(body: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
+def _catalog_checked(body: dict[str, Any]) -> dict[str, Any]:
     unknown = sorted(set(body) - _CATALOG_FIELDS)
     if unknown:
         raise ValueError("unknown field: " + ", ".join(unknown))
     if not body:
         raise ValueError("nothing to change")
-    if "focusAreas" in body and "addFocusAreas" in body:
-        raise ValueError("send focusAreas or addFocusAreas, not both")
-    checked: dict[str, Any] = {}
-    if "microBatchEnabled" in body:
-        if not isinstance(body["microBatchEnabled"], bool):
-            raise ValueError("microBatchEnabled must be true or false")
-        checked["microBatchEnabled"] = body["microBatchEnabled"]
-    if "autoImport" in body:
-        if body["autoImport"] is not False:
-            raise ValueError("autoImport can only be switched off")
-        checked["autoImport"] = False
-    if "focusAreas" in body:
-        checked["focusAreas"] = _area_list(body["focusAreas"], field="focusAreas")
-    if "addFocusAreas" in body:
-        adding = _area_list(body["addFocusAreas"], field="addFocusAreas")
-        merged = list(board_catalog_focus.focus_area_ids(settings))
-        for aid in adding:
-            if aid not in merged:
-                merged.append(aid)
-        if merged != list(board_catalog_focus.focus_area_ids(settings)):
-            checked["focusAreas"] = merged
-    if not checked:
-        raise ValueError("nothing to change")
-    return checked
+    return {"addFocusAreas": _area_list(body["addFocusAreas"], field="addFocusAreas")}
 
 
 def _apply_catalog(current: dict[str, Any], checked: dict[str, Any]) -> dict[str, Any]:
+    """Merge adds against ``current``, which the retry reloads after a conflict."""
     catalog = dict(current.get("catalog") or {})
-    if "microBatchEnabled" in checked:
-        catalog["microBatchEnabled"] = checked["microBatchEnabled"]
-    if "autoImport" in checked:
-        catalog["autoImport"] = False
-    if "focusAreas" in checked:
-        catalog["focusAreas"] = checked["focusAreas"]
+    merged = list(board_catalog_focus.focus_area_ids(current))
+    changed = False
+    for aid in checked["addFocusAreas"]:
+        if aid not in merged:
+            merged.append(aid)
+            changed = True
+    if not changed:
+        raise ValueError("nothing to change")
+    catalog["focusAreas"] = merged
     current["catalog"] = board_store.normalize_catalog_config(catalog, strict=True)
     return current
 
@@ -189,9 +174,8 @@ def catalog(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:
     if body is None:
         return _json_response(400, {"message": "body must be an object"})
     table = board_store.records_table()
-    settings = board_store.load_settings(table)
     try:
-        checked = _catalog_checked(body, settings)
+        checked = _catalog_checked(body)
     except ValueError as exc:
         return _json_response(400, {"message": str(exc)})
     try:
@@ -200,8 +184,7 @@ def catalog(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:
         return _json_response(409, {"message": "settings were updated by someone else"})
     except ValueError as exc:
         return _json_response(400, {"message": str(exc)})
-    summary = ", ".join(f"{key}={checked[key]}" for key in checked)
-    _record(table, user_sub, f"set {summary}")
+    _record(table, user_sub, "added focus areas " + ", ".join(checked["addFocusAreas"]))
     _audit(user_sub, "BOARD_DECISION_CATALOG", ",".join(checked), event)
     return _json_response(200, {"changed": sorted(checked), "catalog": _catalog_view(saved)})
 
@@ -211,24 +194,23 @@ def task(event: dict[str, Any], task_id: str, user_sub: str | None) -> dict[str,
     if body is None:
         return _json_response(400, {"message": "body must be an object"})
     action = body.get("action")
+    if action == "cancel":
+        return _json_response(403, {"message": "cancel stays with the owner or a delegate key"})
     if action not in _TASK_ACTIONS:
-        return _json_response(400, {"message": "action must be accept, return, or cancel"})
+        return _json_response(400, {"message": "action must be accept or return"})
     note = _note(body)
     if note is None:
         return _json_response(400, {"message": "note must be a string"})
     if len(note) > BOARD_MAX_APPROVAL_NOTE_LEN:
         return _json_response(400, {"message": f"note must be at most {BOARD_MAX_APPROVAL_NOTE_LEN} characters"})
-    if action in ("return", "cancel") and _is_key_actor(user_sub) and not note:
+    if action == "return" and _is_key_actor(user_sub) and not note:
         return _json_response(400, {"message": "note is required"})
     table = board_store.records_table()
     settings = board_store.load_settings(table)
     if not board_staff.enabled(settings):
         return _json_response(409, {"message": "Staff is disabled"})
     try:
-        if action == "cancel":
-            updated = board_staff.cancel_task(table, task_id, user_sub or "", reason=note)
-        else:
-            updated = board_staff.owner_review(table, settings, task_id, action, note, user_sub or "")
+        updated = board_staff.owner_review(table, settings, task_id, action, note, user_sub or "")
     except board_staff.StaffError as exc:
         message = str(exc)
         if exc.code == "not_found" or "not found" in message.lower():
@@ -236,7 +218,10 @@ def task(event: dict[str, Any], task_id: str, user_sub: str | None) -> dict[str,
         if exc.code == "conflict":
             return _json_response(409, {"message": message})
         return _json_response(400, {"message": message})
-    _record(table, user_sub, f"{action} task {task_id}: {note}".strip().rstrip(":"))
+    detail = f"{action} task {task_id}"
+    if note:
+        detail = f"{detail}: {note}"
+    _record(table, user_sub, detail)
     _audit(user_sub, "BOARD_DECISION_TASK", task_id, event)
     return _json_response(200, {"task": board_staff.public_task(updated)})
 

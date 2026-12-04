@@ -1,4 +1,4 @@
-"""Full-scope decision routes: approve, digest, catalog focus, task verdicts."""
+"""Full-scope decision routes: digest redaction, focus adds, and task verdicts."""
 
 from __future__ import annotations
 
@@ -45,63 +45,52 @@ class DecisionRouteTests(BoardTestCase):
             {"taskId": "t1", "status": "needs_owner", "assignee": "content-marketer", "brief": "Southern sheet"},
         )
 
-    def test_review_read_returns_the_digest_address(self) -> None:
+    def test_review_handler_returns_the_stored_digest_address(self) -> None:
         status, body = _call("/siutindei/board/decisions/review", "GET", None, "apikey:k1")
         self.assertEqual(status, 200)
         self.assertEqual(body["review"]["digestTo"], "founder@example.com")
+        self.assertIn("digestHourHkt", body["review"])
 
-    def test_full_scope_approve_needs_a_note_and_records_it(self) -> None:
-        status, body = _call("/siutindei/board/decisions/approvals/a1", "POST", {}, "apikey:k1")
-        self.assertEqual(status, 400)
-        self.assertEqual(body["message"], "note is required")
-        self.assertEqual(_nn(board_store.get_approval(self.table, "a1"))["status"], "pending")
-
-        def fake_decide(table, _settings, approval_id, *, approve, owner_sub, note="", arguments_override=None):
-            self.assertTrue(approve)
-            self.assertIsNone(arguments_override)
-            doc = board_store.get_approval(table, approval_id)
-            doc["status"] = "approved"
-            doc["note"] = note
-            doc["decidedBySub"] = owner_sub
-            board_store.put_approval(table, doc)
-            return doc
-
-        with patch("board_decisions.board_tools.decide_approval", side_effect=fake_decide):
-            status, body = _call(
-                "/siutindei/board/decisions/approvals/a1",
-                "POST",
-                {"note": "Publish the ten cards."},
-                "apikey:k1",
-            )
-        self.assertEqual(status, 200)
-        self.assertEqual(body["approval"]["status"], "approved")
-        self.assertEqual(_nn(board_store.get_approval(self.table, "a1"))["decidedBySub"], "apikey:k1")
+    def test_key_cannot_approve_a_card(self) -> None:
+        payloads: tuple[dict[str, Any], ...] = ({}, {"note": "Publish the ten cards."})
+        for payload in payloads:
+            status, body = _call("/siutindei/board/decisions/approvals/a1", "POST", payload, "apikey:k1")
+            self.assertEqual(status, 403, body)
+            self.assertEqual(body["message"], "approving stays with the owner")
+            self.assertEqual(_nn(board_store.get_approval(self.table, "a1"))["status"], "pending")
         updates = board_store.list_updates(self.table, limit=5)
-        self.assertTrue(any("apikey:k1" in u["text"] and "a1" in u["text"] for u in updates))
+        self.assertFalse(any("approved" in u["text"] for u in updates))
 
-    def test_catalog_adds_an_area_and_refuses_auto_import_on(self) -> None:
+    def test_catalog_adds_an_area_and_refuses_a_replacement(self) -> None:
         status, body = _call(
             "/siutindei/board/decisions/catalog",
             "POST",
-            {"autoImport": True},
+            {"focusAreas": ["Repulse Bay"]},
             "apikey:k1",
         )
-        self.assertEqual(status, 400)
-        self.assertIn("autoImport", body["message"])
+        self.assertEqual(status, 400, body)
+        self.assertIn("focusAreas", body["message"])
         status, body = _call(
             "/siutindei/board/decisions/catalog",
             "POST",
-            {"microBatchEnabled": True, "addFocusAreas": ["Repulse Bay"], "autoImport": False},
+            {"microBatchEnabled": True, "autoImport": False},
+            "apikey:k1",
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("microBatchEnabled", body["message"])
+        self.assertEqual(board_catalog_focus.focus_area_ids(board_store.load_settings(self.table)), ["stanley"])
+        status, body = _call(
+            "/siutindei/board/decisions/catalog",
+            "POST",
+            {"addFocusAreas": ["Repulse Bay"]},
             "apikey:k1",
         )
         self.assertEqual(status, 200, body)
-        self.assertEqual(body["catalog"]["microBatchEnabled"], True)
-        self.assertEqual(body["catalog"]["autoImport"], False)
         self.assertEqual(body["catalog"]["focusAreas"], ["stanley", "repulse-bay"])
         saved = board_store.load_settings(self.table)
         self.assertEqual(board_catalog_focus.focus_area_ids(saved), ["stanley", "repulse-bay"])
-        self.assertTrue(saved["catalog"]["microBatchEnabled"])
-        self.assertFalse(saved["catalog"]["autoImport"])
+        updates = board_store.list_updates(self.table, limit=5)
+        self.assertTrue(any(u["text"] == "Full scope apikey:k1 added focus areas repulse-bay" for u in updates))
 
     def test_adding_an_area_again_leaves_the_list(self) -> None:
         _call(
@@ -118,33 +107,99 @@ class DecisionRouteTests(BoardTestCase):
         )
         self.assertEqual(status, 400)
         self.assertEqual(body["message"], "nothing to change")
+        self.assertEqual(
+            board_catalog_focus.focus_area_ids(board_store.load_settings(self.table)),
+            ["stanley", "repulse-bay"],
+        )
 
-    def test_task_accept_return_and_cancel(self) -> None:
-        def fake_review(_table, _settings, task_id, verdict, notes, by_sub):
-            task = board_store.get_task(self.table, task_id)
-            task["status"] = "delivered" if verdict == "accept" else "running"
-            task["lastReview"] = {"verdict": verdict, "notes": notes, "by": by_sub}
-            board_store.put_task(self.table, task)
-            return task
+    def test_add_focus_area_merges_the_list_loaded_on_retry(self) -> None:
+        real = board_store.save_settings
+        calls = {"n": 0}
 
-        with patch("board_decisions.board_staff.owner_review", side_effect=fake_review):
+        def flaky(table, doc):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                current = board_store.load_settings(table)
+                catalog = dict(current.get("catalog") or {})
+                catalog["focusAreas"] = ["stanley", "aberdeen"]
+                current["catalog"] = catalog
+                real(table, current)
+                raise board_store.SettingsConflict("settings were updated by someone else")
+            return real(table, doc)
+
+        with patch("board_store.save_settings", side_effect=flaky):
             status, body = _call(
-                "/siutindei/board/decisions/tasks/t1",
+                "/siutindei/board/decisions/catalog",
                 "POST",
-                {"action": "accept", "note": "Clear it."},
+                {"addFocusAreas": ["Repulse Bay"]},
                 "apikey:k1",
             )
         self.assertEqual(status, 200, body)
-        self.assertEqual(body["task"]["status"], "delivered")
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(body["catalog"]["focusAreas"], ["stanley", "aberdeen", "repulse-bay"])
 
+    def test_key_accept_keeps_the_evidence_check_and_labels_the_key(self) -> None:
         board_store.put_task(
             self.table,
-            {"taskId": "t1", "status": "needs_owner", "assignee": "content-marketer", "brief": "Southern sheet"},
+            {
+                "taskId": "t-hold",
+                "status": "needs_owner",
+                "assignee": "content-marketer",
+                "brief": "Southern sheet",
+                "flags": ["claimed_action_unverified"],
+            },
         )
+        status, body = _call("/siutindei/board/decisions/tasks/t-hold", "POST", {"action": "accept"}, "apikey:k1")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["task"]["status"], "needs_owner")
+        self.assertEqual(body["task"]["lastReview"]["by"], "key:apikey:k1")
+        self.assertNotIn("acceptedBy", body["task"])
+        updates = board_store.list_updates(self.table, limit=5)
+        self.assertTrue(any(u["text"] == "Full scope apikey:k1 accept task t-hold" for u in updates))
+        self.assertFalse(any(u["text"].startswith("Owner ") for u in updates))
+
+        status, body = _call(
+            "/siutindei/board/tasks/t-hold/review",
+            "POST",
+            {"verdict": "accept"},
+            "apikey:k1",
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["task"]["status"], "needs_owner")
+        self.assertEqual(body["task"]["lastReview"]["by"], "key:apikey:k1")
+
+    def test_owner_accept_still_skips_the_evidence_check(self) -> None:
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "t-hold",
+                "status": "needs_owner",
+                "assignee": "content-marketer",
+                "brief": "Southern sheet",
+                "flags": ["claimed_action_unverified"],
+            },
+        )
+        before = len(board_store.list_updates(self.table, limit=20))
+        status, body = _call(
+            "/siutindei/board/decisions/tasks/t-hold",
+            "POST",
+            {"action": "accept", "note": "Founder checked it."},
+            "founder-sub",
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["task"]["status"], "delivered")
+        self.assertEqual(body["task"]["acceptedBy"], "owner:founder-sub")
+        self.assertEqual(len(board_store.list_updates(self.table, limit=20)), before)
+
+    def test_key_return_needs_a_note_and_is_not_an_owner_return(self) -> None:
         status, body = _call("/siutindei/board/decisions/tasks/t1", "POST", {"action": "return"}, "apikey:k1")
         self.assertEqual(status, 400)
         self.assertEqual(body["message"], "note is required")
-        with patch("board_decisions.board_staff.owner_review", side_effect=fake_review):
+        self.assertEqual(_nn(board_store.get_task(self.table, "t1"))["status"], "needs_owner")
+        with (
+            patch.dict("os.environ", {"ASSETS_BUCKET_NAME": ""}, clear=False),
+            patch("board_async.invoke_async", lambda payload, fallback=None: None),
+        ):
             status, body = _call(
                 "/siutindei/board/decisions/tasks/t1",
                 "POST",
@@ -153,26 +208,22 @@ class DecisionRouteTests(BoardTestCase):
             )
         self.assertEqual(status, 200, body)
         self.assertEqual(body["task"]["status"], "running")
+        self.assertEqual(body["task"]["lastReview"]["by"], "key:apikey:k1")
 
-        board_store.put_task(
-            self.table,
-            {"taskId": "t1", "status": "needs_owner", "assignee": "community-manager", "brief": "mum groups"},
-        )
-        status, body = _call("/siutindei/board/decisions/tasks/t1", "POST", {"action": "cancel"}, "apikey:k1")
-        self.assertEqual(status, 400)
+    def test_key_cannot_cancel_from_the_decisions_route(self) -> None:
         status, body = _call(
             "/siutindei/board/decisions/tasks/t1",
             "POST",
             {"action": "cancel", "note": "Replaced."},
             "apikey:k1",
         )
-        self.assertEqual(status, 200, body)
-        self.assertEqual(body["task"]["status"], "cancelled")
-        self.assertIn("Replaced", body["task"]["failureReason"])
+        self.assertEqual(status, 403, body)
+        self.assertEqual(body["message"], "cancel stays with the owner or a delegate key")
+        self.assertEqual(_nn(board_store.get_task(self.table, "t1"))["status"], "needs_owner")
 
 
 class DecisionScopeTests(BoardTestCase):
-    def test_full_scope_can_write_decisions_and_not_the_owner_approve_route(self) -> None:
+    def test_gate_still_classifies_decisions_as_full_scope(self) -> None:
         write_ctx = {"keyId": "k-w", "write": "1"}
         base = "/v1/partner/siutindei/board"
         full = ["siutindei-board-full"]
@@ -194,15 +245,23 @@ class DecisionScopeTests(BoardTestCase):
         self.assertTrue(board_public_api.path_allowed(f"{base}/decisions/review", full))
         self.assertFalse(board_public_api.path_allowed(f"{base}/decisions/review", ops))
 
-    def test_review_read_keeps_digest_to_without_pii(self) -> None:
+    def test_review_read_blanks_digest_to_without_pii(self) -> None:
         response = {
             "statusCode": 200,
             "body": json.dumps({"review": {"digestTo": "founder@example.com", "digestHourHkt": 7}}),
         }
-        kept = board_public_api.redact_board_response(
+        stripped = board_public_api.redact_board_response(
             "/v1/partner/siutindei/board/decisions/review",
             response,
             ["siutindei-board-full"],
+        )
+        body = json.loads(stripped["body"])
+        self.assertEqual(body["review"]["digestTo"], "")
+        self.assertEqual(body["review"]["digestHourHkt"], 7)
+        kept = board_public_api.redact_board_response(
+            "/v1/partner/siutindei/board/decisions/review",
+            response,
+            ["siutindei-board-full", "siutindei-pii"],
         )
         self.assertEqual(json.loads(kept["body"])["review"]["digestTo"], "founder@example.com")
         stripped = board_public_api.redact_board_response(

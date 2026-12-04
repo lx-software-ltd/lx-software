@@ -1549,7 +1549,7 @@ DynamoDB access, settings normalisation), `board_personas.py`,
 `board_actions.py`, `board_budget.py`, `board_async.py`,
 `board_deadline.py`, `board_hk.py` (HKT helpers, districts),
 `board_pii.py`, `board_routes.py` (all `/v1/admin/siutindei/board/*` handlers),
-`board_decisions.py` (full-scope approve, digest read, catalog focus, task verdict),
+`board_decisions.py` (full-scope focus add and task accept or return; approve and cancel stay refused),
 `board_public_api.py` (API-key mirror rules). Tools and connectors:
 `board_tools.py` plus the modules in §6. Autonomy: `board_staff.py`,
 `board_holds.py`, `board_publish_gate.py`, `board_breakers.py`, `board_triage.py`,
