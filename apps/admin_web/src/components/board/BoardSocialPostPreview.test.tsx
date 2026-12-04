@@ -70,7 +70,10 @@ function renderApprovals(row: BoardApproval) {
 describe("a Facebook or Instagram post in Approvals", () => {
   beforeEach(() => {
     vi.mocked(adminFetchJson).mockReset();
-    vi.mocked(adminFetchJson).mockImplementation(async (path: string) => ({ url: `https://assets.example${path}` }));
+    vi.mocked(adminFetchJson).mockImplementation(async (path: string) => ({
+      url: `https://assets.example${path}`,
+      dataUrl: `data:image/png;base64,${btoa(path)}`,
+    }));
   });
 
   it("shows the pictures, the caption, the channel and the slot instead of the argument table", async () => {
@@ -78,10 +81,10 @@ describe("a Facebook or Instagram post in Approvals", () => {
 
     expect(screen.getByText("Instagram post")).toBeInTheDocument();
     expect(screen.getByText(/Pottery for ages 4 to 8 on Stanley Main Street/)).toBeInTheDocument();
-    expect(await screen.findByAltText("Instagram post picture 1 of 2")).toHaveAttribute(
-      "src",
-      expect.stringContaining("/content/cnt-9/creative/0"),
-    );
+    const picture = await screen.findByAltText("Instagram post picture 1 of 2");
+    expect(picture).toHaveAttribute("src", expect.stringMatching(/^data:image\/png;base64,/));
+    expect(picture.getAttribute("src")).not.toContain("https://");
+    expect(picture.closest("a")).toHaveAttribute("href", expect.stringContaining("https://assets.example"));
     expect(await screen.findByAltText("Instagram post picture 2 of 2")).toBeInTheDocument();
     expect(screen.getByText(/Only the first picture is posted/)).toBeInTheDocument();
     expect(screen.queryByText("contentId")).not.toBeInTheDocument();
@@ -100,6 +103,26 @@ describe("a Facebook or Instagram post in Approvals", () => {
     expect(screen.getByText("Instagram story")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve and publish now" })).toBeInTheDocument();
     expect(screen.getByText(/The slot has passed. Approving publishes it now/)).toBeInTheDocument();
+  });
+
+  it("says when the stored picture could not be read", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ error: "The picture could not be loaded.", key: "0.png" });
+    renderApprovals(approval(preview({ creativeCount: 1 })));
+
+    expect(await screen.findByText("The picture could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open the picture" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("does not paint a presigned asset URL, which the page policy blocks", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ url: "https://assets.example/creative.png", key: "0.png" });
+    renderApprovals(approval(preview({ creativeCount: 1 })));
+
+    expect(await screen.findByRole("link", { name: "Open the picture" })).toHaveAttribute(
+      "href",
+      "https://assets.example/creative.png",
+    );
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("tells the owner to render the picture before approving when there is none", () => {
@@ -129,7 +152,10 @@ describe("a Facebook or Instagram post in Approvals", () => {
 describe("an approved post waiting for its slot", () => {
   beforeEach(() => {
     vi.mocked(adminFetchJson).mockReset();
-    vi.mocked(adminFetchJson).mockResolvedValue({ url: "https://assets.example/creative.png" });
+    vi.mocked(adminFetchJson).mockResolvedValue({
+      url: "https://assets.example/creative.png",
+      dataUrl: "data:image/png;base64,YQ==",
+    });
   });
 
   it("is listed with its preview and marked as approved by the owner", async () => {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   canRequestApproval,
   contentStatusLabel,
+  creativeView,
+  inlineCreativeSrc,
   isSocialPreview,
   socialChannelLabel,
   socialSlotPassed,
@@ -52,6 +54,25 @@ describe("social preview helpers", () => {
   it("labels the channels and falls back to the raw name", () => {
     expect(socialChannelLabel("instagram_story")).toBe("Instagram story");
     expect(socialChannelLabel("threads")).toBe("threads");
+  });
+
+  it("paints a data URL and refuses an asset host the page cannot show", () => {
+    const inline = "data:image/png;base64,YQ==";
+    expect(inlineCreativeSrc({ dataUrl: inline, url: "https://assets.example/a.png" })).toBe(inline);
+    expect(inlineCreativeSrc({ url: "data:image/svg+xml,abc" })).toBe("data:image/svg+xml,abc");
+    expect(inlineCreativeSrc({ url: "https://assets.example/a.png" })).toBeNull();
+    expect(inlineCreativeSrc(undefined)).toBeNull();
+  });
+
+  it("shows a failed read as an error and an https url as a link", () => {
+    expect(creativeView(undefined)).toEqual({ kind: "pending" });
+    expect(creativeView({ error: "The picture could not be loaded." })).toEqual({ kind: "error" });
+    expect(creativeView({ url: "https://assets.example/a.png" })).toEqual({
+      kind: "link",
+      href: "https://assets.example/a.png",
+    });
+    const inline = "data:image/png;base64,YQ==";
+    expect(creativeView({ url: inline, dataUrl: inline })).toEqual({ kind: "image", src: inline, openHref: inline });
   });
 
   it("treats a missing or unreadable slot as passed, so the owner is warned it publishes now", () => {
