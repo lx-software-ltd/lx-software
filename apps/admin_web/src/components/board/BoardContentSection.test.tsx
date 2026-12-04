@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { adminFetchJson } from "../../lib/apiAdminClient";
 import { canDeletePost, type BoardContentItem } from "../../lib/boardModel";
 import { ContentDrawer } from "./BoardContentSection";
+
+vi.mock("../../lib/apiAdminClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/apiAdminClient")>();
+  return { ...actual, adminFetchJson: vi.fn() };
+});
 
 const published: BoardContentItem = {
   contentId: "cnt-fb",
@@ -103,5 +109,41 @@ describe("ContentDrawer approval state", () => {
     expect(screen.getByText(/changed after the founder approved it/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
     expect(onRequestApproval).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ContentDrawer picture", () => {
+  const withPicture: BoardContentItem = {
+    ...published,
+    status: "scheduled",
+    platformPostId: undefined,
+    creativeKeys: ["0.png"],
+  };
+
+  beforeEach(() => {
+    vi.mocked(adminFetchJson).mockReset();
+  });
+
+  it("shows the inline picture", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ url: "data:image/png;base64,YQ==", dataUrl: "data:image/png;base64,YQ==" });
+    renderDrawer(withPicture);
+    expect(await screen.findByAltText("Creative preview")).toHaveAttribute("src", "data:image/png;base64,YQ==");
+  });
+
+  it("links a presigned url instead of leaving the row blank", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ url: "https://assets.example/a.png" });
+    renderDrawer(withPicture);
+    expect(await screen.findByRole("link", { name: "Open the picture" })).toHaveAttribute(
+      "href",
+      "https://assets.example/a.png",
+    );
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("says when the stored picture could not be read", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ error: "The picture could not be loaded." });
+    renderDrawer(withPicture);
+    expect(await screen.findByText("The picture could not be loaded.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Open the picture" })).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ from http_common import _audit, _json_response, _parse_json_body, method_not_all
 
 # A 1080px card is well under this. Larger blobs stay a link so the response fits.
 INLINE_CREATIVE_MAX_BYTES = 1_500_000
+CREATIVE_UNREADABLE = "The picture could not be loaded."
 
 
 def content_route(event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
@@ -75,15 +76,22 @@ def _dispatch(event: dict[str, Any], method: str, rest: list[str], user_sub: str
 
 
 def _creative_payload(key: str) -> dict[str, Any]:
-    """Presigned URL plus a data URL the admin page is allowed to paint.
+    """A data URL the admin page is allowed to paint, or a stated failure.
 
-    The console image policy allows 'self' and data: only. A presigned asset
-    URL is blocked as an img src, so the PNG rides in the response.
+    The console that is already live puts ``url`` in an img tag, and that
+    policy allows data: URLs. Success stores the PNG there. A presigned https
+    URL is returned only when the file is too large to inline. A failed read
+    names the failure and does not pretend the picture is merely a link.
     """
     import board_staff_blobs
 
-    payload: dict[str, Any] = {"url": board_content.presigned_url(key), "key": key}
-    raw = board_staff_blobs._blob_get(key)
-    if raw and len(raw) <= INLINE_CREATIVE_MAX_BYTES:
-        payload["dataUrl"] = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
-    return payload
+    try:
+        raw = board_staff_blobs.read_blob(key)
+    except board_staff_blobs.BlobReadError:
+        return {"key": key, "error": CREATIVE_UNREADABLE}
+    if not raw:
+        return {"key": key, "error": CREATIVE_UNREADABLE}
+    if len(raw) > INLINE_CREATIVE_MAX_BYTES:
+        return {"key": key, "url": board_content.presigned_url(key)}
+    data_url = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+    return {"key": key, "url": data_url, "dataUrl": data_url}

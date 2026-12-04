@@ -13,7 +13,7 @@ import {
   canDeletePost,
   canRequestApproval,
   contentStatusLabel,
-  inlineCreativeSrc,
+  creativeView,
   type BoardContentItem,
   type BoardCreativeResponse,
 } from "../../lib/boardModel";
@@ -182,24 +182,27 @@ export function ContentDrawer({
 }) {
   const [copyEn, setCopyEn] = useState(item.copyEn ?? "");
   const [copyZh, setCopyZh] = useState(item.copyZh ?? "");
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [creative, setCreative] = useState<BoardCreativeResponse | null>(null);
+  const [creativeFailed, setCreativeFailed] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const hasCreative = (item.creativeKeys?.length ?? 0) > 0;
   useEffect(() => {
-    if (!item.creativeKeys?.length) {
+    if (!hasCreative) {
       return;
     }
     let cancelled = false;
     void adminFetchJson<BoardCreativeResponse>(boardContentCreativePath(item.contentId, 0))
       .then((res) => {
-        if (!cancelled) setPreviewUrl(inlineCreativeSrc(res));
+        if (!cancelled) setCreative(res);
       })
       .catch(() => {
-        if (!cancelled) setPreviewUrl(null);
+        if (!cancelled) setCreativeFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [item.contentId, item.creativeKeys]);
+  }, [hasCreative, item.contentId, item.creativeKeys]);
+  const picture = creativeFailed ? { kind: "error" as const } : creativeView(hasCreative ? creative : null);
   return (
     <div className="border rounded p-3 bg-body-secondary">
       <div className="d-flex justify-content-between">
@@ -216,9 +219,16 @@ export function ContentDrawer({
         <p className="small mb-2">Nothing is posted until you approve it. It waits in Approvals as {item.approvalId}.</p>
       ) : null}
       {item.lastError ? <p className="small text-danger mb-2">{item.lastError}</p> : null}
-      {previewUrl ? (
-        <img src={previewUrl} alt="Creative preview" className="img-fluid rounded mb-2 d-block" style={{ maxWidth: 240 }} />
+      {picture.kind === "image" ? (
+        <img src={picture.src} alt="Creative preview" className="img-fluid rounded mb-2 d-block" style={{ maxWidth: 240 }} />
       ) : null}
+      {picture.kind === "link" ? (
+        <a href={picture.href} target="_blank" rel="noopener noreferrer" className="small d-inline-block mb-2">
+          Open the picture
+        </a>
+      ) : null}
+      {picture.kind === "error" ? <p className="small text-danger mb-2">The picture could not be loaded.</p> : null}
+      {picture.kind === "pending" && hasCreative ? <p className="small text-muted mb-2">Loading the picture…</p> : null}
       <label className="form-label small" htmlFor="c-en">Copy EN</label>
       <textarea id="c-en" className="form-control form-control-sm mb-2" rows={3} value={copyEn} onChange={(e) => setCopyEn(e.target.value)} />
       <label className="form-label small" htmlFor="c-zh">Copy ZH</label>

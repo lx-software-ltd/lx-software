@@ -4,7 +4,7 @@ import { BOARD_CONTENT_KEY } from "../../hooks/useBoardContent";
 import { adminFetchJson } from "../../lib/apiAdminClient";
 import {
   boardContentCreativePath,
-  inlineCreativeSrc,
+  creativeView,
   socialChannelLabel,
   socialSlotPassed,
   type BoardCreativeResponse,
@@ -21,24 +21,23 @@ function Creative({ contentId, index, label }: { readonly contentId: string; rea
     staleTime: CREATIVE_STALE_MS,
   });
   if (query.isError) return <div className="small text-danger board-social-creative-missing">The picture could not be loaded.</div>;
-  const src = inlineCreativeSrc(query.data);
-  if (src) {
-    const openHref = query.data?.url?.startsWith("https://") ? query.data.url : src;
+  const view = creativeView(query.data);
+  if (view.kind === "image") {
     return (
-      <a href={openHref} target="_blank" rel="noopener noreferrer" title="Open at full size">
-        <img src={src} alt={label} className="rounded border board-social-creative" />
+      <a href={view.openHref} target="_blank" rel="noopener noreferrer" title="Open at full size">
+        <img src={view.src} alt={label} className="rounded border board-social-creative" />
       </a>
     );
   }
   // Navigation is allowed. Painting the presigned URL is not.
-  if (query.data?.url?.startsWith("https://")) {
+  if (view.kind === "link") {
     return (
-      <a href={query.data.url} target="_blank" rel="noopener noreferrer" className="small">
+      <a href={view.href} target="_blank" rel="noopener noreferrer" className="small">
         Open the picture
       </a>
     );
   }
-  if (!query.data) return <div className="small text-muted board-social-creative-missing">Loading the picture…</div>;
+  if (view.kind === "pending") return <div className="small text-muted board-social-creative-missing">Loading the picture…</div>;
   return <div className="small text-danger board-social-creative-missing">The picture could not be loaded.</div>;
 }
 

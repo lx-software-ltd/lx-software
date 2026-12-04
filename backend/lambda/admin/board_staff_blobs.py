@@ -63,6 +63,34 @@ def _blob_get(key: str) -> bytes:
     except Exception:
         return b""
 
+
+class BlobReadError(Exception):
+    """The object store could not return this key."""
+
+
+def read_blob(key: str) -> bytes:
+    """Bytes for a creative. Raise when the store read fails.
+
+    ``_blob_get`` still swallows errors for scratchpads. An absent object is
+    empty bytes; the creative route treats that as a failed picture.
+    """
+    from board_staff import _MEMORY_BLOBS
+
+    if key in _MEMORY_BLOBS:
+        stored = _MEMORY_BLOBS[key]
+        return stored if isinstance(stored, (bytes, bytearray)) else b""
+    bucket = _blob_bucket()
+    if not bucket:
+        return b""
+    import runtime
+
+    try:
+        body = runtime._s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+    except Exception as exc:
+        raise BlobReadError("unreadable") from exc
+    return body if isinstance(body, (bytes, bytearray)) else b""
+
+
 def _scratchpad_key(task_id: str) -> str:
     return f"board/{BOARD_KEY}/staff/{task_id}/scratchpad.md"
 

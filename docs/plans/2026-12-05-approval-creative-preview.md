@@ -38,6 +38,12 @@ The creative route will also return the PNG as a `data:` URL. The console paints
 
 Revert the pull request. Old clients ignore `dataUrl` and keep using `url`.
 
+## Follow-up
+
+A store read that fails must not look like a missing picture. The creative route returns `error` and no `url` when the object cannot be read. Approvals and the content item both say the picture could not be loaded.
+
+The console already live paints `url`. On success `url` is the same `data:` value as `dataUrl`, so that console shows the card when the Lambda deploys. A presigned `https` URL is only `url` when the PNG is too large to inline. The new console never uses that as an image source. The content item shows the same link the approval does.
+
 ## Open questions
 
 - None. Cards are 1080px PNGs and stay under the Lambda response limit. A blob over 1.5MB is left as a link rather than inlined.

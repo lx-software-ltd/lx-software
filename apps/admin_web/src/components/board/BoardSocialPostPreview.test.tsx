@@ -105,6 +105,15 @@ describe("a Facebook or Instagram post in Approvals", () => {
     expect(screen.getByText(/The slot has passed. Approving publishes it now/)).toBeInTheDocument();
   });
 
+  it("says when the stored picture could not be read", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ error: "The picture could not be loaded.", key: "0.png" });
+    renderApprovals(approval(preview({ creativeCount: 1 })));
+
+    expect(await screen.findByText("The picture could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open the picture" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
   it("does not paint a presigned asset URL, which the page policy blocks", async () => {
     vi.mocked(adminFetchJson).mockResolvedValue({ url: "https://assets.example/creative.png", key: "0.png" });
     renderApprovals(approval(preview({ creativeCount: 1 })));
