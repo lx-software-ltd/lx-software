@@ -36,3 +36,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-03-pipeline-neighbour-column.md`](2026-12-03-pipeline-neighbour-column.md) | Neighbourhood column. The table matches a partial district or neighbourhood. The staff list stays an exact district name. |
 | [`2026-12-03-messages-tab-fixes.md`](2026-12-03-messages-tab-fixes.md) | White message cards, WhatsApp errors that clear, Instagram last received |
 | [`2026-12-03-messages-status-followup.md`](2026-12-03-messages-status-followup.md) | Instagram received time from stored threads, a subscribed Page, and the stuck WhatsApp error |
+| [`2026-12-03-cxo-chat-status-chatter.md`](2026-12-03-cxo-chat-status-chatter.md) | Drop the Go / Final / OK / Writing loop from CXO chat |

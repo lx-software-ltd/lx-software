@@ -1463,7 +1463,7 @@ def run_tool_loop(
         if not tool_calls:
             final = completion
             break
-        convo.append(completion.assistant_message() if completion.tool_calls else {"role": "assistant", "content": completion.text or "", "tool_calls": [tc.as_message_entry() for tc in tool_calls]})
+        convo.append(completion.assistant_message(tool_calls))
         for index, tc in enumerate(tool_calls):
             if index >= calls_left:
                 convo.append(_tool_message(tc, {"error": "Call budget for this reply is exhausted; answer with what you have."}))

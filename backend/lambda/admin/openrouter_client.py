@@ -27,7 +27,7 @@ from contract_constants import OPENROUTER_APPS as OPENROUTER_APP_CATALOG
 from http_common import _read_http_error
 from openrouter_completion import require_completion
 from openrouter_fallback import slice_wall_clock, walk_model
-from openrouter_message import OpenRouterError, extract_message_text
+from openrouter_message import OpenRouterError, assistant_replay, extract_message_text
 
 # Callers import these from this module. They are defined in openrouter_message.
 from openrouter_message import parse_json_object_text as parse_json_object_text  # noqa: F401
@@ -118,12 +118,10 @@ class ChatCompletion:
         value = self.usage.get("cost")
         return float(value) if isinstance(value, (int, float)) else 0.0
 
-    def assistant_message(self) -> dict[str, Any]:
-        """Replay this completion as the assistant turn in a follow-up request."""
-        msg: dict[str, Any] = {"role": "assistant", "content": self.text or None}
-        if self.tool_calls:
-            msg["tool_calls"] = [tc.as_message_entry() for tc in self.tool_calls]
-        return msg
+    def assistant_message(self, tool_calls: list[ToolCall] | None = None) -> dict[str, Any]:
+        """Replay this completion, including prose tool calls, in the next request."""
+        calls = self.tool_calls or list(tool_calls or [])
+        return assistant_replay(self.text, calls)
 
 
 @dataclass(frozen=True)
