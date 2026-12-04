@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import board_holds
 import board_newsletter
+import board_newsletter_area
 import board_outreach
 import board_store
 import board_tools
@@ -458,7 +459,7 @@ class NewsletterTests(BoardTestCase):
             None,
         )
         self.assertEqual(
-            board_newsletter.confirmed_neighbourhood_counts(self.table, "parents"),
+            board_newsletter_area.confirmed_neighbourhood_counts(self.table, "parents"),
             {"southern-stanley": 1},
         )
 

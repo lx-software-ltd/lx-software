@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 from datetime import timedelta
 from email.message import EmailMessage
 from typing import Any
 
 import board_hk
 import board_mail
+import board_newsletter_area
 import board_outreach
 import board_pii
 import board_staff
@@ -84,29 +84,6 @@ def _sub_row(raw: dict[str, Any] | None) -> dict[str, Any]:
     return _g if isinstance(_g := unwrapped, dict) else {}
 
 
-_NEIGHBOURHOOD = re.compile(r"^[a-z0-9-]{1,80}$")
-
-
-def _optional_neighbourhood(value: Any) -> str:
-    text = str(value or "").strip()
-    return text if _NEIGHBOURHOOD.fullmatch(text) else ""
-
-
-def confirmed_neighbourhood_counts(table: Any, list_name: str) -> dict[str, int]:
-    """Confirmed, still-subscribed rows, grouped by neighbourhood. No addresses."""
-    counts: dict[str, int] = {}
-    cursor: str | None = None
-    while True:
-        rows, cursor = recipients(table, list_name, cursor=cursor, limit=200)
-        for row in rows:
-            name = _optional_neighbourhood(row.get("neighbourhood"))
-            if not name:
-                continue
-            counts[name] = counts.get(name, 0) + 1
-        if not cursor:
-            return counts
-
-
 def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
     table = board_store.records_table()
     http = (event.get("requestContext") or {}).get("http") or {}
@@ -119,7 +96,6 @@ def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
     lang = str(body.get("lang") or "en").strip() or "en"
     if lang not in {"en", "zh-HK"}:
         lang = "en"
-    neighbourhood = _optional_neighbourhood(body.get("neighbourhood"))
     generic = {"ok": True, "message": "If that address can be added, we sent a confirmation email."}
     if list_name not in LISTS or not email or "@" not in email:
         return _json_response(200, generic)
@@ -148,7 +124,7 @@ def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
         "createdAt": existing.get("createdAt") or now,
         "updatedAt": now,
         "confirmSentAt": now,
-        **({"neighbourhood": neighbourhood} if neighbourhood else {}),
+        **board_newsletter_area.neighbourhood_fields(body.get("neighbourhood")),
     }
     board_store.put_newsletter_sub(table, digest, list_name, doc)
     _send_confirm(table, email, list_name, digest, lang)
@@ -240,20 +216,6 @@ def handle_unsubscribe(event: dict[str, Any], method: str, token: str) -> dict[s
     if method == "POST":
         return {"statusCode": 200, "headers": plain_headers(), "body": ""}
     return _html_response(200, "<!doctype html><html><body><p>You are unsubscribed.</p></body></html>")
-
-
-def recipients(
-    table: Any, list_name: str, *, cursor: str | None = None, limit: int = 200
-) -> tuple[list[dict[str, Any]], str | None]:
-    raw_rows, next_cursor = board_store.list_newsletter_subs(table, list_name, limit=limit, cursor=cursor)
-    out: list[dict[str, Any]] = []
-    for raw in raw_rows:
-        row = _sub_row(raw)
-        email = board_pii.normalize_email(str(row.get("email") or ""))
-        if not row.get("confirmedAt") or row.get("unsubscribedAt") or not email:
-            continue
-        out.append(row)
-    return out, next_cursor
 
 
 def _issue_key(issue_id: str) -> dict[str, str]:
@@ -423,7 +385,7 @@ def send_issue(table: Any, settings: dict[str, Any], *, issue_id: str, list_name
     cursor = None
     saw_any = False
     while True:
-        people, cursor = recipients(table, list_name, cursor=cursor, limit=BATCH)
+        people, cursor = board_newsletter_area.recipients(table, list_name, cursor=cursor, limit=BATCH)
         if not people and not cursor:
             break
         saw_any = saw_any or bool(people)
