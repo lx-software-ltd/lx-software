@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+from typing import Any, TypeVar
 from unittest.mock import patch
 
 import board_catalog_focus
@@ -54,7 +54,7 @@ class DecisionRouteTests(BoardTestCase):
         status, body = _call("/siutindei/board/decisions/approvals/a1", "POST", {}, "apikey:k1")
         self.assertEqual(status, 400)
         self.assertEqual(body["message"], "note is required")
-        self.assertEqual(board_store.get_approval(self.table, "a1")["status"], "pending")
+        self.assertEqual(_nn(board_store.get_approval(self.table, "a1"))["status"], "pending")
 
         def fake_decide(table, _settings, approval_id, *, approve, owner_sub, note="", arguments_override=None):
             self.assertTrue(approve)
@@ -75,7 +75,7 @@ class DecisionRouteTests(BoardTestCase):
             )
         self.assertEqual(status, 200)
         self.assertEqual(body["approval"]["status"], "approved")
-        self.assertEqual(board_store.get_approval(self.table, "a1")["decidedBySub"], "apikey:k1")
+        self.assertEqual(_nn(board_store.get_approval(self.table, "a1"))["decidedBySub"], "apikey:k1")
         updates = board_store.list_updates(self.table, limit=5)
         self.assertTrue(any("apikey:k1" in u["text"] and "a1" in u["text"] for u in updates))
 
@@ -214,3 +214,11 @@ class DecisionScopeTests(BoardTestCase):
             ["siutindei-board-full"],
         )
         self.assertEqual(json.loads(stripped["body"])["settings"]["review"]["digestTo"], "")
+
+
+_T = TypeVar("_T")
+
+
+def _nn(value: _T | None) -> _T:
+    assert value is not None
+    return value
