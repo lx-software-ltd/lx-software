@@ -13,7 +13,9 @@ import {
   canDeletePost,
   canRequestApproval,
   contentStatusLabel,
+  inlineCreativeSrc,
   type BoardContentItem,
+  type BoardCreativeResponse,
 } from "../../lib/boardModel";
 
 function errorText(err: unknown): string | null {
@@ -187,9 +189,9 @@ export function ContentDrawer({
       return;
     }
     let cancelled = false;
-    void adminFetchJson<{ url: string }>(boardContentCreativePath(item.contentId, 0))
+    void adminFetchJson<BoardCreativeResponse>(boardContentCreativePath(item.contentId, 0))
       .then((res) => {
-        if (!cancelled) setPreviewUrl(res.url);
+        if (!cancelled) setPreviewUrl(inlineCreativeSrc(res));
       })
       .catch(() => {
         if (!cancelled) setPreviewUrl(null);

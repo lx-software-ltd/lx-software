@@ -283,9 +283,9 @@ def redact_board_response(
         and rest[0] == "content"
         and rest[2] == "creative"
         and SCOPE_ASSETS not in have
-        and "url" in body
+        and any(name in body for name in ("url", "dataUrl"))
     ):
-        body = {k: v for k, v in body.items() if k != "url"}
+        body = {k: v for k, v in body.items() if k not in ("url", "dataUrl")}
         changed = True
     if not changed:
         return response

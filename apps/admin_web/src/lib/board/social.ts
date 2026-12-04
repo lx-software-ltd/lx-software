@@ -37,6 +37,20 @@ export type BoardSocialPreview = {
   readonly digest?: string;
 };
 
+export type BoardCreativeResponse = {
+  readonly url?: string;
+  readonly dataUrl?: string;
+};
+
+/** Image src the admin page may paint. Presigned asset URLs are blocked by img-src. */
+export function inlineCreativeSrc(body: BoardCreativeResponse | null | undefined): string | null {
+  const inline = body?.dataUrl ?? "";
+  if (inline.startsWith("data:image/")) return inline;
+  const url = body?.url ?? "";
+  if (url.startsWith("data:")) return url;
+  return null;
+}
+
 export function isSocialPreview(preview: unknown): preview is BoardSocialPreview {
   return !!preview && typeof preview === "object" && (preview as { kind?: unknown }).kind === "social";
 }

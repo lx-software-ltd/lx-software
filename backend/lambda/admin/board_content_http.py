@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 from urllib.parse import parse_qs
 
@@ -9,6 +10,9 @@ import board_content
 import board_content_remove
 import board_store
 from http_common import _audit, _json_response, _parse_json_body, method_not_allowed, not_found
+
+# A 1080px card is well under this. Larger blobs stay a link so the response fits.
+INLINE_CREATIVE_MAX_BYTES = 1_500_000
 
 
 def content_route(event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
@@ -66,5 +70,20 @@ def _dispatch(event: dict[str, Any], method: str, rest: list[str], user_sub: str
         keys = list(row.get("creativeKeys") or [])
         if index < 0 or index >= len(keys):
             return _json_response(404, {"message": "Creative not found"})
-        return _json_response(200, {"url": board_content.presigned_url(str(keys[index])), "key": keys[index]})
+        return _json_response(200, _creative_payload(str(keys[index])))
     return not_found()
+
+
+def _creative_payload(key: str) -> dict[str, Any]:
+    """Presigned URL plus a data URL the admin page is allowed to paint.
+
+    The console image policy allows 'self' and data: only. A presigned asset
+    URL is blocked as an img src, so the PNG rides in the response.
+    """
+    import board_staff_blobs
+
+    payload: dict[str, Any] = {"url": board_content.presigned_url(key), "key": key}
+    raw = board_staff_blobs._blob_get(key)
+    if raw and len(raw) <= INLINE_CREATIVE_MAX_BYTES:
+        payload["dataUrl"] = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+    return payload

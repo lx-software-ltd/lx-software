@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canRequestApproval,
   contentStatusLabel,
+  inlineCreativeSrc,
   isSocialPreview,
   socialChannelLabel,
   socialSlotPassed,
@@ -52,6 +53,14 @@ describe("social preview helpers", () => {
   it("labels the channels and falls back to the raw name", () => {
     expect(socialChannelLabel("instagram_story")).toBe("Instagram story");
     expect(socialChannelLabel("threads")).toBe("threads");
+  });
+
+  it("paints a data URL and refuses an asset host the page cannot show", () => {
+    const inline = "data:image/png;base64,YQ==";
+    expect(inlineCreativeSrc({ dataUrl: inline, url: "https://assets.example/a.png" })).toBe(inline);
+    expect(inlineCreativeSrc({ url: "data:image/svg+xml,abc" })).toBe("data:image/svg+xml,abc");
+    expect(inlineCreativeSrc({ url: "https://assets.example/a.png" })).toBeNull();
+    expect(inlineCreativeSrc(undefined)).toBeNull();
   });
 
   it("treats a missing or unreadable slot as passed, so the owner is warned it publishes now", () => {
