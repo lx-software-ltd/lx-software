@@ -23,7 +23,8 @@ from http_common import _log_event
 
 BRIEF_MAX = 4000
 SOCIAL = ("facebook", "instagram", "instagram_story")
-SITE_PATH = re.compile(r"^/((en|zh-HK)(/|$))?((activities|activity|search|about)(/[\w\-/]*)?)?(\?[\w\-=&%.,]*)?$")
+_SITE_ROOTS = "activities|activity|search|about|areas|guides|organisers|collections|bot"
+SITE_PATH = re.compile(rf"^/((en|zh-HK)(/|$))?(({_SITE_ROOTS})(/[\w\-/]*)?)?(\?[\w\-=&%.,]*)?$")
 SPOTLIGHT_THEMES = ("sun", "teal", "cream", "blush", "leaf")
 TITLE_MAX = 70
 TITLE_ZH_MAX = 26

@@ -103,6 +103,11 @@ class CheckTests(BoardTestCase):
             "/en/about",
             "",
             "/zh-HK/search?neighbourhood=southern-repulse-bay",
+            "/en/areas/southern-stanley",
+            "/zh-HK/guides/rainy-day-stanley",
+            "/en/organisers",
+            "/en/collections/free",
+            "/bot",
         ):
             with self.subTest(path=path):
                 self.assertEqual(_problems(_with(linkPath=path)), "")

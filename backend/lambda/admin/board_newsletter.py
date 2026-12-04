@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from datetime import timedelta
 from email.message import EmailMessage
 from typing import Any
@@ -83,6 +84,29 @@ def _sub_row(raw: dict[str, Any] | None) -> dict[str, Any]:
     return _g if isinstance(_g := unwrapped, dict) else {}
 
 
+_NEIGHBOURHOOD = re.compile(r"^[a-z0-9-]{1,80}$")
+
+
+def _optional_neighbourhood(value: Any) -> str:
+    text = str(value or "").strip()
+    return text if _NEIGHBOURHOOD.fullmatch(text) else ""
+
+
+def confirmed_neighbourhood_counts(table: Any, list_name: str) -> dict[str, int]:
+    """Confirmed, still-subscribed rows, grouped by neighbourhood. No addresses."""
+    counts: dict[str, int] = {}
+    cursor: str | None = None
+    while True:
+        rows, cursor = recipients(table, list_name, cursor=cursor, limit=200)
+        for row in rows:
+            name = _optional_neighbourhood(row.get("neighbourhood"))
+            if not name:
+                continue
+            counts[name] = counts.get(name, 0) + 1
+        if not cursor:
+            return counts
+
+
 def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
     table = board_store.records_table()
     http = (event.get("requestContext") or {}).get("http") or {}
@@ -95,6 +119,7 @@ def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
     lang = str(body.get("lang") or "en").strip() or "en"
     if lang not in {"en", "zh-HK"}:
         lang = "en"
+    neighbourhood = _optional_neighbourhood(body.get("neighbourhood"))
     generic = {"ok": True, "message": "If that address can be added, we sent a confirmation email."}
     if list_name not in LISTS or not email or "@" not in email:
         return _json_response(200, generic)
@@ -123,6 +148,7 @@ def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
         "createdAt": existing.get("createdAt") or now,
         "updatedAt": now,
         "confirmSentAt": now,
+        **({"neighbourhood": neighbourhood} if neighbourhood else {}),
     }
     board_store.put_newsletter_sub(table, digest, list_name, doc)
     _send_confirm(table, email, list_name, digest, lang)
@@ -172,11 +198,15 @@ def handle_confirm(event: dict[str, Any], token: str) -> dict[str, Any]:
         return _html_response(429, "<!doctype html><html><body><p>Too many requests.</p></body></html>")
     parsed = parse_token(token)
     if not parsed or parsed[0] != "c":
-        return _html_response(400, "<!doctype html><html><body><p>This confirmation link is not valid.</p></body></html>")
+        return _html_response(
+            400, "<!doctype html><html><body><p>This confirmation link is not valid.</p></body></html>"
+        )
     _, list_name, digest = parsed
     row = _sub_row(board_store.get_newsletter_sub(table, digest, list_name))
     if not row or row.get("list") != list_name:
-        return _html_response(400, "<!doctype html><html><body><p>This confirmation link is not valid.</p></body></html>")
+        return _html_response(
+            400, "<!doctype html><html><body><p>This confirmation link is not valid.</p></body></html>"
+        )
     now = board_store.now_iso()
     row["confirmedAt"] = row.get("confirmedAt") or now
     row["unsubscribedAt"] = ""
@@ -197,7 +227,9 @@ def handle_unsubscribe(event: dict[str, Any], method: str, token: str) -> dict[s
     if not parsed or parsed[0] != "u":
         if method == "POST":
             return {"statusCode": 400, "headers": plain_headers(), "body": ""}
-        return _html_response(400, "<!doctype html><html><body><p>This unsubscribe link is not valid.</p></body></html>")
+        return _html_response(
+            400, "<!doctype html><html><body><p>This unsubscribe link is not valid.</p></body></html>"
+        )
     _, list_name, digest = parsed
     row = _sub_row(board_store.get_newsletter_sub(table, digest, list_name))
     if row:
@@ -210,7 +242,9 @@ def handle_unsubscribe(event: dict[str, Any], method: str, token: str) -> dict[s
     return _html_response(200, "<!doctype html><html><body><p>You are unsubscribed.</p></body></html>")
 
 
-def recipients(table: Any, list_name: str, *, cursor: str | None = None, limit: int = 200) -> tuple[list[dict[str, Any]], str | None]:
+def recipients(
+    table: Any, list_name: str, *, cursor: str | None = None, limit: int = 200
+) -> tuple[list[dict[str, Any]], str | None]:
     raw_rows, next_cursor = board_store.list_newsletter_subs(table, list_name, limit=limit, cursor=cursor)
     out: list[dict[str, Any]] = []
     for raw in raw_rows:
@@ -260,19 +294,13 @@ def render_html(markdown: str) -> str:
             body.append(f"<p>{_esc(text)}</p>")
     inner = "".join(body) or f"<p>{_esc(markdown)}</p>"
     return (
-        "<!doctype html><html><body style=\"font-family:system-ui,sans-serif;color:#1a1a1a;"
-        f"background:#fff8f0;padding:24px\">{inner}</body></html>"
+        '<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#1a1a1a;'
+        f'background:#fff8f0;padding:24px">{inner}</body></html>'
     )
 
 
 def _esc(text: str) -> str:
-    return (
-        str(text)
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-    )
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
 def draft_issue(table: Any, settings: dict[str, Any], *, list_name: str, markdown: str = "") -> dict[str, Any]:
@@ -344,7 +372,7 @@ def _ensure_template(ses: Any) -> None:
         TemplateContent={
             "Subject": "{{subject}}",
             "Text": "{{text}}\n\nUnsubscribe: {{unsub}}",
-            "Html": "{{html}}<p style=\"font-size:12px\"><a href=\"{{unsub}}\">Unsubscribe</a></p>",
+            "Html": '{{html}}<p style="font-size:12px"><a href="{{unsub}}">Unsubscribe</a></p>',
         },
     )
 
@@ -430,7 +458,12 @@ def send_issue(table: Any, settings: dict[str, Any], *, issue_id: str, list_name
         if entries:
             result = ses.send_bulk_email(
                 FromEmailAddress=from_address(),
-                DefaultContent={"Template": {"TemplateName": TEMPLATE_NAME, "TemplateData": json.dumps({"subject": "", "html": "", "text": "", "unsub": ""})}},
+                DefaultContent={
+                    "Template": {
+                        "TemplateName": TEMPLATE_NAME,
+                        "TemplateData": json.dumps({"subject": "", "html": "", "text": "", "unsub": ""}),
+                    }
+                },
                 BulkEmailEntries=entries,
                 ConfigurationSetName=CONFIG_SET,
                 DefaultEmailTags=[{"Name": "issueId", "Value": str(issue_id)}],
@@ -503,7 +536,9 @@ def handle_ses_events(records: list[dict[str, Any]]) -> dict[str, Any]:
         complaint = event_type == "complaint"
         if (hard or complaint) and destinations:
             for addr in destinations:
-                board_outreach.suppress(table, email=addr, reason="newsletter bounce" if hard else "newsletter complaint")
+                board_outreach.suppress(
+                    table, email=addr, reason="newsletter bounce" if hard else "newsletter complaint"
+                )
             if issue_id:
                 issue = get_issue(table, issue_id)
                 if issue:
