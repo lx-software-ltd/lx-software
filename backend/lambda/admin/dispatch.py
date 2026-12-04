@@ -194,6 +194,7 @@ def _handle_public(event: dict[str, Any], method: str, path: str) -> dict[str, A
     on the key and PublicApiWritesEnabled. A board path must not be
     owner-only. LinkedIn create, update, and archive are allowed too.
     Owner-only: settings, boundaries, tools, approvals, promote, selftest, chat delete, meeting or task cancel, staff tick, ramp pause.
+    Full-scope decisions (not on that list): /decisions/review, /decisions/approvals/{id}, /decisions/catalog, /decisions/tasks/{id}.
     """
     key_ctx = _public_authorizer_context(event)
     key_id = key_ctx.get("keyId")

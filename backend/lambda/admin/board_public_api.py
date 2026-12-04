@@ -252,6 +252,11 @@ def _user_agent(event: dict[str, Any]) -> str:
     return str(http.get("userAgent") or "")[:200]
 
 
+def _digest_visible(path: str) -> bool:
+    """``GET …/decisions/review`` is the full-scope read of the digest address."""
+    return _board_rest(path)[:2] == ["decisions", "review"]
+
+
 def redact_board_response(
     path: str, response: dict[str, Any], scopes: list[str]
 ) -> dict[str, Any]:
@@ -264,7 +269,7 @@ def redact_board_response(
     if not isinstance(body, dict):
         return response
     changed = False
-    if SCOPE_PII not in have:
+    if SCOPE_PII not in have and not _digest_visible(path):
         if _redact_owner_pii(body):
             changed = True
     rest = _board_rest(path)

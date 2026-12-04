@@ -10,6 +10,7 @@ import board_actions
 import board_budget
 import board_chat
 import board_code
+import board_decisions
 import board_delegate
 import board_github
 import board_holds
@@ -90,6 +91,8 @@ def handle_board_route(event: dict[str, Any], method: str, path: str, user_sub: 
         return _settings_put(event, user_sub)
     if head == "settings" and len(rest) == 2 and rest[1] == "focus" and method == "POST":
         return board_delegate.focus(event, user_sub)
+    if head == "decisions":
+        return board_decisions.handle(event, method, rest[1:], user_sub)
     if head == "meta" and len(rest) == 2 and rest[1] == "instagram" and method == "GET":
         return board_delegate.instagram(event)
 
