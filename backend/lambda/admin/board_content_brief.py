@@ -23,8 +23,38 @@ from http_common import _log_event
 
 BRIEF_MAX = 4000
 SOCIAL = ("facebook", "instagram", "instagram_story")
-_SITE_ROOTS = "activities|activity|search|about|areas|guides|organisers|collections|bot"
-SITE_PATH = re.compile(rf"^/((en|zh-HK)(/|$))?(({_SITE_ROOTS})(/[\w\-/]*)?)?(\?[\w\-=&%.,]*)?$")
+_INDEX_ROOTS = ("activities", "activity", "search", "about", "areas", "guides", "organisers")
+_GUIDE_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_QUERY = re.compile(r"^[\w\-=&%.,]*$")
+_TAIL = re.compile(r"[\w\-/]+")
+
+
+def site_path_ok(link: str) -> bool:
+    """Pages the site always publishes. Area and collection pages are not among them."""
+    if link == "":
+        return True
+    path, _, query = link.partition("?")
+    if query and not _QUERY.fullmatch(query):
+        return False
+    if path != "/" and path.endswith("/"):
+        path = path[:-1]
+    if path in ("/bot", "/en", "/zh-HK", "/"):
+        return True
+    rest = path
+    if rest.startswith("/en/") or rest.startswith("/zh-HK/"):
+        rest = rest[rest.find("/", 1) :]
+    elif rest.startswith("/en") or rest.startswith("/zh-HK"):
+        return False
+    parts = [part for part in rest.split("/") if part]
+    if not parts or parts[0] not in _INDEX_ROOTS:
+        return False
+    if parts[0] == "guides":
+        return len(parts) == 1 or (len(parts) == 2 and _GUIDE_SLUG.fullmatch(parts[1]) is not None)
+    if parts[0] in ("areas", "organisers"):
+        return len(parts) == 1
+    return len(parts) == 1 or _TAIL.fullmatch("/".join(parts[1:])) is not None
+
+
 SPOTLIGHT_THEMES = ("sun", "teal", "cream", "blush", "leaf")
 TITLE_MAX = 70
 TITLE_ZH_MAX = 26
@@ -263,7 +293,7 @@ def check_item(item: dict[str, Any], *, known: set[str], seen: set[tuple[str, st
             f"'{claim.group(0)}': Siu Tin Dei has no app, bookings or sign-up. Say 'find it on siutindei.com'"
         )
     link = str(item.get("linkPath") or "")
-    if link and not SITE_PATH.match(link):
+    if link and not site_path_ok(link):
         problems.append(f"linkPath {link[:60]} is not a page on the site")
     if channel not in SOCIAL:
         return problems

@@ -49,7 +49,9 @@ def _tool_call_completion(calls: list[tuple[str, dict[str, Any]]], text: str = "
 class ScriptedOpenRouter:
     """Returns tool calls until the script is exhausted, then the final text."""
 
-    def __init__(self, script: list[list[tuple[str, dict[str, Any]]]], final_text: str = "Done. Here is what I found.") -> None:
+    def __init__(
+        self, script: list[list[tuple[str, dict[str, Any]]]], final_text: str = "Done. Here is what I found."
+    ) -> None:
         self.script = list(script)
         self.final_text = final_text
         self.tool_texts: list[str] = []
@@ -88,7 +90,15 @@ class FakeGitHub:
             payload: Any = {
                 "total_count": 1,
                 "items": [
-                    {"number": 42, "title": "Booking flow crashes", "state": "open", "labels": [{"name": "bug"}], "user": {"login": "lx"}, "comments": 2, "html_url": "https://github.com/x/42"}
+                    {
+                        "number": 42,
+                        "title": "Booking flow crashes",
+                        "state": "open",
+                        "labels": [{"name": "bug"}],
+                        "user": {"login": "lx"},
+                        "comments": 2,
+                        "html_url": "https://github.com/x/42",
+                    }
                 ],
             }
         elif path.startswith("/repos/") and path.endswith("/issues") and req.get_method() == "POST":
@@ -101,13 +111,32 @@ class FakeGitHub:
             payload = [{"user": {"login": "lx"}, "created_at": "2026-09-01T00:00:00Z", "body": "Repro attached"}]
         elif "/issues/42" in path:
             labels = [{"name": n} for n in getattr(self, "issue_labels", [])]
-            payload = {"number": 42, "title": "Booking flow crashes", "state": "open", "body": "Steps...", "labels": labels, "user": {"login": "lx"}, "assignees": []}
+            payload = {
+                "number": 42,
+                "title": "Booking flow crashes",
+                "state": "open",
+                "body": "Steps...",
+                "labels": labels,
+                "user": {"login": "lx"},
+                "assignees": [],
+            }
         elif "/contents/" in path:
             import base64
 
             payload = {"size": 11, "content": base64.b64encode(b"# siutindei").decode(), "html_url": "u"}
         elif "/actions/runs" in path:
-            payload = {"workflow_runs": [{"id": 1, "name": "ci", "head_branch": "main", "status": "completed", "conclusion": "success", "head_commit": {"message": "fix: x\n\nmore"}}]}
+            payload = {
+                "workflow_runs": [
+                    {
+                        "id": 1,
+                        "name": "ci",
+                        "head_branch": "main",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "head_commit": {"message": "fix: x\n\nmore"},
+                    }
+                ]
+            }
         elif "/dependabot/alerts" in path:
             self._raise_http(req, 403, "forbidden", b'{"message":"Dependabot alerts are disabled"}')
         elif "/code-scanning/alerts" in path:
@@ -152,7 +181,9 @@ class ToolsTestCase(BoardTestCase):
         os.environ.pop("GITHUB_READ_TOKEN", None)
         os.environ.pop("BOARD_TOOLS_ENABLED", None)
 
-    def use_script(self, script: list[list[tuple[str, dict[str, Any]]]], final_text: str = "Done.") -> ScriptedOpenRouter:
+    def use_script(
+        self, script: list[list[tuple[str, dict[str, Any]]]], final_text: str = "Done."
+    ) -> ScriptedOpenRouter:
         scripted = ScriptedOpenRouter(script, final_text)
         self.router.openrouter = scripted
         return scripted
@@ -166,7 +197,19 @@ class ToolsTestCase(BoardTestCase):
 
     def propose_issue(self) -> dict[str, Any]:
         self.use_script(
-            [[("github_create_issue", {"title": "Add FPS reference to invoices", "body": "Details", "labels": ["billing"], "reason": "Needed for receivables."})]],
+            [
+                [
+                    (
+                        "github_create_issue",
+                        {
+                            "title": "Add FPS reference to invoices",
+                            "body": "Details",
+                            "labels": ["billing"],
+                            "reason": "Needed for receivables.",
+                        },
+                    )
+                ]
+            ],
             "I have proposed a new issue; it awaits your approval.",
         )
         job = self.chat("cto", "Please open an issue for FPS references")
@@ -297,6 +340,7 @@ _REGISTRY_SNAPSHOT = (
     ("content_stage_items", "content", "read"),
     ("content_get", "content", "read"),
     ("content_publish", "content", "write"),
+    ("newsletter_area_counts", "newsletter", "read"),
     ("newsletter_draft_issue", "newsletter", "write"),
     ("newsletter_send", "newsletter", "write"),
     ("code_run_task", "code", "write"),
@@ -320,6 +364,7 @@ _REGISTRY_SNAPSHOT = (
 # ---------------------------------------------------------------------------
 # Levels and registry
 # ---------------------------------------------------------------------------
+
 
 class TestLevels(unittest.TestCase):
     def test_global_mode_caps_configured_level(self) -> None:
@@ -404,7 +449,26 @@ class TestLevels(unittest.TestCase):
         registry = board_tools.public_registry()
         self.assertEqual(
             [t["id"] for t in registry],
-            ["github", "board", "mail", "research", "aws", "security", "product", "catalog", "meta", "finance", "stores", "staff", "intel", "outreach", "content", "code", "newsletter", "web"],
+            [
+                "github",
+                "board",
+                "mail",
+                "research",
+                "aws",
+                "security",
+                "product",
+                "catalog",
+                "meta",
+                "finance",
+                "stores",
+                "staff",
+                "intel",
+                "outreach",
+                "content",
+                "code",
+                "newsletter",
+                "web",
+            ],
         )
         self.assertTrue(all(t["operations"] for t in registry))
 
@@ -415,11 +479,30 @@ class TestLevels(unittest.TestCase):
 
         actual = tuple((op.name, op.tool_id, op.kind) for op in board_tools.REGISTRY.values())
         self.assertEqual(actual, _REGISTRY_SNAPSHOT)
-        self.assertEqual(len(actual), 123)
+        self.assertEqual(len(actual), 124)
         public_ids = [tool["id"] for tool in board_tools.public_registry()]
         self.assertEqual(
             public_ids,
-            ["github", "board", "mail", "research", "aws", "security", "product", "catalog", "meta", "finance", "stores", "staff", "intel", "outreach", "content", "code", "newsletter", "web"],
+            [
+                "github",
+                "board",
+                "mail",
+                "research",
+                "aws",
+                "security",
+                "product",
+                "catalog",
+                "meta",
+                "finance",
+                "stores",
+                "staff",
+                "intel",
+                "outreach",
+                "content",
+                "code",
+                "newsletter",
+                "web",
+            ],
         )
         root = Path(__file__).resolve().parent
         for family in sorted(root.glob("board_tools_*.py")):
@@ -441,7 +524,7 @@ class TestToolCallParsing(unittest.TestCase):
                     "message": {
                         "content": None,
                         "tool_calls": [
-                            {"id": "a", "type": "function", "function": {"name": "x", "arguments": "{\"n\": 1}"}},
+                            {"id": "a", "type": "function", "function": {"name": "x", "arguments": '{"n": 1}'}},
                             {"id": "b", "type": "function", "function": {"name": "y", "arguments": {"k": "v"}}},
                             {"id": "c", "type": "function", "function": {"name": "z", "arguments": "{not json"}},
                             {"id": "d", "type": "function", "function": {"arguments": "{}"}},
@@ -466,14 +549,19 @@ class TestToolCallParsing(unittest.TestCase):
             seen.append(json.loads(req.data.decode("utf-8")))
             return _FakeResp(_tool_call_completion([("github_get_issue", {"number": 1})]))
 
-        with patch("openrouter_client.urlrequest.urlopen", fake_urlopen), patch.dict("os.environ", {"OPENROUTER_API_KEY": "k"}):
+        with (
+            patch("openrouter_client.urlrequest.urlopen", fake_urlopen),
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "k"}),
+        ):
             openrouter_client.reset_api_key_cache_for_tests()
             completion = openrouter_client.chat_completion(
                 messages=[{"role": "user", "content": "hi"}],
                 model="m",
                 secrets_client=None,
                 timeout=5,
-                tools=[{"type": "function", "function": {"name": "github_get_issue", "parameters": {"type": "object"}}}],
+                tools=[
+                    {"type": "function", "function": {"name": "github_get_issue", "parameters": {"type": "object"}}}
+                ],
                 tool_choice="auto",
             )
         self.assertEqual(seen[0]["provider"], {"data_collection": "deny", "require_parameters": True})
@@ -489,7 +577,11 @@ class TestToolCallParsing(unittest.TestCase):
                     "message": {
                         "content": "Go.",
                         "tool_calls": [
-                            {"id": "a", "type": "function", "function": {"name": "github_get_issue", "arguments": "{\"number\": 1}"}},
+                            {
+                                "id": "a",
+                                "type": "function",
+                                "function": {"name": "github_get_issue", "arguments": '{"number": 1}'},
+                            },
                         ],
                     }
                 }
@@ -524,6 +616,7 @@ class TestToolCallParsing(unittest.TestCase):
 # Chat loop
 # ---------------------------------------------------------------------------
 
+
 class TestChatToolLoop(ToolsTestCase):
     def test_status_words_beside_tools_are_not_the_reply(self) -> None:
         import board_chat
@@ -547,7 +640,9 @@ class TestChatToolLoop(ToolsTestCase):
         self.assertNotIn("OK.", replayed)
 
     def test_read_tool_round_trip(self) -> None:
-        scripted = self.use_script([[("github_search_issues", {"query": "booking", "state": "open"})]], "Issue #42 is the blocker.")
+        scripted = self.use_script(
+            [[("github_search_issues", {"query": "booking", "state": "open"})]], "Issue #42 is the blocker."
+        )
         job = self.chat("cto", "What is blocking the booking flow?")
         self.assertEqual(job["status"], "succeeded")
         message = job["message"]
@@ -664,7 +759,10 @@ class TestChatToolLoop(ToolsTestCase):
         ):
             result = board_tools.run_tool_loop(
                 ctx=ctx,
-                messages=[{"role": "system", "content": "You are the CTO."}, {"role": "user", "content": "Check GitHub."}],
+                messages=[
+                    {"role": "system", "content": "You are the CTO."},
+                    {"role": "user", "content": "Check GitHub."},
+                ],
                 model="test-model",
                 timeout=30,
                 max_tokens=400,
@@ -698,7 +796,10 @@ class TestChatToolLoop(ToolsTestCase):
         ):
             result = board_tools.run_tool_loop(
                 ctx=ctx,
-                messages=[{"role": "system", "content": "You are the CTO."}, {"role": "user", "content": "Check GitHub."}],
+                messages=[
+                    {"role": "system", "content": "You are the CTO."},
+                    {"role": "user", "content": "Check GitHub."},
+                ],
                 model="test-model",
                 timeout=30,
                 max_tokens=400,
@@ -758,7 +859,9 @@ class TestChatToolLoop(ToolsTestCase):
     def test_reject_feeds_back_into_context_pack(self) -> None:
         approval = self.propose_issue()
         status, body = self.call(
-            f"/v1/admin/siutindei/board/approvals/{approval['approvalId']}/reject", "POST", {"note": "Not before launch."}
+            f"/v1/admin/siutindei/board/approvals/{approval['approvalId']}/reject",
+            "POST",
+            {"note": "Not before launch."},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["approval"]["status"], "rejected")
@@ -783,7 +886,9 @@ class TestChatToolLoop(ToolsTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["effective"]["github"]["cto"], "act")
         self.assertEqual(body["effective"]["github"]["cpo"], "propose")
-        self.use_script([[("github_comment_issue", {"number": 42, "body": "On it.", "reason": "Unblock."})]], "Commented.")
+        self.use_script(
+            [[("github_comment_issue", {"number": 42, "body": "On it.", "reason": "Unblock."})]], "Commented."
+        )
         with patch.dict("os.environ", {"GITHUB_READ_TOKEN": "ghp_test"}):  # nosec B105
             board_github.reset_token_cache_for_tests()
             job = self.chat("cto")
@@ -815,7 +920,22 @@ class TestBoardTools(ToolsTestCase):
     def test_add_action_owned_by_member_and_duplicate_rejected(self) -> None:
         self.call("/v1/admin/siutindei/board/tools", "PUT", {"globalMode": "act"})
         self.use_script(
-            [[("board_add_action", {"title": "Open the HKD business account", "detail": "Compare Airwallex and Statrys.", "priority": "now", "effort": "M", "dueInDays": 14, "metric": "Account live", "reason": "Receivables need it."})]],
+            [
+                [
+                    (
+                        "board_add_action",
+                        {
+                            "title": "Open the HKD business account",
+                            "detail": "Compare Airwallex and Statrys.",
+                            "priority": "now",
+                            "effort": "M",
+                            "dueInDays": 14,
+                            "metric": "Account live",
+                            "reason": "Receivables need it.",
+                        },
+                    )
+                ]
+            ],
             "Added.",
         )
         job = self.chat("cfo")
@@ -827,7 +947,17 @@ class TestBoardTools(ToolsTestCase):
         self.assertEqual(action["priority"], "now")
         self.assertEqual(action["source"], "tool")
         self.assertTrue(action["dueAt"])
-        scripted = self.use_script([[("board_add_action", {"title": "Open the HKD business account!", "detail": "d", "priority": "next", "reason": "r"})]], "ok")
+        scripted = self.use_script(
+            [
+                [
+                    (
+                        "board_add_action",
+                        {"title": "Open the HKD business account!", "detail": "d", "priority": "next", "reason": "r"},
+                    )
+                ]
+            ],
+            "ok",
+        )
         self.chat("cfo")
         _, actions = self.call("/v1/admin/siutindei/board/actions")
         self.assertEqual(len(actions["actions"]), 1)
@@ -835,13 +965,35 @@ class TestBoardTools(ToolsTestCase):
 
     def test_update_action_only_own(self) -> None:
         self.call("/v1/admin/siutindei/board/tools", "PUT", {"globalMode": "act"})
-        self.use_script([[("board_add_action", {"title": "Draft pricing tiers", "detail": "d", "priority": "next", "reason": "r"})]], "ok")
+        self.use_script(
+            [
+                [
+                    (
+                        "board_add_action",
+                        {"title": "Draft pricing tiers", "detail": "d", "priority": "next", "reason": "r"},
+                    )
+                ]
+            ],
+            "ok",
+        )
         self.chat("cfo")
         action_id = self.call("/v1/admin/siutindei/board/actions")[1]["actions"][0]["actionId"]
-        scripted = self.use_script([[("board_update_action", {"actionId": action_id, "status": "done", "reason": "r"})]], "ok")
+        scripted = self.use_script(
+            [[("board_update_action", {"actionId": action_id, "status": "done", "reason": "r"})]], "ok"
+        )
         self.chat("cto")
         self.assertIn("only update actions you own", scripted.requests[1]["messages"][-1]["content"])
-        self.use_script([[("board_update_action", {"actionId": action_id, "status": "done", "note": "Tiers drafted.", "reason": "r"})]], "ok")
+        self.use_script(
+            [
+                [
+                    (
+                        "board_update_action",
+                        {"actionId": action_id, "status": "done", "note": "Tiers drafted.", "reason": "r"},
+                    )
+                ]
+            ],
+            "ok",
+        )
         self.chat("cfo")
         action = self.call("/v1/admin/siutindei/board/actions")[1]["actions"][0]
         self.assertEqual(action["status"], "done")
@@ -850,7 +1002,14 @@ class TestBoardTools(ToolsTestCase):
     def test_board_reads(self) -> None:
         self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
         scripted = self.use_script(
-            [[("board_list_actions", {"status": "open"}), ("board_get_minutes", {}), ("board_list_meetings", {"limit": 5}), ("board_search_decisions", {"query": "beta"})]],
+            [
+                [
+                    ("board_list_actions", {"status": "open"}),
+                    ("board_get_minutes", {}),
+                    ("board_list_meetings", {"limit": 5}),
+                    ("board_search_decisions", {"query": "beta"}),
+                ]
+            ],
             "ok",
         )
         self.chat("coo")
@@ -864,6 +1023,7 @@ class TestBoardTools(ToolsTestCase):
 # ---------------------------------------------------------------------------
 # Meetings
 # ---------------------------------------------------------------------------
+
 
 class MeetingScriptedOpenRouter:
     """The regular meeting fake, plus one tool call for the CTO's position."""
@@ -909,10 +1069,16 @@ class TestMeetingTools(ToolsTestCase):
         positions = [t for t in turns if t["phase"] == "positions" and t.get("kind") != "tool"]
         self.assertEqual(len(positions), 8)
         # The tool turn precedes the CTO's position and the position phase still produced 8 statements.
-        cto_index = next(i for i, t in enumerate(turns) if t["personaId"] == "cto" and t["phase"] == "positions" and t.get("kind") != "tool")
+        cto_index = next(
+            i
+            for i, t in enumerate(turns)
+            if t["personaId"] == "cto" and t["phase"] == "positions" and t.get("kind") != "tool"
+        )
         self.assertEqual(turns[cto_index - 1]["kind"], "tool")
         # Members were offered only meeting-context operations.
-        position_requests = [r for r in scripted.requests if "For EACH agenda item" in r["messages"][-1]["content"] and r.get("tools")]
+        position_requests = [
+            r for r in scripted.requests if "For EACH agenda item" in r["messages"][-1]["content"] and r.get("tools")
+        ]
         offered = {t["function"]["name"] for r in position_requests for t in r["tools"]}
         self.assertIn("board_add_action", offered)
         # The synthesis prompt does not include the tool-turn text.
@@ -926,6 +1092,7 @@ class TestMeetingTools(ToolsTestCase):
 # ---------------------------------------------------------------------------
 # GitHub operations
 # ---------------------------------------------------------------------------
+
 
 class TestGitHubOps(ToolsTestCase):
     def test_get_file_and_issue_and_runs(self) -> None:
@@ -1029,11 +1196,23 @@ class TestGitHubOps(ToolsTestCase):
 
         def with_releases(req, timeout=None):
             if "/releases" in req.full_url:
-                inner.requests.append((req.get_method(), req.full_url.replace(board_github.API_ORIGIN, ""), dict(req.headers), None))
+                inner.requests.append(
+                    (req.get_method(), req.full_url.replace(board_github.API_ORIGIN, ""), dict(req.headers), None)
+                )
                 return _FakeResp(
                     json.dumps(
                         [
-                            {"id": 1, "tag_name": "v1.4.0", "name": "1.4.0", "draft": False, "prerelease": False, "author": {"login": "lx"}, "published_at": "2026-09-01T00:00:00Z", "body": "Bug fixes", "html_url": "https://github.com/x/releases/v1.4.0"},
+                            {
+                                "id": 1,
+                                "tag_name": "v1.4.0",
+                                "name": "1.4.0",
+                                "draft": False,
+                                "prerelease": False,
+                                "author": {"login": "lx"},
+                                "published_at": "2026-09-01T00:00:00Z",
+                                "body": "Bug fixes",
+                                "html_url": "https://github.com/x/releases/v1.4.0",
+                            },
                         ]
                     ).encode("utf-8")
                 )
@@ -1065,8 +1244,9 @@ class LoopHygieneToolTests(ToolsTestCase):
             actor="persona",
             task_id="t1",
         )
-        with patch.object(board_code, "validate_run_task", return_value=None), patch.object(
-            board_code, "op_run_task", side_effect=board_code.CodeRefused("already in flight")
+        with (
+            patch.object(board_code, "validate_run_task", return_value=None),
+            patch.object(board_code, "op_run_task", side_effect=board_code.CodeRefused("already in flight")),
         ):
             outcome = board_tools.execute_call(
                 ctx,
@@ -1113,9 +1293,7 @@ class AutonomyToolTests(ToolsTestCase):
         self.assertEqual(outcome.status, "ok")
         put = next(body for method, path, _, body in self.github.requests if method == "PUT" and "/labels" in path)
         self.assertEqual(put["labels"], ["security", "board-ready", "bug"])
-        other = board_tools.ToolContext(
-            self.table, settings, "cto", kind="task", actor="persona", seat_id="engineer-1"
-        )
+        other = board_tools.ToolContext(self.table, settings, "cto", kind="task", actor="persona", seat_id="engineer-1")
         self.assertFalse(board_tools._architect_backlog_write(other, op))  # noqa: SLF001
 
     def test_architect_comment_stays_a_proposal(self) -> None:
@@ -1205,9 +1383,7 @@ class AutonomyToolTests(ToolsTestCase):
 
     def test_mail_send_reuses_pending_same_recipients(self) -> None:
         settings = board_store.load_settings(self.table)
-        ctx = board_tools.ToolContext(
-            self.table, settings, "cmo", kind="task", actor="persona", task_id="t-mail"
-        )
+        ctx = board_tools.ToolContext(self.table, settings, "cmo", kind="task", actor="persona", task_id="t-mail")
         first = board_tools.create_approval(
             ctx,
             board_tools.REGISTRY["mail_send"],
@@ -1240,6 +1416,7 @@ if __name__ == "__main__":
 from typing import TypeVar
 
 _T = TypeVar("_T")
+
 
 def _nn(value: _T | None) -> _T:
     assert value is not None

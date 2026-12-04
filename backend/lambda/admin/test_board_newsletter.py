@@ -440,10 +440,16 @@ class NewsletterTests(BoardTestCase):
         stanley = board_outreach.suppress_digest("stanley@example.com")
         closed = board_outreach.suppress_digest("closed@example.com")
         self.assertEqual(
-            (board_store.get_newsletter_sub(self.table, stanley, "parents") or {}).get("neighbourhood"),
-            "southern-stanley",
+            (board_store.get_newsletter_sub(self.table, stanley, "parents") or {}).get("neighbourhoods"),
+            ["southern-stanley"],
         )
         self.assertFalse((board_store.get_newsletter_sub(self.table, closed, "parents") or {}).get("neighbourhood"))
+        subscribe("stanley@example.com", "wan-chai", "9.9.9.4")
+        self.assertEqual(len(self.ses.calls), 2)
+        self.assertEqual(
+            (board_store.get_newsletter_sub(self.table, stanley, "parents") or {}).get("neighbourhoods"),
+            ["southern-stanley", "wan-chai"],
+        )
         http_call(
             {
                 "requestContext": {
@@ -460,8 +466,16 @@ class NewsletterTests(BoardTestCase):
         )
         self.assertEqual(
             board_newsletter_area.confirmed_neighbourhood_counts(self.table, "parents"),
-            {"southern-stanley": 1},
+            {"southern-stanley": 1, "wan-chai": 1},
         )
+        from board_tools_core import ToolContext
+
+        counted = board_tools.REGISTRY["newsletter_area_counts"].run(
+            ToolContext(table=self.table, settings=self.settings, persona_id="ceo"),
+            {"list": "parents"},
+        )
+        self.assertEqual(counted, {"list": "parents", "counts": {"southern-stanley": 1, "wan-chai": 1}})
+        self.assertNotIn("@", json.dumps(counted))
 
 
 if __name__ == "__main__":

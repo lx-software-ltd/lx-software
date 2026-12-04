@@ -76,12 +76,7 @@ def unsubscribe_url(list_name: str, digest: str) -> str:
 
 
 def _sub_row(raw: dict[str, Any] | None) -> dict[str, Any]:
-    if not raw:
-        return {}
-    if isinstance(raw, dict) and "email" in raw:
-        return raw
-    unwrapped = board_store._from_ddb_nested(raw)  # noqa: SLF001
-    return _g if isinstance(_g := unwrapped, dict) else {}
+    return board_newsletter_area.sub_row(raw)
 
 
 def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
@@ -106,26 +101,27 @@ def handle_subscribe(event: dict[str, Any]) -> dict[str, Any]:
         if other != list_name and other_row.get("confirmedAt") and not other_row.get("unsubscribedAt"):
             return _json_response(200, generic)
     existing = _sub_row(board_store.get_newsletter_sub(table, digest, list_name))
-    if existing.get("confirmedAt") and not existing.get("unsubscribedAt"):
-        return _json_response(200, generic)
-    if existing.get("confirmSentAt") and not existing.get("confirmedAt") and not existing.get("unsubscribedAt"):
+    if board_newsletter_area.tracking(existing):
+        board_newsletter_area.note_on_existing(table, digest, list_name, existing, body.get("neighbourhood"), now)
         return _json_response(200, generic)
     if _confirm_over_daily(table, digest):
         return _json_response(200, generic)
-    doc = {
-        **existing,
-        "digest": digest,
-        "email": email,
-        "list": list_name,
-        "lang": lang,
-        "source": "public",
-        "confirmedAt": existing.get("confirmedAt") or "",
-        "unsubscribedAt": existing.get("unsubscribedAt") or "",
-        "createdAt": existing.get("createdAt") or now,
-        "updatedAt": now,
-        "confirmSentAt": now,
-        **board_newsletter_area.neighbourhood_fields(body.get("neighbourhood")),
-    }
+    doc = board_newsletter_area.with_neighbourhood(
+        {
+            **existing,
+            "digest": digest,
+            "email": email,
+            "list": list_name,
+            "lang": lang,
+            "source": "public",
+            "confirmedAt": existing.get("confirmedAt") or "",
+            "unsubscribedAt": existing.get("unsubscribedAt") or "",
+            "createdAt": existing.get("createdAt") or now,
+            "updatedAt": now,
+            "confirmSentAt": now,
+        },
+        body.get("neighbourhood"),
+    )
     board_store.put_newsletter_sub(table, digest, list_name, doc)
     _send_confirm(table, email, list_name, digest, lang)
     return _json_response(200, generic)
@@ -137,16 +133,18 @@ def _send_confirm(table: Any, email: str, list_name: str, digest: str, lang: str
         return
     url = confirm_url(list_name, digest)
     if lang.startswith("zh"):
-        subject = "確認訂閱 Siu Tin Dei 電子報"
+        subject = "確認訂閱 Siu Tin Dei 清單"
         text = (
-            "請開啟此連結確認訂閱（家長／機構資訊，可隨時取消）：\n"
-            f"{url}\n\n用途：發送活動與產品更新。取消：同一封郵件的確認頁或日後電子報內的連結。"
+            "請開啟此連結確認電郵（附近有什麼活動；可隨時取消）：\n"
+            f"{url}\n\n用途：確認後寄上附近活動的消息。取消：同一封郵件的確認頁或日後郵件內的連結。"
         )
     else:
-        subject = "Confirm your Siu Tin Dei newsletter"
+        subject = "Confirm your Siu Tin Dei list"
         text = (
-            "Open this link to confirm your subscription (activity and product updates; you can unsubscribe any time):\n"
-            f"{url}\n\nPurpose: send activity and product updates. Unsubscribe: the link in every issue, or this confirm page."
+            "Open this link to confirm your email for the Siu Tin Dei list "
+            "(what is on near you; you can unsubscribe any time):\n"
+            f"{url}\n\nPurpose: email you about activities near you after you confirm. "
+            "Unsubscribe: the link in every issue, or this confirm page."
         )
     msg = EmailMessage()
     msg["Subject"] = subject

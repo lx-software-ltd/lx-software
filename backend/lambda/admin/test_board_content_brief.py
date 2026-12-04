@@ -103,15 +103,22 @@ class CheckTests(BoardTestCase):
             "/en/about",
             "",
             "/zh-HK/search?neighbourhood=southern-repulse-bay",
-            "/en/areas/southern-stanley",
+            "/en/areas",
             "/zh-HK/guides/rainy-day-stanley",
             "/en/organisers",
-            "/en/collections/free",
             "/bot",
         ):
             with self.subTest(path=path):
                 self.assertEqual(_problems(_with(linkPath=path)), "")
-        for path in ("/stanley-guide", "/en/app/download", "https://example.com/x", "/en/blog/post"):
+        for path in (
+            "/stanley-guide",
+            "/en/app/download",
+            "https://example.com/x",
+            "/en/blog/post",
+            "/en/bot",
+            "/en/areas/southern-stanley",
+            "/en/collections/free",
+        ):
             with self.subTest(path=path):
                 self.assertIn("not a page", _problems(_with(linkPath=path)))
 
