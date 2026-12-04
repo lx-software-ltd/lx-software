@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 from urllib.parse import parse_qs
 
@@ -9,6 +10,10 @@ import board_content
 import board_content_remove
 import board_store
 from http_common import _audit, _json_response, _parse_json_body, method_not_allowed, not_found
+
+# A 1080px card is well under this. Larger blobs stay a link so the response fits.
+INLINE_CREATIVE_MAX_BYTES = 1_500_000
+CREATIVE_UNREADABLE = "The picture could not be loaded."
 
 
 def content_route(event: dict[str, Any], method: str, rest: list[str], user_sub: str | None) -> dict[str, Any]:
@@ -66,5 +71,27 @@ def _dispatch(event: dict[str, Any], method: str, rest: list[str], user_sub: str
         keys = list(row.get("creativeKeys") or [])
         if index < 0 or index >= len(keys):
             return _json_response(404, {"message": "Creative not found"})
-        return _json_response(200, {"url": board_content.presigned_url(str(keys[index])), "key": keys[index]})
+        return _json_response(200, _creative_payload(str(keys[index])))
     return not_found()
+
+
+def _creative_payload(key: str) -> dict[str, Any]:
+    """A data URL the admin page is allowed to paint, or a stated failure.
+
+    The console that is already live puts ``url`` in an img tag, and that
+    policy allows data: URLs. Success stores the PNG there. A presigned https
+    URL is returned only when the file is too large to inline. A failed read
+    names the failure and does not pretend the picture is merely a link.
+    """
+    import board_staff_blobs
+
+    try:
+        raw = board_staff_blobs.read_blob(key)
+    except board_staff_blobs.BlobReadError:
+        return {"key": key, "error": CREATIVE_UNREADABLE}
+    if not raw:
+        return {"key": key, "error": CREATIVE_UNREADABLE}
+    if len(raw) > INLINE_CREATIVE_MAX_BYTES:
+        return {"key": key, "url": board_content.presigned_url(key)}
+    data_url = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+    return {"key": key, "url": data_url, "dataUrl": data_url}

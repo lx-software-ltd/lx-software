@@ -4,8 +4,10 @@ import { BOARD_CONTENT_KEY } from "../../hooks/useBoardContent";
 import { adminFetchJson } from "../../lib/apiAdminClient";
 import {
   boardContentCreativePath,
+  creativeView,
   socialChannelLabel,
   socialSlotPassed,
+  type BoardCreativeResponse,
   type BoardSocialPreview,
 } from "../../lib/boardModel";
 
@@ -15,16 +17,28 @@ const CREATIVE_STALE_MS = 30 * 60 * 1000;
 function Creative({ contentId, index, label }: { readonly contentId: string; readonly index: number; readonly label: string }) {
   const query = useQuery({
     queryKey: [...BOARD_CONTENT_KEY, "creative", contentId, index],
-    queryFn: () => adminFetchJson<{ url: string }>(boardContentCreativePath(contentId, index)),
+    queryFn: () => adminFetchJson<BoardCreativeResponse>(boardContentCreativePath(contentId, index)),
     staleTime: CREATIVE_STALE_MS,
   });
   if (query.isError) return <div className="small text-danger board-social-creative-missing">The picture could not be loaded.</div>;
-  if (!query.data?.url) return <div className="small text-muted board-social-creative-missing">Loading the picture…</div>;
-  return (
-    <a href={query.data.url} target="_blank" rel="noopener noreferrer" title="Open at full size">
-      <img src={query.data.url} alt={label} className="rounded border board-social-creative" />
-    </a>
-  );
+  const view = creativeView(query.data);
+  if (view.kind === "image") {
+    return (
+      <a href={view.openHref} target="_blank" rel="noopener noreferrer" title="Open at full size">
+        <img src={view.src} alt={label} className="rounded border board-social-creative" />
+      </a>
+    );
+  }
+  // Navigation is allowed. Painting the presigned URL is not.
+  if (view.kind === "link") {
+    return (
+      <a href={view.href} target="_blank" rel="noopener noreferrer" className="small">
+        Open the picture
+      </a>
+    );
+  }
+  if (view.kind === "pending") return <div className="small text-muted board-social-creative-missing">Loading the picture…</div>;
+  return <div className="small text-danger board-social-creative-missing">The picture could not be loaded.</div>;
 }
 
 export type BoardSocialPostPreviewProps = {
