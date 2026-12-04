@@ -363,7 +363,7 @@ The handler enforces scopes, the write flag and the kill switch
 |-------|--------|
 | `finance` | `/v1/partner/finance`, `/v1/partner/finance/history`, quotes, records, FX (GET only) |
 | `siutindei-board-ops` | overview, staff, tasks, breakers, review, holds, ramp, tools, tool-calls; writes on those heads with `allowWrite` (except owner-only) |
-| `siutindei-board-full` | every JWT GET under `/v1/admin/siutindei/board` except the PII heads; matching writes with `allowWrite` |
+| `siutindei-board-full` | every JWT GET under `/v1/admin/siutindei/board` except the PII heads; matching writes with `allowWrite`, including `GET …/decisions/review`, `POST …/decisions/catalog` (add a focus area), and `POST …/decisions/tasks/{id}` (accept or return). Not approve, not cancel |
 | `siutindei-board-delegate` | on top of the path's own scope and `allowWrite`: reject an approval (note required), dismiss a task (note required), and `POST …/settings/focus`. Not approve |
 | `siutindei-pii` | unmasked mail; `allowList` / `digestTo` on overview and `GET /tools` `config.allowList`; `prospects`, `outreach`, `receivables` (with board-full); prospect import / PUT / merge |
 | `siutindei-assets` | content creative presigned URLs (GET only) |
@@ -385,6 +385,17 @@ except focus. Focus accepts only `districtsFirst`, `typesEnabled`,
 `qualifiedPerWeek`, `microBatchEnabled`, and `autoImport: false`.
 `PUT settings` stays owner-only, so caps, holds and the tool matrix do not
 move. The decision is stored on the row and as a board update naming the key.
+
+A full-scope write key, without delegate or `siutindei-pii`, may also:
+
+| Route | Effect |
+|-------|--------|
+| `GET …/decisions/review` | Hour and sample size. `digestTo` is blank without `siutindei-pii`, the same as the overview |
+| `POST …/decisions/approvals/{id}` | Refused for a key (`approving stays with the owner`), before the card is decided. `POST …/approvals/{id}/approve` stays owner-only |
+| `POST …/decisions/catalog` | `addFocusAreas` only (area id or name, such as Repulse Bay). The add keeps the areas already in force, including Stanley when none are stored. A replacement list, micro-batch, and auto-import are refused; those last two stay on `POST …/settings/focus` |
+| `POST …/decisions/tasks/{id}` | `action` of `accept` or `return`. `return` needs `note`. `cancel` is refused; dismiss a task on `POST …/tasks/{id}/cancel`. A key accept is labelled `key:` and does not skip the evidence check |
+
+`siutindei-board-ops` cannot call `/decisions`. A key write is stored as a board update naming the key. An owner using the same route does not get that extra update.
 
 `PUT charter` / `brief` / `members` and `POST updates` / `tasks` / `chat`
 feed persona and staff prompts, so a leaked write key can steer the board
