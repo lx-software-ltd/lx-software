@@ -32,7 +32,7 @@ backend/lambda/admin/board_prospects.py 601
 backend/lambda/admin/board_receivables.py 977
 backend/lambda/admin/board_research.py 523
 backend/lambda/admin/board_review.py 788
-backend/lambda/admin/board_routes.py 1505
+backend/lambda/admin/board_routes.py 1504
 backend/lambda/admin/board_staff.py 2596
 backend/lambda/admin/board_staff_help.py 571
 backend/lambda/admin/board_store.py 2627
