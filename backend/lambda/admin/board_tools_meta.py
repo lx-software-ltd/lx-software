@@ -162,6 +162,8 @@ def ops() -> list[ToolOp]:
             run=board_publish_gate.founder_only(board_meta.op_propose_story),
             summarize=_summ("Propose Instagram story"),
             preview=lambda ctx, args: board_meta.owner_preview_message(ctx, args, op="meta_propose_story"),
+            # Same wait as a calendar story: container poll plus media_publish.
+            timeout_seconds=BOARD_TOOL_CALL_TIMEOUT_SLOW_SECONDS,
         ),
         ToolOp(
             name="meta_reply_comment",

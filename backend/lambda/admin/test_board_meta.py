@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from unittest.mock import patch
 
@@ -37,3 +38,13 @@ class MetricAllowListTests(unittest.TestCase):
             out = board_meta.op_ig_insights(None, {"metric": "impressions,reach"})
         self.assertEqual(out["ignoredMetrics"], ["impressions"])
         self.assertEqual(graph.call_args.args[2]["metric"], "reach")
+
+
+class GraphErrorTests(unittest.TestCase):
+    def test_codes_past_the_message_cut_stay_on_the_error(self) -> None:
+        detail = json.dumps({"error": {"message": "x" * 400, "code": 9007, "error_subcode": 2207027}})
+        err = board_meta.graph_http_error(400, detail)
+        self.assertEqual((err.code, err.subcode, err.status), (9007, 2207027, 400))
+        shown = str(err).split(": ", 1)[1]
+        self.assertLessEqual(len(shown), 300)
+        self.assertNotIn("2207027", shown)

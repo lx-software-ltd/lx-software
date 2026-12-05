@@ -34,6 +34,7 @@ import board_meta_metrics
 import board_meta_token
 import board_pii
 import board_store
+from board_meta_error import MetaError, graph_http_error
 from board_meta_token import app_secret, board_token
 from contract_constants import (
     BOARD_META_ADS_DAILY_CAP_USD,
@@ -47,13 +48,6 @@ HTTP_TIMEOUT_SECONDS = 12
 HTTP_TIMEOUT_SLOW_SECONDS = 25
 WINDOW_HOURS = 24
 GRAPH_PAGES_MAX = 3
-
-class MetaError(RuntimeError):
-    """User-facing Meta / webhook failure. ``status`` is the Graph HTTP code, if any."""
-
-    def __init__(self, message: str, *, status: int | None = None) -> None:
-        super().__init__(message)
-        self.status = status
 
 
 def configured() -> bool:
@@ -283,10 +277,10 @@ def graph(
             raw = resp.read()
     except urlerror.HTTPError as exc:
         try:
-            detail = _read_http_error(exc).decode("utf-8", errors="replace")[:300]
+            detail = _read_http_error(exc).decode("utf-8", errors="replace")
         except (OSError, AttributeError):
             detail = ""
-        raise MetaError(f"Meta Graph {exc.code}: {detail or exc.reason}", status=int(exc.code)) from exc
+        raise graph_http_error(int(exc.code), detail or str(exc.reason)) from exc
     except urlerror.URLError as exc:
         raise MetaError(f"Meta Graph unreachable: {exc.reason}") from exc
     except OSError as exc:  # socket.timeout while reading the body is not a URLError
