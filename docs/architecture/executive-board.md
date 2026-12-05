@@ -532,7 +532,14 @@ and the tick does not re-log it as an unrecorded skip. The brief lists
 each organisation's official URL (`eventRef.orgUrls`);
 `research_fetch_page` on that task refuses any other URL, and when the
 sheet has names but no URLs it refuses a page that mentions none of
-them. Only fetches stored as `ok` count toward the cap, and only
+them. A URL paired with an organisation name is refused when that page
+does not mention the paired name. Settings → Run catalog describe
+(`catalog.enrichEnabled`, on when the key is absent) pauses new describe
+tasks. A cancelled micro-batch claim is skipped for 48 hours, or after
+three cancels in 14 days, and a cancelled describe counts toward the
+three-failure gap for those 14 days. The describe batch is no larger
+than the fetch cap. Toilets, refuse points, and a link that names a
+different place from the organisation are dropped before a task opens. Only fetches stored as `ok` count toward the cap, and only
 distinct normalised URLs; HTTP ≥ 400 and empty bodies return `error`
 and do not burn a slot. A bulk import
 HTTP 500 is recorded under a hash of the batch's candidate ids (order
@@ -878,7 +885,15 @@ inbound-mail Lambda) **and** `settings.staff.enabled`. With either off,
   `return`. Accept → `delivered`; a linked action is closed with
   `closedBy: staff:<taskId>`. Return → revision (`maxRevisions` 2, notes
   appended to the scratchpad, `stepClaimed` reset) then `needs_owner`.
-  Owner overrides via `POST …/tasks/{id}/review`.
+  Owner overrides via `POST …/tasks/{id}/review`. An unreadable review is
+  asked once more and is not counted as a return. The same deliverable
+  submitted again after a return is not reviewed again: a duty or target
+  task is cancelled, and any other origin goes to `needs_owner` without
+  another revision. A duty or target task still `needs_owner` or `failed`
+  after three days is cancelled by the staff tick (before duties run) and
+  the headline pack reports `market.staleDutiesClosed`. Import phases
+  waiting on Import or Skip stay open. The next step's frame keeps a
+  short digest of earlier tool results.
 - **Help**: a seat lacking a tool calls `task_request_help` once
   (`maxHelpRequestsPerTask` 1, `helpDepthMax` 1). The manager's `staff`
   level parks an Approval (`propose`) or starts a child task (`act`,
@@ -917,7 +932,11 @@ inbound-mail Lambda) **and** `settings.staff.enabled`. With either off,
   the active seat roster in synthesis. Assigned actions go through the
   chair's `staff_assign` level (`propose` → Approval; `act` → task). Any
   open action can be handed over from **Next actions → Hand to staff**
-  (`POST …/tasks` with `actionId`; 409 if already worked).
+  (`POST …/tasks` with `actionId`; 409 if already worked). A meeting
+  action whose brief is a Facebook group, Xiaohongshu or in-person post,
+  or whose done line needs a tool the assignee does not have, is refused
+  and left in the minutes. A rejected inbound reply (`meta_reply_dm`,
+  WhatsApp, comment, or `mail_reply`) cancels that event task.
 - Per-seat step models: `settings.staff.modelBySeat` (Staff tab → Step
   model), falling back to `limits.stepModels` then the tier model.
   Default: `content-marketer` → `qwen/qwen-2.5-72b-instruct` so Sunday
@@ -1091,7 +1110,10 @@ username), WhatsApp phones (exact E.164), or Meta `senderIds`. Graph profile
 fill requests `username` for both Page and Instagram. The seed entry is
 `evolvesprouts` (`@evolvesprouts`, display name `Evolve Sprouts`,
 `@evolvesprouts.com`). A missing or invalid JSON file logs a warning and
-behaves as an empty list.
+behaves as an empty list. Settings can add senders
+(`boundaries.inboundIgnore`, one handle, name or email per line). Those
+entries add to the file. A live message with no typed text opens no
+reply task and does not clear unread.
 
 A reply to a person uses the language of the new part of that message,
 not a signature or a quoted thread. Three or more Chinese characters,
@@ -1241,8 +1263,11 @@ rendered when the hold or approval is created; the send renders again
 from the sequence as saved at that moment.
 
 Daily `…-board-targets` (08:00 HKT) compares qualified prospects this
-ISO week with `boundaries.outreach.targets.qualifiedPerWeek` (fallback 15)
-and opens `prospector` tasks for the shortfall and for due touches. The
+ISO week with `boundaries.outreach.targets.qualifiedPerWeek` (missing stays
+15; 0 opens no qualify task)
+and opens `prospector` tasks for the shortfall and for due touches.
+After two qualify tasks that each stored fewer prospects than they were
+asked for, the next day opens no qualify task. The
 qualify brief names the shortfall, lists prospects already on file, asks
 for at most 8 new candidates in the shortfall districts, and tells the
 seat to upsert, score the returned id, and move on when the result
