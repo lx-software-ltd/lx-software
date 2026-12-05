@@ -59,9 +59,61 @@ export function catalogDraft(
   return {
     autoImport: Boolean(current.catalog?.autoImport),
     microBatchEnabled: current.catalog?.microBatchEnabled !== false,
+    enrichEnabled: current.catalog?.enrichEnabled !== false,
     launchListingTarget: current.catalog?.launchListingTarget,
     ...patch,
   };
+}
+
+type IgnoreRow = NonNullable<NonNullable<BoardSettings["boundaries"]>["inboundIgnore"]>[number];
+
+/** One sender per line. A leading @ is a handle, even when the handle contains a dot. */
+export function inboundIgnoreDraft(
+  text: string,
+  current?: BoardSettings,
+): NonNullable<BoardSettings["boundaries"]>["inboundIgnore"] {
+  const handles: string[] = [];
+  const names: string[] = [];
+  const emails: string[] = [];
+  for (const line of text.split("\n")) {
+    const item = line.trim();
+    if (!item) continue;
+    if (item.startsWith("@")) handles.push(item.slice(1));
+    else if (item.includes("@")) emails.push(item);
+    else names.push(item);
+  }
+  const existing = current?.boundaries?.inboundIgnore ?? [];
+  const consoleRow = existing.find((row) => row.id === "console");
+  const kept = existing
+    .filter((row) => row.id !== "console")
+    .map((row) => ({ ...row, handles: [], names: [], emails: [] }))
+    .filter((row) => (row.phones?.length ?? 0) > 0 || (row.senderIds?.length ?? 0) > 0);
+  const phones = [...(consoleRow?.phones ?? [])];
+  const senderIds = [...(consoleRow?.senderIds ?? [])];
+  const rows: IgnoreRow[] = [];
+  if (handles.length || names.length || emails.length || phones.length || senderIds.length) {
+    rows.push({
+      id: "console",
+      handles,
+      names,
+      emails,
+      phones,
+      senderIds,
+      note: consoleRow?.note || "Added in Settings",
+    });
+  }
+  return [...rows, ...kept];
+}
+
+export function inboundIgnoreText(current: BoardSettings): string {
+  const rows = current.boundaries?.inboundIgnore ?? [];
+  const lines: string[] = [];
+  for (const row of rows) {
+    for (const handle of row.handles ?? []) lines.push(handle.startsWith("@") ? handle : `@${handle}`);
+    for (const name of row.names ?? []) lines.push(name);
+    for (const email of row.emails ?? []) lines.push(email);
+  }
+  return lines.join("\n");
 }
 
 

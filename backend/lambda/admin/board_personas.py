@@ -75,9 +75,7 @@ def validate_member_override(body: Any) -> dict[str, Any]:
             raise ValueError(f"{field} must be a string")
         text = raw.strip()
         if len(text) > BOARD_MAX_CHARTER_FIELD_LEN:
-            raise ValueError(
-                f"{field} must be at most {BOARD_MAX_CHARTER_FIELD_LEN} characters"
-            )
+            raise ValueError(f"{field} must be at most {BOARD_MAX_CHARTER_FIELD_LEN} characters")
         out[field] = text
     raw_name = body.get("displayName")
     if raw_name is not None and not (isinstance(raw_name, str) and not raw_name.strip()):
@@ -85,9 +83,7 @@ def validate_member_override(body: Any) -> dict[str, Any]:
             raise ValueError("displayName must be a string")
         name = " ".join(raw_name.split())
         if len(name) > BOARD_MAX_DISPLAY_NAME_LEN:
-            raise ValueError(
-                f"displayName must be at most {BOARD_MAX_DISPLAY_NAME_LEN} characters"
-            )
+            raise ValueError(f"displayName must be at most {BOARD_MAX_DISPLAY_NAME_LEN} characters")
         out["displayName"] = name
     return out
 
@@ -104,9 +100,7 @@ def validate_charter(body: Any) -> dict[str, str]:
             raise ValueError(f"{field} must be a string")
         text = raw.strip()
         if len(text) > BOARD_MAX_CHARTER_FIELD_LEN:
-            raise ValueError(
-                f"{field} must be at most {BOARD_MAX_CHARTER_FIELD_LEN} characters"
-            )
+            raise ValueError(f"{field} must be at most {BOARD_MAX_CHARTER_FIELD_LEN} characters")
         out[field] = text
     return out
 
@@ -197,19 +191,14 @@ def common_preamble(charter: dict[str, Any]) -> str:
         if mission:
             lines.append(f"- Company mission: {mission}")
         lines.append(
-            "Reconcile your own vision and mission with the company charter; where "
-            "they conflict, say so explicitly."
+            "Reconcile your own vision and mission with the company charter; where they conflict, say so explicitly."
         )
     try:
         import board_tools
 
         missing = board_tools.unconfigured_notes()
         if missing:
-            lines.append(
-                "Not configured (do not invent calls or loop asking for them): "
-                + ", ".join(missing)
-                + "."
-            )
+            lines.append("Not configured (do not invent calls or loop asking for them): " + ", ".join(missing) + ".")
     except Exception:
         logging.getLogger(__name__).debug("suppressed", exc_info=True)
     return "\n".join(lines)
@@ -228,9 +217,7 @@ def render_system_prompt(
     exactly what the model is told.
     """
     parts = [common_preamble(charter), ""]
-    parts.append(
-        f"You are {profile['displayName']}, {profile['title']} ({profile['shortName']})."
-    )
+    parts.append(f"You are {profile['displayName']}, {profile['title']} ({profile['shortName']}).")
     parts.append(f"Your vision: {profile['vision']}")
     parts.append(f"Your mission: {profile['mission']}")
     parts.append(f"Your mandate: {profile['mandate']}")
@@ -263,9 +250,15 @@ def render_seat_prompt(
     parts = [common_preamble(charter), ""]
     title = str(seat.get("title") or seat.get("displayName") or seat.get("id") or "staff")
     display = str(seat.get("displayName") or title)
-    manager_name = str(manager_profile.get("displayName") or manager_profile.get("title") or seat.get("reportsTo") or "your manager")
+    manager_name = str(
+        manager_profile.get("displayName") or manager_profile.get("title") or seat.get("reportsTo") or "your manager"
+    )
     manager_title = str(manager_profile.get("title") or "")
-    parts.append(f"You are {display}, {title}, reporting to {manager_name}" + (f" ({manager_title})" if manager_title else "") + ".")
+    parts.append(
+        f"You are {display}, {title}, reporting to {manager_name}"
+        + (f" ({manager_title})" if manager_title else "")
+        + "."
+    )
     brief = str(seat.get("brief") or "").strip()
     if brief:
         parts.append("")
@@ -286,9 +279,7 @@ def render_seat_prompt(
         "Do not loop asking for tools that were not offered. "
         "Do not call task_finish with placeholder brackets such as [Insert …]."
     )
-    parts.append(
-        "Style: write in plain English, short paragraphs or bullet points, no preamble, no flattery."
-    )
+    parts.append("Style: write in plain English, short paragraphs or bullet points, no preamble, no flattery.")
     if lessons:
         parts.append("")
         parts.append("STANDING INSTRUCTIONS FROM THE FOUNDER:")
@@ -316,7 +307,35 @@ def _trim_scratchpad_for_frame(scratchpad: str, *, keep_chunks: int = 3) -> str:
     return summary + "\n\n" + "\n\n".join(chunks[-keep_chunks:])
 
 
-def render_task_frame(task: dict[str, Any], scratchpad: str, *, help_available: str = "") -> str:
+def _tool_digest(calls: list[Any] | None) -> str:
+    """Short record of tool results so a later step still has the earlier ones.
+
+    ``list_tool_calls_for_task`` returns newest first. Keep the 12 newest
+    and show them oldest first, with the full call id ``task_finish`` cites.
+    """
+    lines: list[str] = []
+    for call in calls or []:
+        if not isinstance(call, dict):
+            continue
+        op_name = str(call.get("op") or "")
+        if op_name in ("task_note", "task_finish"):
+            continue
+        summary = " ".join(str(call.get("summary") or "").split())[:160]
+        call_id = str(call.get("callId") or "")
+        lines.append(f"- {op_name} {call_id}: {summary}")
+    if not lines:
+        return ""
+    recent = list(reversed(lines[:12]))
+    return "Tool results kept from earlier steps:\n" + "\n".join(recent)
+
+
+def render_task_frame(
+    task: dict[str, Any],
+    scratchpad: str,
+    *,
+    help_available: str = "",
+    tool_calls: list[Any] | None = None,
+) -> str:
     """User message that starts each task step."""
     budget = float(task.get("budgetUsd") or 0)
     spent = float((task.get("usage") or {}).get("cost") or 0)
@@ -338,6 +357,7 @@ def render_task_frame(task: dict[str, Any], scratchpad: str, *, help_available: 
         f"Deliverable type: {task.get('deliverableType')}\n"
         f"Budget left: USD {left:.2f} of {budget:.2f}\n"
         f"Steps left: {steps_left} (used {steps_used})\n"
+        f"{_tool_digest(tool_calls)}\n"
         f"Scratchpad:\n{pad}\n\n"
         "Either call task_note to record progress and continue, or call task_finish when done. "
         "Those are tool calls in this turn, not prose. Do not write that you cannot call them. "

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { BoardSettings } from "../../boardModel";
 import { mockAdminFetch, resetAdminMockState } from "../mockAdminApi";
+import { captureBoardSettings, restoreBoardSettings, state } from "./context";
 
 const BOARD = "/v1/admin/siutindei/board";
 const NEW_COUNTS = { facebook: 4, instagram: 4, instagram_story: 5, seo: 2 };
@@ -43,5 +44,33 @@ describe("mock board settings", () => {
     const after = await boundaries();
     expect(after.holds.publish).toBe(12);
     expect(after.content?.perWeek).toEqual(NEW_COUNTS);
+  });
+
+  it("restores the describe switch and the ignore list from a snapshot", () => {
+    state.settings = {
+      ...state.settings,
+      catalog: { ...(state.settings.catalog ?? {}), enrichEnabled: false },
+    };
+    state.boundaries = {
+      ...state.boundaries,
+      inboundIgnore: [{ id: "console", handles: ["sample.family"], names: ["Kidzone"] }],
+    };
+    const bag = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => bag.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        bag.set(key, value);
+      },
+      removeItem: (key: string) => {
+        bag.delete(key);
+      },
+    };
+    captureBoardSettings(storage);
+    resetAdminMockState();
+    expect(state.settings.catalog?.enrichEnabled).not.toBe(false);
+    restoreBoardSettings(storage);
+    expect(state.settings.catalog?.enrichEnabled).toBe(false);
+    expect(state.boundaries.inboundIgnore?.[0]?.handles).toEqual(["sample.family"]);
+    expect(state.boundaries.inboundIgnore?.[0]?.names).toEqual(["Kidzone"]);
   });
 });

@@ -940,7 +940,7 @@ class StaffStepTests(ToolsTestCase):
         )
         self.assertEqual(kept, ["step-only-hex"])
 
-    def test_review_unparsable_verdict_returns(self) -> None:
+    def test_review_unparsable_verdict_is_not_a_return(self) -> None:
         task = self._queued_task()
         board_store.claim_task_step(self.table, task["taskId"], 0)
         ctx = board_tools.ToolContext(
@@ -968,9 +968,11 @@ class StaffStepTests(ToolsTestCase):
         board_staff.run_review({"internal": "board_staff_review", "boardKey": BOARD_KEY, "taskId": task["taskId"]})
         done = board_store.get_task(self.table, task["taskId"])
         assert done is not None
-        self.assertEqual(done["lastReview"]["verdict"], "return")
+        self.assertEqual(done["status"], "failed")
+        self.assertFalse(done.get("lastReview"))
+        self.assertEqual(done.get("reviews") or 0, 0)
 
-    def test_review_empty_completion_returns(self) -> None:
+    def test_review_empty_completion_is_not_a_return(self) -> None:
         task = self._queued_task()
         board_store.claim_task_step(self.table, task["taskId"], 0)
         ctx = board_tools.ToolContext(
@@ -998,7 +1000,9 @@ class StaffStepTests(ToolsTestCase):
         board_staff.run_review({"internal": "board_staff_review", "boardKey": BOARD_KEY, "taskId": task["taskId"]})
         done = board_store.get_task(self.table, task["taskId"])
         assert done is not None
-        self.assertEqual(done["lastReview"]["verdict"], "return")
+        self.assertEqual(done["status"], "failed")
+        self.assertFalse(done.get("lastReview"))
+        self.assertEqual(done.get("reviews") or 0, 0)
 
     def test_catalog_quality_return_flags_thin_sheet(self) -> None:
         thin = json.dumps(

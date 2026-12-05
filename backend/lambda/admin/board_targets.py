@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -42,19 +43,32 @@ def qualified_this_week(table: Any, now: datetime | None = None) -> list[dict[st
 QUALIFY_TASK_CAP = 8
 
 
+def clamp_weekly(raw: Any) -> int:
+    """0 means the qualify task stays off. A missing value stays at 15."""
+    if isinstance(raw, bool) or raw in (None, ""):
+        return 15
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return 15
+    if value < 0:
+        return 15
+    return min(500, value)
+
+
 def weekly_target(settings: dict[str, Any] | None) -> int:
     raw = ((((settings or {}).get("boundaries") or {}).get("outreach") or {}).get("targets") or {}).get(
         "qualifiedPerWeek"
     )
-    try:
-        value = int(raw if raw is not None else "")
-    except (TypeError, ValueError):
+    if raw in (None, ""):
         return 15
-    return value if value > 0 else 15
+    return clamp_weekly(raw)
 
 
 def prorated_target(settings: dict[str, Any], now: datetime | None = None) -> int:
     weekly = weekly_target(settings)
+    if weekly <= 0:
+        return 0
     local = board_hk.as_hkt(now or datetime.now())
     # Monday = day 1 of 7.
     return max(1, int(round(weekly * (local.weekday() + 1) / 7)))
@@ -128,6 +142,52 @@ def _gaps_for_districts(payload: Any, districts: list[str]) -> list[dict[str, An
     return kept
 
 
+_ASKED_RE = re.compile(r"this task asks for (\d+)")
+# Cancelled and parked tasks did not finish a qualify run.
+_QUALIFY_DONE = ("delivered", "failed")
+_QUALIFY_SCAN = 1000
+
+
+def _two_short_qualify_runs(table: Any) -> bool:
+    """True when the last two finished qualify tasks were short, and only through the next day.
+
+    A short run stored fewer prospects than it was asked for. The pause covers
+    the day of the newer run and the day after, then a new task can open.
+    """
+    rows: list[dict[str, Any]] = []
+    for status in _QUALIFY_DONE:
+        for task in board_store.list_tasks(table, status, limit=_QUALIFY_SCAN):
+            event_id = str((task.get("eventRef") or {}).get("id") or "")
+            if event_id.startswith("target-qualify:"):
+                rows.append(task)
+    rows.sort(key=lambda task: str(task.get("createdAt") or ""), reverse=True)
+    done = rows[:2]
+    if len(done) < 2:
+        return False
+    if not all(_upserts(table, task) < _asked(str(task.get("brief") or "")) for task in done):
+        return False
+    try:
+        opened = board_hk.as_hkt(board_hk.parse_iso(str(done[0].get("createdAt") or ""))).date()
+    except ValueError:
+        return False
+    age = (board_hk.now_hkt().date() - opened).days
+    return 0 <= age <= 1
+
+
+def _asked(brief: str) -> int:
+    match = _ASKED_RE.search(brief or "")
+    return int(match.group(1)) if match else QUALIFY_TASK_CAP
+
+
+def _upserts(table: Any, task: dict[str, Any]) -> int:
+    task_id = str(task.get("taskId") or "")
+    count = 0
+    for call in board_store.list_tool_calls_for_task(table, task_id):
+        if str(call.get("op") or "") == "outreach_upsert_prospect" and str(call.get("status") or "") == "ok":
+            count += 1
+    return count
+
+
 def check(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     if not board_staff.enabled(settings):
         return {"ok": False, "reason": "staff disabled"}
@@ -136,7 +196,10 @@ def check(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     now = datetime.now()
     have = len(qualified_this_week(table, now))
     target = prorated_target(settings, now)
-    shortfall = max(0, target - have)
+    if weekly_target(settings) <= 0 or _two_short_qualify_runs(table):
+        shortfall = 0
+    else:
+        shortfall = max(0, target - have)
     today = board_hk.today_hkt()
     outreach = (settings.get("boundaries") or {}).get("outreach") or {}
     types = ", ".join(outreach.get("typesEnabled") or [])

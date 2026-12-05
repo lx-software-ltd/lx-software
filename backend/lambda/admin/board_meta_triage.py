@@ -45,10 +45,10 @@ def on_message(
     History still links prospects and does not clear unread for ignore reasons.
     """
     staff_on = board_triage.board_staff.enabled(settings)
-    if route_customers and staff_on and _ignore_inbound(table, thread, message):
+    if route_customers and staff_on and _ignore_inbound(table, settings, thread, message):
         return None
     if route_customers and staff_on:
-        _clear_stale_ignore(table, thread, message)
+        _clear_stale_ignore(table, settings, thread, message)
     prospect = (index or ProspectIndex(table)).match(thread)
     if not prospect:
         return route_unmatched(table, settings, thread, message) if route_customers else None
@@ -63,18 +63,19 @@ def on_message(
     return _catalog_task(table, settings, thread, prospect, message)
 
 
-def _match_fields(thread: dict[str, Any], message: dict[str, Any]) -> str:
+def _match_fields(thread: dict[str, Any], message: dict[str, Any], settings: dict[str, Any] | None = None) -> str:
     return board_inbound_ignore.match_meta(
         handle=str(thread.get("handle") or message.get("handle") or ""),
         sender_id=str(message.get("senderId") or thread.get("senderId") or ""),
         phone=str(thread.get("phone") or message.get("phone") or ""),
         display_name=str(thread.get("displayName") or message.get("senderName") or ""),
+        settings=settings,
     )
 
 
-def _ignore_inbound(table: Any, thread: dict[str, Any], message: dict[str, Any]) -> bool:
-    """Clear unread and skip triage when the sender is on the static ignore list."""
-    entry_id = _match_fields(thread, message)
+def _ignore_inbound(table: Any, settings: dict[str, Any], thread: dict[str, Any], message: dict[str, Any]) -> bool:
+    """Clear unread and skip triage when the sender is on the ignore list."""
+    entry_id = _match_fields(thread, message, settings)
     if not entry_id:
         return False
     reason = board_inbound_ignore.reason_for(entry_id)
@@ -87,11 +88,11 @@ def _ignore_inbound(table: Any, thread: dict[str, Any], message: dict[str, Any])
     return True
 
 
-def _clear_stale_ignore(table: Any, thread: dict[str, Any], message: dict[str, Any]) -> None:
+def _clear_stale_ignore(table: Any, settings: dict[str, Any], thread: dict[str, Any], message: dict[str, Any]) -> None:
     """Drop ``ignoredReason`` when the sender is no longer on the list."""
     if not thread.get("ignoredReason"):
         return
-    if _match_fields(thread, message):
+    if _match_fields(thread, message, settings):
         return
     latest = board_store.get_meta_thread(table, str(thread.get("threadId") or "")) or dict(thread)
     if not latest.get("ignoredReason"):
@@ -105,6 +106,9 @@ def route_unmatched(
     table: Any, settings: dict[str, Any], thread: dict[str, Any], message: dict[str, Any]
 ) -> dict[str, Any] | None:
     if not board_triage.board_staff.enabled(settings):
+        return None
+    # A share or attachment with no typed message is not a request for a reply.
+    if not str(message.get("text") or message.get("textMasked") or "").strip():
         return None
     text = str(message.get("textMasked") or message.get("text") or thread.get("lastTextMasked") or "")
     channel = str(message.get("channel") or thread.get("channel") or "meta")
