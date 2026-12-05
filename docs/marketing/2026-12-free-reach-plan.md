@@ -26,9 +26,9 @@ Four findings shape everything.
    A new directory is neither. So we offer a number, a useful article, or
    an event.
 2. **Every forum bans promotion.** Baby Kingdom, Edu-Kingdom, Discuss,
-   LIHKG, Uwants, GeoExpat and r/HongKong all say so in their rules. A
-   launch thread is deleted and the account with it. An answer to a
-   parent's question is welcome.
+   LIHKG and Uwants say so in their rules. GeoExpat and r/HongKong
+   moderate the same way. A launch thread is deleted and the account
+   with it. An answer to a parent's question is welcome.
 3. **The biggest parent group sells its business posts.** Hong Kong Moms
    (112,300 members in July 2026) offers a paid sponsored post. That is
    advertising, so it is off. Answering as a member is free.
@@ -55,7 +55,8 @@ tools: a hidden hand in a parent group is exactly what admins screen for.
 2. Fill the sender block (name, business address, phone) that the law
    requires on every pitch (§7).
 3. Join Southside Mums as a parent, read the rules, message the admin.
-4. Send the first two pitches from the pack the board is writing.
+4. Send the first two pitches from the pack the board has drafted
+   (§5.2).
 5. Walk to the Caritas centre in Stanley Plaza and ask them to check
    their 18 listings.
 6. Decide F1 to F6 in §10.
@@ -240,6 +241,44 @@ have been checked by a parent. A journalist may ask how the rest were
 checked. The answer is on the site: details are the ones the organiser
 published. Say that first.
 
+### 5.1 What each outlet already has on Stanley
+
+From the market-analyst's searches on 5 December 2026, one per outlet.
+Search results rarely show a date.
+
+| Outlet | What it has | What it lacks, so what we offer |
+| --- | --- | --- |
+| Sassy Mama | A Stanley guide for families. Stanley camps inside its summer camp round-up. | The weekly classes and the ten free things |
+| Little Steps Asia | A Stanley guide with children. A Stanley Plaza guide. | Classes and clubs |
+| Hong Kong Living | A city-wide sports classes piece that names Stanley. A school profile. | One village in full |
+| The HK HUB | Winter camps and Christmas markets that name Stanley. A profile of a city-wide platform for parents, so it does cover sites like ours. | What is there all year |
+| Honeycombers | A Stanley neighbourhood guide. City-wide sports classes. | Stanley for children |
+| Time Out | "Stanley: Ultimate Guide". A page on Ma Hang Park. | Under-fives and free things |
+| TOPick | An eleven-stop family day out in Stanley. | What is there every week |
+| U Lifestyle | Creator posts on Stanley with children in its community section, one dated 16 January 2026 | A U Blog post is the same kind of thing |
+| 香港01 | Barbecue sites near playgrounds. A 2023 Christmas market round-up. | An ordinary weekend |
+| 新假期 | A Stanley Christmas market page titled 2026 that still gives the 2024 dates (published 26 December 2024, read on the page). A Stanley food list. | Current facts |
+| Sunday Kiss | A Stanley Main Beach guide that still cites a 2018 closure. A 2023 market round-up. | Current facts |
+
+Two things follow. Every title already has a "Stanley with children"
+page, so "here is Stanley" is not news to any of them. None has the
+classes, the count or a page that is kept up to date, and two Chinese
+titles carry pages that are plainly old. Offer what is missing.
+
+### 5.2 What the board drafted, and what to fix before use
+
+The drafts are on the board under Tasks. The eight characters are the
+start of each task id.
+
+| Draft | Seat and task | Fix before use |
+| --- | --- | --- |
+| Press note in both languages, three pitches, five subject lines | content-marketer, `cb6d753b` | Pitch (b) adds three age counts into "80 for five and under". The age bands overlap, so delete that sum. Each email repeats the footer. Keep one. |
+| Contributor article in both languages | growth-specialist, `2d2844c3` | It opens "I take mine to Stanley", which reads as a visitor. Rewrite the opening as someone who lives there. It lists nine facts it wanted and did not have. Check each before sending. |
+| Answer pack, part 1: rainy day, a class for a four-year-old, a beach | CMO, `78dd1769` | Cut off after three answers. The Chinese rainy-day answer says the museum is up a slope, which nobody gave it. Check or delete. |
+| Answer pack, part 2: birthday party, toddler weekend, note to an admin, three answers without links | growth-specialist, `2fa9bc14` | None found |
+| What each outlet has run | market-analyst, `ae6f761f`, `4d087bad`, `38af955e` | Two angle lines say "100 classes, 10 of them free" and "100 classes, 38 of them for ages 3 to 5". Both counts are out of 122. One line calls the 新假期 page this year's market. It is the 2024 one. |
+| Referral baseline and link tags | data-analyst, `f3e692b6` | None found |
+
 ## 6. Twelve weeks
 
 | Week of | Founder | Board |
@@ -260,9 +299,9 @@ published. Say that first.
 Founder time: the visibility plan allows 10 minutes a day for answers and
 120 minutes a month for pitches. This plan needs about 75 minutes more a
 week until 31 January: 30 minutes on Monday to send two pitches, 45
-minutes for one visit on foot. The week still totals under eight hours
-outside an opening fortnight. If a week runs over ten, lane D goes first
-and lane A last.
+minutes for one visit on foot. That stays inside the ten hours a week
+the visibility plan allows. If a week runs over, lane D goes first and
+lane A last.
 
 ## 7. The law on writing to editors
 
@@ -350,7 +389,7 @@ bans links is not placed at all.
 | F5 | Apply to RTHK's community broadcasting round by 28 December | No. Thirteen episodes do not fit. |
 | F6 | Threads in Cantonese under the founder's name | Yes. It is the one unpaid channel with no gatekeeper where editors also read. |
 
-## 11. What was applied on 5 December 2026, and two faults found
+## 11. What was applied on 5 December 2026, and three faults found
 
 Applied with the board's API key, at the founder's instruction.
 
@@ -358,14 +397,17 @@ Applied with the board's API key, at the founder's instruction.
   with the directives of 5 December at the end. See the first fault.
 - **Mandates.** One sentence added for the CMO (owns the free reach
   calendar) and one for the CEO (owns the gathering memo).
-- **Tasks.** Answer pack (CMO), pitch intelligence (market-analyst),
-  press note and pitch drafts (content-marketer), contributor article
-  (growth-specialist), referral baseline (data-analyst).
+- **Tasks.** Answer pack (CMO, then a second part for the
+  growth-specialist), pitch intelligence (market-analyst, redone as
+  three small tasks), press note and pitch drafts (content-marketer),
+  contributor article (growth-specialist), referral baseline
+  (data-analyst). §5.2 lists what came back.
 - **Update.** One note recording all of the above.
 
 Left for the founder, because the key may not do it: the meeting models
-in Settings, approvals, cancelling the stalled answer-pack task of
-4 December, and any change to the tool matrix.
+in Settings, approvals, accepting the finished tasks that sit in "needs
+owner", cancelling the stalled answer-pack task of 4 December, and any
+change to the tool matrix.
 
 **Fault 1: the board was reading a brief that stopped on 16 November.**
 The brief had grown to 17,351 characters. The context builder shows the
@@ -391,11 +433,36 @@ ids are in Settings, not in the code. The likely cause, read from the
 code and not from logs: both are reasoning models, the agenda call
 allows 900 tokens, and when a model spends them thinking the client
 falls back to the reasoning text, which is not JSON. Chat and staff
-tasks use other models and work. The fix is the founder's: set the
+tasks use other models and work.
+
+The same change breaks the manager's review of staff work. A review is
+one call to the stand-up model with 800 tokens
+(`backend/lambda/admin/board_staff_review.py`). When the reply is cut
+off it cannot be parsed, and the code then records "return". Of the 31
+reviews on the thirteen tasks of 5 December, 28 were cut off or were
+free text, and ten of those said "accept" in the text and were recorded
+as "return". After three reviews a task parks in "needs owner", which is
+why finished work is piling up there.
+
+The fix is the founder's and it is one setting for both: put the
 stand-up and deep-dive models back in Settings. A code change is
-described and not made: give meeting calls a larger token allowance or
-switch reasoning off for them, and fall back to the last model that
-worked.
+described and not made: give meeting and review calls a larger token
+allowance or switch reasoning off for them, fall back to the last model
+that worked, and do not turn an unreadable review into "return".
+
+**Fault 3: a research task that needs more than one round of tool calls
+forgets the earlier rounds.** The market-analyst ran seventeen rounds of
+eight searches for the pitch-intelligence task, repeated the same
+queries, and then reported that no search had run. It cost USD 0.55.
+The likely cause, read from the code and from the seat's own notes: at
+each step the seat is shown only the last three notes of its scratchpad,
+with the line "use tools, do not trust old notes"
+(`_trim_scratchpad_for_frame` in
+`backend/lambda/admin/board_personas.py`). The workaround, used the same
+evening, is in the brief: one round of four searches, then finish. All
+three small tasks delivered. A code change is described and not made:
+carry a short digest of tool results with their call ids from step to
+step.
 
 ## 12. Not verified
 

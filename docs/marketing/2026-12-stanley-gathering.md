@@ -235,9 +235,9 @@ drafts. Nothing is sent.
 | Seat | Job | State on 5 December |
 | --- | --- | --- |
 | CEO | Go or no-go memo by 31 January 2027, against §10 | Mandate updated |
-| Prospector | A planning list: the Stanley organisers to invite, possible hosts, public places, and organisers missing from the catalog | Running |
-| Business-analyst | Re-read six official pages and confirm or correct every date and rule in §4 to §7 | Running |
-| Provider-success | Three first notes in English and Chinese: Caritas, the camp, the Plaza management office | Delivered. Each asks for twenty minutes and promises nothing. |
+| Prospector | A planning list: the Stanley organisers to invite, possible hosts, public places, and who is missing from the outreach pipeline | Delivered (`4e4e20d6`). Eighteen small organisers to invite, five possible hosts. None of the eighteen is in the outreach pipeline, which holds two Southern records and no Stanley address. An invitation would be the first these organisers hear from us. |
+| Business-analyst | Re-read six official pages and confirm or correct the dates and rules in §4 to §7 | Delivered in part (`cc62cf95`). It confirms the Christmas market dates from three listings, that Link Together opens in January 2027, and that no 2027 Come Chill is announced. It could not open the hall guidelines, the fund schedule or the licence guide within its limits and wrote "not published" for them. They are published. The figures in §4 to §7 were read from those pages directly on 5 December. |
+| Provider-success | Three first notes in English and Chinese: Caritas, the camp, the Plaza management office | Delivered (`c213509f`). Each asks for twenty minutes and promises nothing. The notes to Caritas and the camp ask the hosting question, so they wait for G1. |
 | COO | A one-page run sheet for step 1, and for step 2 if the memo says go | After the memo |
 | CFO | The budget with the founder's quotes filled in | After the quotes |
 | CISO | The sign-up notice and the one-page agreement with the host | After a host says yes |
