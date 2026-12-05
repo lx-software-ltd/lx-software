@@ -38,9 +38,16 @@ def on_message(
     index: ProspectIndex | None = None,
     route_customers: bool = True,
 ) -> dict[str, Any] | None:
-    """``route_customers`` is False for imported history: it is linked to an organisation and nothing else."""
-    if _ignore_inbound(table, thread, message):
+    """``route_customers`` is False for imported history: it is linked to an organisation and nothing else.
+
+    The inbound ignore list only applies to live deliveries while staff is on.
+    History still links prospects and does not clear unread for ignore reasons.
+    """
+    staff_on = board_triage.board_staff.enabled(settings)
+    if route_customers and staff_on and _ignore_inbound(table, thread, message):
         return None
+    if route_customers and staff_on:
+        _clear_stale_ignore(table, thread, message)
     prospect = (index or ProspectIndex(table)).match(thread)
     if not prospect:
         return route_unmatched(table, settings, thread, message) if route_customers else None
@@ -55,13 +62,18 @@ def on_message(
     return _catalog_task(table, settings, thread, prospect, message)
 
 
-def _ignore_inbound(table: Any, thread: dict[str, Any], message: dict[str, Any]) -> bool:
-    """Clear unread and skip triage when the sender is on the static ignore list."""
-    entry_id = board_inbound_ignore.match_meta(
+def _match_fields(thread: dict[str, Any], message: dict[str, Any]) -> str:
+    return board_inbound_ignore.match_meta(
         handle=str(thread.get("handle") or message.get("handle") or ""),
         sender_id=str(message.get("senderId") or thread.get("senderId") or ""),
         phone=str(thread.get("phone") or message.get("phone") or ""),
+        display_name=str(thread.get("displayName") or message.get("senderName") or ""),
     )
+
+
+def _ignore_inbound(table: Any, thread: dict[str, Any], message: dict[str, Any]) -> bool:
+    """Clear unread and skip triage when the sender is on the static ignore list."""
+    entry_id = _match_fields(thread, message)
     if not entry_id:
         return False
     reason = board_inbound_ignore.reason_for(entry_id)
@@ -72,6 +84,20 @@ def _ignore_inbound(table: Any, thread: dict[str, Any], message: dict[str, Any])
     latest["updatedAt"] = board_store.now_iso()
     board_store.put_meta_thread(table, latest)
     return True
+
+
+def _clear_stale_ignore(table: Any, thread: dict[str, Any], message: dict[str, Any]) -> None:
+    """Drop ``ignoredReason`` when the sender is no longer on the list."""
+    if not thread.get("ignoredReason"):
+        return
+    if _match_fields(thread, message):
+        return
+    latest = board_store.get_meta_thread(table, str(thread.get("threadId") or "")) or dict(thread)
+    if not latest.get("ignoredReason"):
+        return
+    latest.pop("ignoredReason", None)
+    latest["updatedAt"] = board_store.now_iso()
+    board_store.put_meta_thread(table, latest)
 
 
 def route_unmatched(

@@ -93,8 +93,6 @@ def last_inbound(table: Any) -> dict[str, str | None]:
     return delivery_times(table, [])
 
 
-
-
 def received_at(raw: Any, fallback: str) -> str:
     """One stored format for epoch seconds, epoch milliseconds and Graph's ISO strings."""
     text = str(raw or "").strip()
@@ -118,7 +116,12 @@ def received_at(raw: Any, fallback: str) -> str:
 
 def claim(table: Any, suffix: str, sort_key: str, extra: dict[str, Any] | None = None) -> bool:
     """Conditional put. False when another writer already holds the row."""
-    item = {"pk": board_store.board_pk(suffix), "sk": sort_key, "expiresAt": board_store._meta_expires_at(), **(extra or {})}
+    item = {
+        "pk": board_store.board_pk(suffix),
+        "sk": sort_key,
+        "expiresAt": board_store._meta_expires_at(),
+        **(extra or {}),
+    }
     try:
         table.put_item(Item=item, ConditionExpression="attribute_not_exists(pk)")
     except ClientError as exc:
@@ -191,6 +194,8 @@ class Writer:
         return True
 
     def _advance(self, thread_id: str, msg: dict[str, Any], row: dict[str, Any], masked: str, *, live: bool) -> None:
+        import board_inbound_ignore
+
         thread = self.thread(thread_id)
         channel = str(row["channel"])
         inbound = row["direction"] == "in"
@@ -201,21 +206,46 @@ class Writer:
         if not name and channel == "whatsapp" and phone:
             name = self._contact_name(phone)
         name = name or str(row["senderName"] or "")
+        sender_id = str(msg.get("senderId") or thread.get("senderId") or "")
+        handle = str(thread.get("handle") or msg.get("handle") or "")
+        phone_for_match = phone if phone else (sender_id if channel == "whatsapp" else "")
+        # Skip the unread flicker when senderId / phone / name already match
+        # the ignore list. Handle-only matches still wait for Graph fill_name.
+        ignored = ""
+        if inbound and live:
+            ignored = board_inbound_ignore.match_meta(
+                handle=handle,
+                sender_id=sender_id,
+                phone=phone_for_match,
+                display_name=name,
+            )
+        count_unread = live and not ignored
         thread.update(
             {
                 "threadId": thread_id,
                 "channel": channel,
                 "kind": msg.get("kind") or thread.get("kind") or "message",
-                "senderId": msg.get("senderId") or thread.get("senderId"),
+                "senderId": sender_id or thread.get("senderId"),
                 "displayName": name[:120],
                 "phone": phone,
                 "messageCount": int(thread.get("messageCount") or 0) + 1,
-                "unread": bool(thread.get("unread")) or live,
-                "unreadCount": int(thread.get("unreadCount") or 0) + (1 if live else 0),
+                "unread": bool(thread.get("unread")) or count_unread,
+                "unreadCount": int(thread.get("unreadCount") or 0) + (1 if count_unread else 0),
             }
         )
+        if ignored:
+            thread["ignoredReason"] = board_inbound_ignore.reason_for(ignored)
+            thread["unread"] = False
+            thread["unreadCount"] = 0
         if received >= str(thread.get("lastMessageAt") or ""):
-            thread.update({"text": str(row["text"])[:240], "lastTextMasked": masked[:240], "lastMessageAt": received, "lastDirection": row["direction"]})
+            thread.update(
+                {
+                    "text": str(row["text"])[:240],
+                    "lastTextMasked": masked[:240],
+                    "lastMessageAt": received,
+                    "lastDirection": row["direction"],
+                }
+            )
         side = "lastInboundAt" if inbound else "lastOutboundAt"
         if received > str(thread.get(side) or ""):
             thread[side] = received
@@ -230,7 +260,12 @@ class Writer:
         if not digits or not name:
             return
         self.table.put_item(
-            Item={"pk": board_store.board_pk(_NAMES), "sk": f"WA#{digits}", "name": name, "expiresAt": board_store._meta_expires_at()}
+            Item={
+                "pk": board_store.board_pk(_NAMES),
+                "sk": f"WA#{digits}",
+                "name": name,
+                "expiresAt": board_store._meta_expires_at(),
+            }
         )
         self._names[digits] = name
         self.set_name(board_meta.thread_id_for("whatsapp", digits), name, replace=True)

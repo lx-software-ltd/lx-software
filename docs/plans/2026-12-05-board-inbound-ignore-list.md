@@ -1,7 +1,7 @@
 # Plan: Board inbound ignore list
 
 **Status**: Done
-**Zone**: yellow
+**Zone**: yellow (infra Jest / Docker bundle script touched for packaging)
 
 ## Goal
 
@@ -14,18 +14,22 @@ Ship a JSON file the founder can edit, seeded with `@evolvesprouts`.
 - No admin UI or Dynamo settings editor in this change.
 - No change to outbound allow-lists or outreach suppress.
 - Do not put the list in `contracts/` (red). Keep it as Lambda-local JSON
-  next to `brand/brand.json`.
+  under `board_data/` (same pattern as `brand/`).
 - Do not delete stored messages; ignore means archive / clear unread and
   skip staff triage.
 
 ## Files
 
-- `backend/lambda/admin/board_inbound_ignore.json` — editable entries
+- `backend/lambda/admin/board_data/inbound_ignore.json` — editable entries
 - `backend/lambda/admin/board_inbound_ignore.py` — load + match helpers
 - `backend/lambda/admin/board_triage.py` — mail archive reason + early exit
 - `backend/lambda/admin/board_meta_triage.py` — Meta early exit after profile fill
+- `backend/lambda/admin/board_meta_profile.py` — Page Graph also requests username
+- `backend/lambda/admin/board_meta_store.py` — avoid unread flicker when already matched
+- `backend/infrastructure/lib/constructs/python-lambda.ts` — copy top-level `*.json`
+- `backend/infrastructure/test/python-lambda.test.ts` — bundle contains the file
 - `backend/lambda/admin/test_board_inbound_ignore.py` — unit coverage
-- `docs/architecture/executive-board.md` — one paragraph under triage
+- `docs/architecture/executive-board.md` — triage paragraph
 
 ## Invariants this change preserves
 

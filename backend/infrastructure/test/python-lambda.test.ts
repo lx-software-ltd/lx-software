@@ -28,6 +28,7 @@ describe("DOCKER_BUNDLE_SCRIPT", () => {
     fs.mkdirSync(path.join(input, "fonts"), { recursive: true });
     fs.mkdirSync(path.join(input, "brand", "__pycache__"), { recursive: true });
     fs.mkdirSync(path.join(input, "contracts"), { recursive: true });
+    fs.mkdirSync(path.join(input, "board_data"), { recursive: true });
     fs.mkdirSync(path.join(input, "test_fixtures"), { recursive: true });
     fs.mkdirSync(path.join(input, "__pycache__"), { recursive: true });
     fs.mkdirSync(path.join(input, ".pytest_cache"), { recursive: true });
@@ -36,6 +37,7 @@ describe("DOCKER_BUNDLE_SCRIPT", () => {
     fs.writeFileSync(path.join(input, "board_x.py"), "");
     fs.writeFileSync(path.join(input, "test_handler.py"), "not copied");
     fs.writeFileSync(path.join(input, "receivables.sql"), "CREATE TABLE t (id int);\n");
+    fs.writeFileSync(path.join(input, "top-level.json"), '{"ok":true}\n');
     fs.writeFileSync(path.join(input, "README.md"), "not copied");
     fs.writeFileSync(path.join(input, "fonts", "NotoSans-Regular.ttf"), "ttf");
     fs.writeFileSync(path.join(input, "fonts", "README.md"), "not copied");
@@ -43,6 +45,10 @@ describe("DOCKER_BUNDLE_SCRIPT", () => {
     fs.writeFileSync(path.join(input, "brand", "test_logo.py"), "not copied");
     fs.writeFileSync(path.join(input, "brand", "__pycache__", "x.pyc"), "pyc");
     fs.writeFileSync(path.join(input, "contracts", "board.json"), "{}");
+    fs.writeFileSync(
+      path.join(input, "board_data", "inbound_ignore.json"),
+      '{"version":1,"entries":[]}\n'
+    );
     fs.writeFileSync(path.join(input, "test_fixtures", "row.json"), "{}");
     fs.writeFileSync(path.join(input, "__pycache__", "handler.cpython-312.pyc"), "pyc");
 
@@ -56,6 +62,8 @@ describe("DOCKER_BUNDLE_SCRIPT", () => {
       .map(String)
       .sort();
     expect(listing).toEqual([
+      "board_data",
+      path.join("board_data", "inbound_ignore.json"),
       "board_x.py",
       "brand",
       path.join("brand", "logo.png"),
@@ -65,7 +73,29 @@ describe("DOCKER_BUNDLE_SCRIPT", () => {
       path.join("fonts", "NotoSans-Regular.ttf"),
       "handler.py",
       "receivables.sql",
+      "top-level.json",
     ]);
+  });
+
+  test("admin board_data inbound ignore file is present in the real Lambda entry", () => {
+    const admin = path.resolve(__dirname, "../../lambda/admin");
+    const ignorePath = path.join(admin, "board_data", "inbound_ignore.json");
+    expect(fs.existsSync(ignorePath)).toBe(true);
+    const parsed = JSON.parse(fs.readFileSync(ignorePath, "utf8")) as {
+      entries?: Array<{ id?: string }>;
+    };
+    expect(Array.isArray(parsed.entries)).toBe(true);
+    expect(parsed.entries?.some((row) => row.id === "evolvesprouts")).toBe(true);
+
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "py-ignore-bundle-"));
+    const output = path.join(root, "asset-output");
+    fs.mkdirSync(output);
+    const script = DOCKER_BUNDLE_SCRIPT.split("/asset-output").join(output);
+    const run = spawnSync("bash", ["-c", script], { cwd: admin, encoding: "utf8" });
+    expect(run.status).toBe(0);
+    expect(
+      fs.existsSync(path.join(output, "board_data", "inbound_ignore.json"))
+    ).toBe(true);
   });
 
   test("the pip install inside the bundle script does not print an upgrade notice", () => {
