@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import board_hk
 import board_inbound_ignore
 import board_prospects
 import board_store
@@ -202,11 +203,13 @@ def _catalog_task(
     if not board_staff.enabled(settings) or prospect.get("stage") in _NO_TASK:
         return None
     event_id = str(thread.get("threadId") or "")
+    text = str(message.get("text") or message.get("textMasked") or "")
     existing = board_triage.find_open_event_task(table, "meta-catalog", event_id)
     if existing:
-        note = str(message.get("textMasked") or "")[:800] or "(no text)"
+        note = str(message.get("textMasked") or text)[:800] or "(no text)"
         if message.get("attachments"):
             note += f" [{len(message['attachments'])} attachment(s)]"
+        existing["brief"] = board_hk.with_reply_language(str(existing.get("brief") or ""), text)
         return board_staff.append_event_note(table, existing, f"NEW MESSAGE: {note}")
     roster = board_staff.seats_by_id(table, settings)
     assignee = _CATALOG_SEAT if (roster.get(_CATALOG_SEAT) or {}).get("isActive") else "cmo"
@@ -216,7 +219,10 @@ def _catalog_task(
         settings,
         assignee=assignee,
         origin="event",
-        brief=f"Put the schedule from {name} into the catalog. Read thread {event_id} with meta_get_thread.",
+        brief=board_hk.with_reply_language(
+            f"Put the schedule from {name} into the catalog. Read thread {event_id} with meta_get_thread.",
+            text,
+        ),
         deliverable_type="json",
         sla_hours=24,
         event_ref={"kind": "meta-catalog", "id": event_id, "channel": str(thread.get("channel") or "whatsapp")},

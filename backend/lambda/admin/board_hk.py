@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -171,32 +172,109 @@ def brand(name: str) -> str:
     return text or original
 
 
-# Characters that differ between the two Chinese scripts. Shared glyphs such as 你 are neither.
+# Characters that differ between the two Chinese scripts. Shared glyphs such as 你,
+# and Traditional characters that simplified also uses (里, 后, 松, 云), are neither.
 _HANT_ONLY = frozenset(
     "國這開關東車門書長馬時個來後對發會學體機電價藝專區應經還過裡為從點線網頁產業務員兒說讀寫請謝讓認識與歲廣灣觀鬆風雲腦絡實際準備參運動場館構聯話歡問嗎"
 )
 _HANS_ONLY = frozenset(
-    "国这开关东车门书长马时个来后对发会学体机电价艺专区应经还过里为从点线网页产业务员儿说读写请谢让认识与岁广湾观松风云脑络实际准备参运动场馆构联话欢问吗"
+    "国这开关东车门书长马时个来对发会学体机电价艺专区应经还过为从点线网页产业务员儿说读写请谢让认识与岁广湾观风脑络实际准备参运动场馆构联话欢问吗"
 )
+_QUOTE_START = re.compile(
+    r"^(?:sent from my \w+|get outlook for |on .+ wrote:|-{2,}\s*original message|_{5,}|发件人[:：]|發件人[:：]|原始邮件|原始郵件|在.+写道[:：]|在.+寫道[:：])",
+    re.I,
+)
+_LANG_SENTENCE = re.compile(r"Write the reply in (?:English|Traditional Chinese|Simplified Chinese)\.")
+
+
+def _is_cjk(ch: str) -> bool:
+    code = ord(ch)
+    return (
+        0x3400 <= code <= 0x4DBF or 0x4E00 <= code <= 0x9FFF or 0xF900 <= code <= 0xFAFF or 0x20000 <= code <= 0x2EBEF
+    )
+
+
+def fresh_reply_text(text: str) -> str:
+    """The new part of a message, before a signature or a quoted reply."""
+    kept: list[str] = []
+    for line in str(text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith(">") or _QUOTE_START.match(stripped):
+            break
+        kept.append(line)
+    return "\n".join(kept).strip()
 
 
 def reply_language(text: str) -> str:
     """Language for a reply to a person.
 
-    Chinese with more Simplified-only characters than Traditional-only ones is
-    Simplified. Any other Chinese is Traditional. No Chinese, or more Latin
-    letters than Chinese characters, is English.
+    The new part of the message is Chinese when it has at least three Chinese
+    characters, or any Chinese and no more Latin words than characters.
+    Simplified-only characters outnumbering Traditional-only ones means
+    Simplified. Any other Chinese is Traditional. Otherwise English.
     """
-    raw = str(text or "")
-    cjk = sum("\u4e00" <= ch <= "\u9fff" for ch in raw)
-    latin = sum(ch.isascii() and ch.isalpha() for ch in raw)
-    if cjk == 0 or latin > cjk:
+    raw = fresh_reply_text(text)
+    cjk = sum(_is_cjk(ch) for ch in raw)
+    words = len(re.findall(r"[A-Za-z]+", raw))
+    if cjk == 0 or (cjk < 3 and cjk < words):
         return "English"
     hans = sum(ch in _HANS_ONLY for ch in raw)
     hant = sum(ch in _HANT_ONLY for ch in raw)
     if hans > hant:
         return "Simplified Chinese"
     return "Traditional Chinese"
+
+
+def reply_message_text(kind: str, source: dict[str, Any], message: dict[str, Any]) -> str:
+    """The same text triage classifies, including its empty-body fallback."""
+    if kind == "mail":
+        return str(message.get("text") or message.get("body") or source.get("snippet") or source.get("text") or "")
+    if kind == "review":
+        return str(
+            message.get("text")
+            or message.get("body")
+            or source.get("text")
+            or source.get("body")
+            or message.get("title")
+            or source.get("title")
+            or ""
+        )
+    return str(message.get("text") or message.get("body") or message.get("textMasked") or source.get("text") or "")
+
+
+def with_reply_language(brief: str, text: str) -> str:
+    """Name the reply language, or replace the sentence already on a task."""
+    body = str(brief or "").strip()
+    if not fresh_reply_text(text) and _LANG_SENTENCE.search(body):
+        return body
+    sentence = f"Write the reply in {reply_language(text)}."
+    if _LANG_SENTENCE.search(body):
+        return _LANG_SENTENCE.sub(sentence, body, count=1)
+    return f"{body} {sentence}".strip()
+
+
+def render_event_brief(kind: str, source: dict[str, Any], message: dict[str, Any], classified: dict[str, Any]) -> str:
+    import board_staff
+
+    if kind == "mail":
+        subject = str(source.get("subject") or message.get("subject") or "(no subject)")
+        prefix = board_staff.MAIL_ARCHIVE_FINISH_PREFIX
+        brief = (
+            f"Reply to inbound email «{subject}». "
+            f"Audience={classified.get('audience')}; intent={classified.get('intent')}. "
+            f"If this is a bounce, DMARC/SES report, or other automated notice that needs "
+            f'no reply, call task_finish with "{prefix} <reason>" instead of writing back.'
+        )
+    elif kind == "review":
+        stars = source.get("rating") or source.get("stars") or ""
+        brief = f"Reply to a {stars}-star store review. Intent={classified.get('intent')}."
+    else:
+        channel = str(message.get("channel") or source.get("channel") or "meta")
+        brief = (
+            f"Reply to inbound {channel} message. "
+            f"Audience={classified.get('audience')}; intent={classified.get('intent')}."
+        )
+    return with_reply_language(brief, reply_message_text(kind, source, message))
 
 
 def districts_named_in_address(address: str) -> list[str]:

@@ -1093,11 +1093,16 @@ fill requests `username` for both Page and Instagram. The seed entry is
 `@evolvesprouts.com`). A missing or invalid JSON file logs a warning and
 behaves as an empty list.
 
-A reply to a person uses the language of that message. English stays
-English. Traditional Chinese stays Traditional. Simplified Chinese stays
-Simplified. A message with no Chinese, or with more Latin letters than
-Chinese characters, is answered in English. Posts, ads and catalog
-imports stay Traditional Chinese.
+A reply to a person uses the language of the new part of that message,
+not a signature or a quoted thread. Three or more Chinese characters,
+including the Hong Kong extension block, is Chinese, as is any Chinese
+when there are no more Latin words than characters. Simplified-only
+characters have to outnumber Traditional-only ones; shared Traditional
+characters such as 里, 后, 松 and 云 are not Simplified markers. Any
+other Chinese is Traditional, and everything else is English. A later
+message replaces that instruction on the open task, including a catalog
+task for a known organisation. Posts, ads and catalog imports stay
+Traditional Chinese.
 
 Reply policy is enforced as an `act_guard` on the reply ops: quiet hours
 (→ hold to 08:00), per-thread and per-channel daily caps, forbidden

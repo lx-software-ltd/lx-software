@@ -15,7 +15,7 @@ An Instagram DM, a mail, a WhatsApp message, or a store review is answered in th
 
 ## How
 
-`board_hk.reply_language` reads the message. Chinese characters with more Simplified-only forms than Traditional-only forms are Simplified; other Chinese is Traditional. No Chinese, or more Latin letters than Chinese characters, is English. The triage brief names that language. The live seat briefs for the people who reply get the same rule through the staff API, so it applies before this code is deployed.
+`board_hk.reply_language` reads the new part of the message. The comparison and the quoted-mail rule are in [`2026-12-05-reply-language-review-fixes.md`](2026-12-05-reply-language-review-fixes.md). The triage brief names that language. The live seat briefs for the people who reply already carry the same rule.
 
 ## Files
 

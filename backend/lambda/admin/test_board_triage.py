@@ -12,6 +12,7 @@ import board_async
 import board_budget
 import board_hk
 import board_mail
+import board_meta_triage
 import board_policy
 import board_staff
 import board_store
@@ -50,13 +51,9 @@ class TriageTests(BoardTestCase):
         self.addCleanup(patcher.stop)
 
     def test_keyword_escalation_both_scripts(self) -> None:
-        en = board_triage.classify_text(
-            self.table, board_store.load_settings(self.table), "my son was injured yesterday", channel="mail"
-        )
+        en = board_triage.classify_text(self.table, board_store.load_settings(self.table), "my son was injured yesterday", channel="mail")
         self.assertTrue(en["escalate"])
-        zh = board_triage.classify_text(
-            self.table, board_store.load_settings(self.table), "小朋友受傷了", channel="mail"
-        )
+        zh = board_triage.classify_text(self.table, board_store.load_settings(self.table), "小朋友受傷了", channel="mail")
         self.assertTrue(zh["escalate"])
 
     def test_gmail_parent_not_matched_to_gmail_prospect(self) -> None:
@@ -96,14 +93,8 @@ class TriageTests(BoardTestCase):
         board_store.put_prospect(self.table, {"prospectId": "p1", "type": "provider", "stage": "qualified"})
         board_store.put_prospect_key(self.table, "studio.example", "p1")
         settings = board_store.load_settings(self.table)
-        with patch.object(
-            board_budget,
-            "board_completion",
-            return_value=FakeCompletion('{"audience":"provider","intent":"question","escalate":false,"reason":""}'),
-        ):
-            classified = board_triage.classify_text(
-                self.table, settings, "can we list our classes?", channel="mail", sender="info@studio.example"
-            )
+        with patch.object(board_budget, "board_completion", return_value=FakeCompletion('{"audience":"provider","intent":"question","escalate":false,"reason":""}')):
+            classified = board_triage.classify_text(self.table, settings, "can we list our classes?", channel="mail", sender="info@studio.example")
         self.assertEqual(classified["audience"], "provider")
 
     def test_model_classification_cached(self) -> None:
@@ -117,29 +108,17 @@ class TriageTests(BoardTestCase):
         self.assertEqual(mocked.call_count, 1)
 
     def test_one_task_per_thread_appends_new_message(self) -> None:
-        with patch(
-            "board_budget.board_completion",
-            return_value=FakeCompletion('{"audience":"parent","intent":"question","escalate":false,"reason":""}'),
-        ):
-            first = board_mail.ingest_bytes(
-                self.table, build_mail(text="Is there swimming in Sha Tin?", message_id="<one@test>")
-            )
+        with patch("board_budget.board_completion", return_value=FakeCompletion('{"audience":"parent","intent":"question","escalate":false,"reason":""}')):
+            first = board_mail.ingest_bytes(self.table, build_mail(text="Is there swimming in Sha Tin?", message_id="<one@test>"))
             second = board_mail.ingest_bytes(
                 self.table,
-                build_mail(
-                    text="Also Saturday morning?",
-                    message_id="<two@test>",
-                    in_reply_to="<one@test>",
-                    references="<one@test>",
-                ),
+                build_mail(text="Also Saturday morning?", message_id="<two@test>", in_reply_to="<one@test>", references="<one@test>"),
             )
         self.assertEqual(first["threadId"], second["threadId"])
         tasks = [t for status in ("queued", "running") for t in board_store.list_tasks(self.table, status)]
         self.assertEqual(len({t["taskId"] for t in tasks}), 1)
         task = tasks[0]
-        pad = board_staff._blob_get(
-            task.get("scratchpadKey") or f"board/{BOARD_KEY}/staff/{task['taskId']}/scratchpad.md"
-        ).decode()
+        pad = board_staff._blob_get(task.get("scratchpadKey") or f"board/{BOARD_KEY}/staff/{task['taskId']}/scratchpad.md").decode()
         self.assertIn("NEW MESSAGE", pad)
 
     def test_injury_is_needs_owner_and_sends_ack(self) -> None:
@@ -166,11 +145,7 @@ class TriageTests(BoardTestCase):
     def test_bulk_headers_skip_triage(self) -> None:
         board_mail.ingest_bytes(
             self.table,
-            build_mail(
-                text="newsletter",
-                headers={"Auto-Submitted": "auto-generated", "List-Unsubscribe": "<mailto:u@x>"},
-                message_id="<bulk@test>",
-            ),
+            build_mail(text="newsletter", headers={"Auto-Submitted": "auto-generated", "List-Unsubscribe": "<mailto:u@x>"}, message_id="<bulk@test>"),
         )
         self.assertEqual(board_store.list_tasks(self.table, "queued"), [])
         self.assertEqual(board_store.list_tasks(self.table, "needs_owner"), [])
@@ -261,9 +236,7 @@ class PolicyTests(BoardTestCase):
             },
         )
         frozen = datetime(2026, 9, 10, 15, 0, tzinfo=timezone.utc)  # 23:00 HKT
-        ctx = board_tools.ToolContext(
-            table=self.table, settings=settings, persona_id="coo", display_name="COO", actor="persona"
-        )
+        ctx = board_tools.ToolContext(table=self.table, settings=settings, persona_id="coo", display_name="COO", actor="persona")
         with patch("board_policy.datetime") as pdt, patch("board_holds.datetime") as hdt:
             pdt.now.return_value = frozen
             pdt.side_effect = lambda *a, **k: datetime(*a, **k)
@@ -285,18 +258,14 @@ class PolicyTests(BoardTestCase):
             "no-action sender noreply",
         )
         self.assertEqual(
-            board_triage.archive_reason(
-                {"subject": "Report Domain: siutindei.com"}, {"from": {"address": "dmarc@amazon.com"}}
-            ),
+            board_triage.archive_reason({"subject": "Report Domain: siutindei.com"}, {"from": {"address": "dmarc@amazon.com"}}),
             "no-action sender dmarc",
         )
         self.assertEqual(
             board_triage.archive_reason({}, {"from": {"address": "parent@example.com"}, "text": "report-type=dmarc"}),
             "dmarc/ses report",
         )
-        self.assertEqual(
-            board_triage.archive_reason({}, {"from": {"address": "parent@example.com"}, "text": "hello"}), ""
-        )
+        self.assertEqual(board_triage.archive_reason({}, {"from": {"address": "parent@example.com"}, "text": "hello"}), "")
         self.assertEqual(
             board_triage.archive_reason(
                 {"subject": "How do I set up DMARC for siutindei.com?"},
@@ -343,28 +312,78 @@ class PolicyTests(BoardTestCase):
 
     def test_reply_language_matches_the_message(self) -> None:
         self.assertEqual(board_hk.reply_language("Hi, is Saturday swimming still on?"), "English")
-        self.assertEqual(board_hk.reply_language("👍"), "English")
+        self.assertEqual(board_hk.reply_language("\U0001f44d"), "English")
         self.assertEqual(board_hk.reply_language(""), "English")
-        self.assertEqual(board_hk.reply_language("你好，星期六游泳班還有位嗎？"), "Traditional Chinese")
-        self.assertEqual(board_hk.reply_language("你好，星期六游泳班还有位吗？"), "Simplified Chinese")
-        self.assertEqual(board_hk.reply_language("Hello 你好"), "English")
+        self.assertEqual(board_hk.reply_language("\u4f60\u597d\uff0c\u661f\u671f\u516d\u6e38\u6cf3\u73ed\u9084\u6709\u4f4d\u55ce\uff1f"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u4f60\u597d\uff0c\u661f\u671f\u516d\u6e38\u6cf3\u73ed\u8fd8\u6709\u4f4d\u5417\uff1f"), "Simplified Chinese")
+        self.assertEqual(board_hk.reply_language("\u8acb\u554f Sha Tin \u5605 swimming class \u5e7e\u6642\u958b\u59cb\uff1f"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u6211\u60f3book Saturday\u5605trial class"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("Hi \u60f3\u554f\u4e0b\u6709\u5187 weekend class"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u6c99\u7530\u516c\u5712\u9644\u8fd1\u6709\u5187\u6e38\u6cf3\u73ed\uff1f\u6211\u4f4f\u55ba\u677e\u5c71"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u7687\u540e\u91cc\u96f2"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("book class \u35ce\u35ce\u35ce"), "Traditional Chinese")
+        quoted = "\u4f60\u597d\n\nOn Mon, 1 Dec 2026 at 10:00, Ada wrote:\n> The class is full"
+        self.assertEqual(board_hk.reply_language(quoted), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u4f60\u597d\n\nSent from my iPhone"), "Traditional Chinese")
 
-    def test_meta_brief_names_the_reply_language(self) -> None:
+    def test_mail_and_review_briefs_name_the_reply_language(self) -> None:
+        classified = {"audience": "parent", "intent": "question"}
         english = board_triage.render_event_brief(
-            "meta",
-            {"channel": "instagram"},
-            {"channel": "instagram", "text": "Hi, is Saturday swimming still on?"},
-            {"audience": "parent", "intent": "question"},
-        )
-        chinese = board_triage.render_event_brief(
-            "meta",
-            {"channel": "instagram"},
-            {"channel": "instagram", "text": "你好，星期六游泳班還有位嗎？"},
-            {"audience": "parent", "intent": "question"},
+            "meta", {"channel": "instagram"}, {"channel": "instagram", "text": "Hi, is Saturday swimming still on?"}, classified
         )
         self.assertIn("Write the reply in English.", english)
-        self.assertIn("Write the reply in Traditional Chinese.", chinese)
         self.assertIn("instagram", english)
+        mail = board_triage.render_event_brief("mail", {"subject": "Hello", "snippet": "\u4f60\u597d\uff0c\u9084\u6709\u4f4d\u55ce\uff1f"}, {}, classified)
+        self.assertIn("Write the reply in Traditional Chinese.", mail)
+        self.assertIn(board_staff.MAIL_ARCHIVE_FINISH_PREFIX, mail)
+        review = board_triage.render_event_brief("review", {"title": "\u6e38\u6cf3\u73ed\u5f88\u597d", "rating": 5}, {}, classified)
+        self.assertIn("Write the reply in Traditional Chinese.", review)
+        quoted = "\u4f60\u597d\n\nSent from my iPhone\nOn Mon, Ada wrote:\n> Hello there"
+        mailed = board_triage.render_event_brief("mail", {"subject": "Re: class"}, {"text": quoted}, classified)
+        self.assertIn("Write the reply in Traditional Chinese.", mailed)
+
+    def test_a_later_message_updates_the_reply_language(self) -> None:
+        os.environ.pop("ASSETS_BUCKET_NAME", None)
+        settings = board_store.load_settings(self.table)
+        classified = {"audience": "parent", "intent": "question"}
+        kwargs = {
+            "kind": "meta",
+            "event_id": "th-lang",
+            "assignee": "community-manager",
+            "sla_hours": 2,
+            "escalate": False,
+            "channel": "instagram",
+            "reply_args": {"threadId": "th-lang", "message": "", "reason": "escalation acknowledgement"},
+            "reply_op": "meta_reply_dm",
+        }
+        first = board_triage._open_or_append(
+            self.table, settings, brief=board_triage.render_event_brief("meta", {"channel": "instagram"}, {"text": "Hi there"}, classified), text="Hi there", **kwargs
+        )
+        self.assertIn("Write the reply in English.", first["brief"])
+        second = board_triage._open_or_append(
+            self.table,
+            settings,
+            brief=first["brief"],
+            text="\u8acb\u554f\u661f\u671f\u516d\u5605\u73ed\u5e7e\u6642\u958b\u59cb\uff1f",
+            **kwargs,
+        )
+        self.assertEqual(second["taskId"], first["taskId"])
+        self.assertIn("Write the reply in Traditional Chinese.", second["brief"])
+        self.assertNotIn("Write the reply in English.", second["brief"])
+
+    def test_catalog_task_names_the_reply_language(self) -> None:
+        os.environ.pop("ASSETS_BUCKET_NAME", None)
+        settings = board_store.load_settings(self.table)
+        prospect = {"prospectId": "p-cat", "name": "Harbour Club", "stage": "contacted"}
+        thread = {"threadId": "th-cat", "channel": "instagram"}
+        task = board_meta_triage._catalog_task(
+            self.table, settings, thread, prospect, {"text": "\u8acb\u554f\u661f\u671f\u516d\u5605\u73ed\u5e7e\u6642\u958b\u59cb\uff1f"}
+        )
+        self.assertIn("Harbour Club", task["brief"])
+        self.assertIn("Write the reply in Traditional Chinese.", task["brief"])
+        again = board_meta_triage._catalog_task(self.table, settings, thread, prospect, {"text": "What time does it start?"})
+        self.assertEqual(again["taskId"], task["taskId"])
+        self.assertIn("Write the reply in English.", again["brief"])
 
     def test_mail_event_brief_names_archive_prefix(self) -> None:
         brief = board_triage.render_event_brief(
