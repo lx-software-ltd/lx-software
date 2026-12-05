@@ -1351,7 +1351,7 @@ with an `approvalId` until the owner approves it (§8.1, founder gate):
 `content_publish` is proposed by the `content-marketer` seat and waits in
 **Approvals**. Approval moves the item to `scheduled` with a hold of class
 `publish:{channel}` at `slotAt`; execution posts to the Page (photo +
-message), Instagram (container + `media_publish`) or a story, respecting
+message), Instagram (container, wait until it is ready, then `media_publish`) or a story on the same slow budget, respecting
 `igPublishesPerDay` 25 and `postsPerChannelPerDay` 2, and stores
 `platformPostId` and UTM parameters. A feed item renders an English and
 a Chinese card; only the first (English) is posted. Assisted channels (Xiaohongshu,

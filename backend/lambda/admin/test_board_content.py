@@ -39,7 +39,9 @@ class FakeGraph:
         if method == "POST" and "/photos" in path:
             return {"id": "fb-post-1"}
         if method == "GET":
-            return {"insights": {"post_impressions": 120, "impressions": 90}}
+            if "insights" in path:
+                return {"insights": {"post_impressions": 120, "impressions": 90}}
+            return {"status_code": "FINISHED", "id": path}
         return {"id": "ok"}
 
 
@@ -159,6 +161,7 @@ class ContentTests(BoardTestCase):
         sent_ig = board_content.publish(self.table, self.settings, ig["contentId"])
         self.assertTrue(sent_ig.get("ok"))
         self.assertEqual(sent_ig["platformPostId"], "ig-pub-1")
+        self.assertTrue(any(c[0] == "GET" and c[1] == "ig-create-1" for c in self.graph.calls))
         story = board_content.upsert_item(
             self.table,
             {"channel": "instagram_story", "copyEn": "Story", "template": "quote", "fields": {"title": "Story"}},
@@ -198,6 +201,76 @@ class ContentTests(BoardTestCase):
             board_tools.REGISTRY["content_publish"].timeout_seconds,
             board_tools.BOARD_TOOL_CALL_TIMEOUT_SLOW_SECONDS,
         )
+
+    def _ig(self, copy: str) -> dict[str, Any]:
+        doc = board_content.upsert_item(
+            self.table,
+            {
+                "channel": "instagram",
+                "slotAt": board_store.now_iso(),
+                "copyEn": copy,
+                "copyZh": "中",
+                "template": "guide",
+                "fields": {"title": copy},
+            },
+        )
+        return board_content.render_item(self.table, doc)
+
+    def test_missing_creation_id_is_reported_and_does_not_count(self) -> None:
+        def graph(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+            self.graph.calls.append((method, path, kwargs))
+            if method == "POST" and path.endswith("/media"):
+                return {}
+            return {"id": "unused"}
+
+        ig = self._ig("No container")
+        with patch("board_meta.graph", graph):
+            sent = board_content.publish(self.table, self.settings, ig["contentId"])
+        self.assertIn("creation id", sent["error"])
+        self.assertNotIn("media id", sent["error"])
+        self.assertEqual(board_content._ig_count(self.table), 0)
+        self.assertFalse(any(path.endswith("/media_publish") for _method, path, _kwargs in self.graph.calls))
+
+    def test_a_publish_with_no_media_id_still_counts_toward_the_cap(self) -> None:
+        def graph(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+            self.graph.calls.append((method, path, kwargs))
+            if method == "POST" and path.endswith("/media_publish"):
+                return {}
+            if method == "POST" and path.endswith("/media"):
+                return {"id": "create-x"}
+            if method == "GET":
+                return {"status_code": "FINISHED"}
+            return {"id": "unused"}
+
+        ig = self._ig("No media id")
+        with patch("board_meta.graph", graph):
+            sent = board_content.publish(self.table, self.settings, ig["contentId"])
+        self.assertEqual(sent["error"], "Instagram did not return a media id")
+        self.assertEqual(board_content._ig_count(self.table), 1)
+
+    def test_an_unreachable_publish_blocks_the_same_caption(self) -> None:
+        import board_ig_publish
+        import board_meta
+
+        def graph(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+            self.graph.calls.append((method, path, kwargs))
+            if method == "POST" and path.endswith("/media_publish"):
+                raise board_meta.MetaError("Meta Graph unreachable: timed out")
+            if method == "POST" and path.endswith("/media"):
+                return {"id": "create-x"}
+            if method == "GET":
+                return {"status_code": "FINISHED"}
+            return {}
+
+        first = self._ig("Maybe live")
+        with patch("board_meta.graph", graph):
+            sent = board_content.publish(self.table, self.settings, first["contentId"])
+            self.assertIn("unreachable", sent["error"])
+            second = self._ig("Maybe live")
+            again = board_content.publish(self.table, self.settings, second["contentId"])
+        self.assertEqual(again["error"], board_ig_publish.AMBIGUOUS_ERROR)
+        publishes = [path for _method, path, _kwargs in self.graph.calls if path.endswith("/media_publish")]
+        self.assertEqual(len(publishes), 1)
 
     def test_assisted_and_readout_boost(self) -> None:
         doc = board_content.upsert_item(

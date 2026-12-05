@@ -408,15 +408,8 @@ def _caption_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def _recent_duplicate(table: Any, caption_hash: str) -> str | None:
-    cutoff = board_hk.to_iso(board_hk.now_hkt() - timedelta(minutes=10))
-    for row in board_store.list_content(table, "published", limit=40):
-        if str(row.get("captionHash") or "") == caption_hash and str(row.get("publishedAt") or "") >= cutoff:
-            return str(row.get("platformPostId") or "")
-    return None
-
-
 def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, Any]:
+    import board_ig_publish
     import board_meta
 
     doc = board_store.get_content(table, content_id)
@@ -431,7 +424,9 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
         return {"error": "assisted channel — mark posted from the review page"}
     caption = caption_for(doc, settings)
     digest = _caption_hash(caption)
-    existing = _recent_duplicate(table, digest)
+    existing = board_ig_publish.recent_duplicate(table, digest)
+    if existing == board_ig_publish.AMBIGUOUS:
+        return {"error": board_ig_publish.AMBIGUOUS_ERROR}
     if existing:
         _save(table, doc, platformPostId=existing, status="published", publishedAt=board_store.now_iso())
         return {"ok": True, "platformPostId": existing, "deduped": True}
@@ -452,13 +447,17 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
                 return {"error": "ig daily cap reached"}
             post_id = _publish_ig(table, image_url, caption, story=channel == "instagram_story")
             if not post_id:
-                return {"error": "Instagram did not return a creation id"}
+                return {"error": "Instagram did not return a media id"}
         else:
             return {"error": f"unsupported publish channel {channel}"}
     except board_meta.MetaError as exc:
         transient = getattr(exc, "status", None) in {0, None} or any(w in str(exc).lower() for w in ("unreachable", "timeout"))
-        post_id = (_recent_duplicate(table, digest) or "") if transient else ""
+        found = board_ig_publish.recent_duplicate(table, digest) if transient else None
+        if found == board_ig_publish.AMBIGUOUS:
+            return {"error": board_ig_publish.AMBIGUOUS_ERROR}
+        post_id = found or ""
         if not post_id:
+            board_ig_publish.remember_uncertain(table, doc, exc, digest)
             return {"error": str(exc)}
     if not post_id:
         return {"error": "publish returned no id"}
@@ -467,19 +466,17 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
 
 
 def _publish_ig(table: Any, image_url: str, caption: str, *, story: bool) -> str:
-    """Two-step container publish; returns "" when Instagram gives no creation id."""
+    """Wait for FINISHED, then media_publish. Returns "" when that call returns no media id."""
+    import board_ig_publish
     import board_meta
 
     iid = board_meta.ig_user_id()
     body: dict[str, Any] = {"image_url": image_url, "caption": caption}
     if story:
         body["media_type"] = "STORIES"
-    creation_id = board_meta.graph("POST", f"{iid}/media", body=body).get("id")
-    if not creation_id:
-        return ""
-    published = board_meta.graph("POST", f"{iid}/media_publish", body={"creation_id": creation_id})
+    post_id = board_ig_publish.publish_ig_container(iid, body)
     _bump_ig(table)
-    return str(published.get("id") or "")
+    return post_id
 
 
 def _save(table: Any, doc: dict[str, Any], **changes: Any) -> dict[str, Any]:

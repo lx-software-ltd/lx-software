@@ -29,12 +29,19 @@ def reset(token: contextvars.Token[float]) -> None:
     _DEADLINE.reset(token)
 
 
-def remaining(default: float | None) -> float | None:
-    """Clamp ``default`` (a client's own timeout) to the time left on the current op."""
+def seconds_left() -> float | None:
+    """Wall time left on the current op, or ``None`` when no deadline is set."""
     deadline = _DEADLINE.get()
     if not deadline:
+        return None
+    return deadline - time.monotonic()
+
+
+def remaining(default: float | None) -> float | None:
+    """Clamp ``default`` (a client's own timeout) to the time left on the current op."""
+    left = seconds_left()
+    if left is None:
         return default
-    left = deadline - time.monotonic()
     ceiling = float(default) if default else left
     return max(MIN_TIMEOUT_SECONDS, min(ceiling, left))
 

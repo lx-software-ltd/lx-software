@@ -149,7 +149,7 @@ def ops() -> list[ToolOp]:
             contexts=("chat", "meeting", "task"),
             validate=_validate_content_publish,
             preview=_content_publish_preview,
-            # Instagram is two Graph calls and Meta fetches the image in between.
+            # Instagram waits for the container then publishes; Meta fetches the image in between.
             timeout_seconds=BOARD_TOOL_CALL_TIMEOUT_SLOW_SECONDS,
         ),
     ]
