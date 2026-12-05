@@ -148,6 +148,9 @@ def build_context_pack(
             for p in roster
         ],
     }
+    import board_calendar
+
+    pack["founderCalendar"] = board_calendar.digest_for_context(table)
     pack["text"] = render_context_pack(pack)
     pack["hash"] = hashlib.sha256(pack["text"].encode("utf-8")).hexdigest()[:16]
     return pack
@@ -408,6 +411,11 @@ def render_context_pack(pack: dict[str, Any]) -> str:
         parts.append("")
         parts.append(f"--- Repository snapshot (fetched {str(pack.get('repoFetchedAt') or '')[:16]}) ---")
         parts.append(repo_text)
+
+    calendar_block = pack.get("founderCalendar") or {}
+    if isinstance(calendar_block, dict) and calendar_block.get("text"):
+        parts.append("")
+        parts.append(str(calendar_block["text"]))
 
     parts.append("===== END CONTEXT DATA =====")
     return "\n".join(parts)

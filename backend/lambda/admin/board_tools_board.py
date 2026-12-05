@@ -54,6 +54,7 @@ def _board_list_actions(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any
         ],
     }
 
+
 def _board_list_meetings(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     try:
         limit = min(max(1, int(args.get("limit") or 10)), 20)
@@ -75,6 +76,7 @@ def _board_list_meetings(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
             }
         )
     return {"items": out}
+
 
 def _board_get_minutes(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     meeting_id = str(args.get("meetingId") or "").strip()
@@ -99,6 +101,7 @@ def _board_get_minutes(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]
         "minutes": minutes,
     }
 
+
 def _board_search_decisions(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     query = " ".join(str(args.get("query") or "").lower().split())
     entries = board_store.load_decision_log(ctx.table)
@@ -106,6 +109,7 @@ def _board_search_decisions(ctx: ToolContext, args: dict[str, Any]) -> dict[str,
     if words:
         entries = [e for e in entries if all(w in str(e.get("text") or "").lower() for w in words)]
     return {"count": len(entries), "items": entries[-30:]}
+
 
 def _board_add_action(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     title = " ".join(str(args.get("title") or "").split())[:120]
@@ -154,6 +158,7 @@ def _board_add_action(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     board_store.put_action(ctx.table, doc)
     return {"ok": True, "actionId": doc["actionId"], "title": title, "priority": priority}
 
+
 def _board_update_action(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     action_id = str(args.get("actionId") or "").strip()
     doc = board_store.get_action(ctx.table, action_id) if action_id else None
@@ -183,7 +188,9 @@ def _board_update_action(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
         except (TypeError, ValueError):
             return {"error": "dueInDays must be a whole number of days"}
         # 0 clears the due date; otherwise re-anchor from today.
-        doc["dueAt"] = _utc_iso_z(datetime.now(timezone.utc) + timedelta(days=min(due_days, 180))) if due_days > 0 else None
+        doc["dueAt"] = (
+            _utc_iso_z(datetime.now(timezone.utc) + timedelta(days=min(due_days, 180))) if due_days > 0 else None
+        )
         changed = True
     note = args.get("note")
     if isinstance(note, str) and note.strip():
@@ -205,6 +212,7 @@ def _board_update_action(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
         "note": doc.get("note"),
     }
 
+
 def _summ_update_action(args: dict[str, Any]) -> str:
     parts = []
     if args.get("status"):
@@ -217,7 +225,10 @@ def _summ_update_action(args: dict[str, Any]) -> str:
         parts.append("added a note")
     return f"Update action {_short(args.get('actionId'), 12)}: {', '.join(parts) or 'no change'}"
 
+
 def ops() -> list[ToolOp]:
+    import board_tools_calendar
+
     return [
         ToolOp(
             name="board_list_actions",
@@ -226,7 +237,9 @@ def ops() -> list[ToolOp]:
             description="List the founder's action items with ids, owners, priorities and status.",
             parameters=_obj(
                 {
-                    "status": _str_param("open (default), done, dismissed or all.", enum=["open", "done", "dismissed", "all"]),
+                    "status": _str_param(
+                        "open (default), done, dismissed or all.", enum=["open", "done", "dismissed", "all"]
+                    ),
                     "persona": _str_param("Optional owner persona id (ceo, cfo, ...).", max_len=10),
                 }
             ),
@@ -290,7 +303,9 @@ def ops() -> list[ToolOp]:
                     "actionId": _str_param("Action id from board_list_actions.", max_len=64),
                     "status": _str_param("open, done or dismissed.", enum=sorted(BOARD_ACTION_STATUSES)),
                     "priority": _str_param("Re-prioritise: now, next or later.", enum=sorted(BOARD_ACTION_PRIORITIES)),
-                    "dueInDays": _int_param("New due date as days from today (0 clears it, max 180).", minimum=0, maximum=180),
+                    "dueInDays": _int_param(
+                        "New due date as days from today (0 clears it, max 180).", minimum=0, maximum=180
+                    ),
                     "note": _str_param("Note to append.", max_len=600),
                     "reason": REASON_PARAM,
                 },
@@ -299,6 +314,7 @@ def ops() -> list[ToolOp]:
             run=_board_update_action,
             summarize=_summ_update_action,
         ),
+        *board_tools_calendar.ops(),
     ]
 
 
