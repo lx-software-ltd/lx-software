@@ -346,27 +346,38 @@ class PolicyTests(BoardTestCase):
         os.environ.pop("ASSETS_BUCKET_NAME", None)
         settings = board_store.load_settings(self.table)
         classified = {"audience": "parent", "intent": "question"}
-        kwargs = {
-            "kind": "meta",
-            "event_id": "th-lang",
-            "assignee": "community-manager",
-            "sla_hours": 2,
-            "escalate": False,
-            "channel": "instagram",
-            "reply_args": {"threadId": "th-lang", "message": "", "reason": "escalation acknowledgement"},
-            "reply_op": "meta_reply_dm",
-        }
+        reply_args = {"threadId": "th-lang", "message": "", "reason": "escalation acknowledgement"}
         first = board_triage._open_or_append(
-            self.table, settings, brief=board_triage.render_event_brief("meta", {"channel": "instagram"}, {"text": "Hi there"}, classified), text="Hi there", **kwargs
+            self.table,
+            settings,
+            kind="meta",
+            event_id="th-lang",
+            assignee="community-manager",
+            brief=board_triage.render_event_brief("meta", {"channel": "instagram"}, {"text": "Hi there"}, classified),
+            sla_hours=2,
+            escalate=False,
+            channel="instagram",
+            reply_args=reply_args,
+            text="Hi there",
+            reply_op="meta_reply_dm",
         )
+        assert first is not None
         self.assertIn("Write the reply in English.", first["brief"])
         second = board_triage._open_or_append(
             self.table,
             settings,
-            brief=first["brief"],
+            kind="meta",
+            event_id="th-lang",
+            assignee="community-manager",
+            brief=str(first["brief"]),
+            sla_hours=2,
+            escalate=False,
+            channel="instagram",
+            reply_args=reply_args,
             text="\u8acb\u554f\u661f\u671f\u516d\u5605\u73ed\u5e7e\u6642\u958b\u59cb\uff1f",
-            **kwargs,
+            reply_op="meta_reply_dm",
         )
+        assert second is not None
         self.assertEqual(second["taskId"], first["taskId"])
         self.assertIn("Write the reply in Traditional Chinese.", second["brief"])
         self.assertNotIn("Write the reply in English.", second["brief"])
@@ -376,12 +387,15 @@ class PolicyTests(BoardTestCase):
         settings = board_store.load_settings(self.table)
         prospect = {"prospectId": "p-cat", "name": "Harbour Club", "stage": "contacted"}
         thread = {"threadId": "th-cat", "channel": "instagram"}
-        task = board_meta_triage._catalog_task(
-            self.table, settings, thread, prospect, {"text": "\u8acb\u554f\u661f\u671f\u516d\u5605\u73ed\u5e7e\u6642\u958b\u59cb\uff1f"}
-        )
+        message = {"text": "\u8acb\u554f\u661f\u671f\u516d\u5605\u73ed\u5e7e\u6642\u958b\u59cb\uff1f"}
+        task = board_meta_triage._catalog_task(self.table, settings, thread, prospect, message)
+        assert task is not None
         self.assertIn("Harbour Club", task["brief"])
         self.assertIn("Write the reply in Traditional Chinese.", task["brief"])
-        again = board_meta_triage._catalog_task(self.table, settings, thread, prospect, {"text": "What time does it start?"})
+        again = board_meta_triage._catalog_task(
+            self.table, settings, thread, prospect, {"text": "What time does it start?"}
+        )
+        assert again is not None
         self.assertEqual(again["taskId"], task["taskId"])
         self.assertIn("Write the reply in English.", again["brief"])
 
