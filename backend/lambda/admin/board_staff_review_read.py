@@ -38,6 +38,21 @@ def is_report_task(task: dict[str, Any]) -> bool:
     return event_id.startswith(_REPORT_DUTIES)
 
 
+def same_deliverable(task: dict[str, Any], raw: str) -> bool:
+    """True when this text was already returned and has not changed."""
+    token = digest(raw)
+    last = task.get("lastReview") or {}
+    return bool(token and token == str(task.get("reviewedDigest") or "") and str(last.get("verdict") or "") == "return")
+
+
+def skip_unchanged(table: Any, task: dict[str, Any], raw: str) -> bool:
+    """Close a resubmitted deliverable before another review call. True when closed."""
+    if not same_deliverable(task, raw):
+        return False
+    _unchanged(table, task)
+    return True
+
+
 def settle(
     table: Any,
     settings: dict[str, Any],
@@ -48,22 +63,40 @@ def settle(
     apply_review: Callable[..., dict[str, Any]],
     log: Callable[..., None],
 ) -> None:
-    """Apply a parsed verdict. An unreadable review is asked once more, then left."""
+    """Apply a parsed verdict. An unreadable review is asked once more, then closed."""
+    if skip_unchanged(table, task, raw):
+        return
     verdict, notes, parsed_ok = parse_completion(completion)
     if not parsed_ok:
         verdict, notes, parsed_ok = parse_completion(retry())
     if not parsed_ok:
         log("warning", tag="board_staff_review_unparsed", taskId=str(task.get("taskId") or ""))
-        return
-    token = digest(raw)
-    last = task.get("lastReview") or {}
-    same = token and token == str(task.get("reviewedDigest") or "") and str(last.get("verdict") or "") == "return"
-    if same:
-        _unchanged(table, task)
+        _unreadable(table, task)
         return
     if verdict == "return":
-        task["reviewedDigest"] = token
+        task["reviewedDigest"] = digest(raw)
     apply_review(table, settings, task, verdict=verdict, notes=notes, by="manager")
+
+
+def _unreadable(table: Any, task: dict[str, Any]) -> None:
+    """A review that cannot be read is closed, not left for the founder."""
+    reason = "The review could not be read after a second try, so it was closed."
+    if str(task.get("origin") or "") in ("duty", "target"):
+        import board_staff
+
+        board_staff.cancel_task(
+            table,
+            str(task.get("taskId") or ""),
+            "board_staff:unreadable",
+            reason=reason,
+        )
+        return
+    now = board_store.now_iso()
+    task["status"] = "failed"
+    task["failureReason"] = reason
+    task["finishedAt"] = now
+    task["updatedAt"] = now
+    board_store.put_task(table, task)
 
 
 def _unchanged(table: Any, task: dict[str, Any]) -> None:

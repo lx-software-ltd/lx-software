@@ -966,6 +966,18 @@ class CatalogDutyTests(BoardTestCase):
             "def",
         )
         with patch.object(board_crawl, "fetch", return_value=other):
+            unpaired = board_research.op_fetch_page(
+                ctx, {"url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=8"}
+            )
+        self.assertIn("does not mention", unpaired["error"])
+        named = board_crawl.FetchResult(
+            200,
+            "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=8",
+            "text/html",
+            "<html>Stanley Sports Centre</html>",
+            "ghi",
+        )
+        with patch.object(board_crawl, "fetch", return_value=named):
             allowed = board_research.op_fetch_page(
                 ctx, {"url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=8"}
             )

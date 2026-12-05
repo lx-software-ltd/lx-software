@@ -65,21 +65,44 @@ export function catalogDraft(
   };
 }
 
-/** One handle, name, or email per line. The built-in ignore file stays in force. */
-export function inboundIgnoreDraft(text: string): NonNullable<BoardSettings["boundaries"]>["inboundIgnore"] {
+type IgnoreRow = NonNullable<NonNullable<BoardSettings["boundaries"]>["inboundIgnore"]>[number];
+
+/** One sender per line. A leading @ is a handle, even when the handle contains a dot. */
+export function inboundIgnoreDraft(
+  text: string,
+  current?: BoardSettings,
+): NonNullable<BoardSettings["boundaries"]>["inboundIgnore"] {
   const handles: string[] = [];
   const names: string[] = [];
   const emails: string[] = [];
   for (const line of text.split("\n")) {
     const item = line.trim();
     if (!item) continue;
-    if (/\s/.test(item)) names.push(item);
-    else if (item.startsWith("@") && !item.slice(1).includes(".")) handles.push(item.slice(1));
+    if (item.startsWith("@")) handles.push(item.slice(1));
     else if (item.includes("@")) emails.push(item);
-    else handles.push(item.replace(/^@/, ""));
+    else names.push(item);
   }
-  if (!handles.length && !names.length && !emails.length) return [];
-  return [{ id: "console", handles, names, emails, note: "Added in Settings" }];
+  const existing = current?.boundaries?.inboundIgnore ?? [];
+  const consoleRow = existing.find((row) => row.id === "console");
+  const kept = existing
+    .filter((row) => row.id !== "console")
+    .map((row) => ({ ...row, handles: [], names: [], emails: [] }))
+    .filter((row) => (row.phones?.length ?? 0) > 0 || (row.senderIds?.length ?? 0) > 0);
+  const phones = [...(consoleRow?.phones ?? [])];
+  const senderIds = [...(consoleRow?.senderIds ?? [])];
+  const rows: IgnoreRow[] = [];
+  if (handles.length || names.length || emails.length || phones.length || senderIds.length) {
+    rows.push({
+      id: "console",
+      handles,
+      names,
+      emails,
+      phones,
+      senderIds,
+      note: consoleRow?.note || "Added in Settings",
+    });
+  }
+  return [...rows, ...kept];
 }
 
 export function inboundIgnoreText(current: BoardSettings): string {

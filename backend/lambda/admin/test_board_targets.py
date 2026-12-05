@@ -87,9 +87,52 @@ class QualifyBriefTests(BoardTestCase):
                     "createdAt": f"2026-12-0{index}T00:00:00Z",
                 },
             )
-        skipped = board_targets.check(self.table, self.settings)
-        self.assertEqual(skipped["shortfall"], 0)
-        self.assertEqual(skipped["taskIds"], [])
+        resumed = board_targets.check(self.table, self.settings)
+        self.assertGreater(resumed["shortfall"], 0)
+
+    def test_two_short_qualify_runs_pause_through_the_next_day_only(self) -> None:
+        import board_hk
+
+        def put(task_id: str, when: str) -> None:
+            board_store.put_task(
+                self.table,
+                {
+                    "taskId": task_id,
+                    "status": "delivered",
+                    "origin": "target",
+                    "eventRef": {"kind": "duty", "id": f"target-qualify:{task_id}"},
+                    "brief": "The week is still short by 8; this task asks for 4.",
+                    "createdAt": when,
+                },
+            )
+
+        today = board_hk.to_iso(board_hk.now_hkt())
+        put("today-1", today)
+        put("today-2", today)
+        paused = board_targets.check(self.table, self.settings)
+        self.assertEqual(paused["shortfall"], 0)
+        self.assertEqual(paused["taskIds"], [])
+
+    def test_a_short_qualify_pair_older_than_a_day_opens_again(self) -> None:
+        from datetime import timedelta
+
+        import board_hk
+
+        opened_at = board_hk.to_iso(board_hk.now_hkt() - timedelta(days=3))
+        for index in (1, 2):
+            board_store.put_task(
+                self.table,
+                {
+                    "taskId": f"old-short-{index}",
+                    "status": "delivered",
+                    "origin": "target",
+                    "eventRef": {"kind": "duty", "id": f"target-qualify:old-{index}"},
+                    "brief": "The week is still short by 8; this task asks for 4.",
+                    "createdAt": opened_at,
+                },
+            )
+        resumed = board_targets.check(self.table, self.settings)
+        self.assertGreater(resumed["shortfall"], 0)
 
     def test_list_filters_district_and_upsert_rejects_a_mismatched_name(self) -> None:
         board_prospects.upsert(self.table, name="South Hall", type="venue", district="Southern")

@@ -533,13 +533,19 @@ each organisation's official URL (`eventRef.orgUrls`);
 `research_fetch_page` on that task refuses any other URL, and when the
 sheet has names but no URLs it refuses a page that mentions none of
 them. A URL paired with an organisation name is refused when that page
-does not mention the paired name. Settings → Run catalog describe
+does not mention the paired name. The comparison ignores scheme, `www`
+and a trailing slash, and a listed URL with no paired name still has to
+mention a listed name. Settings → Run catalog describe
 (`catalog.enrichEnabled`, on when the key is absent) pauses new describe
 tasks. A cancelled micro-batch claim is skipped for 48 hours, or after
 three cancels in 14 days, and a cancelled describe counts toward the
-three-failure gap for those 14 days. The describe batch is no larger
-than the fetch cap. Toilets, refuse points, and a link that names a
-different place from the organisation are dropped before a task opens. Only fetches stored as `ok` count toward the cap, and only
+three-failure gap for those 14 days. Cancels the board makes itself
+(a stale duty, an unchanged resubmit, an unreadable review) do not count.
+The scan reads the latest 1000 tasks in each status. The describe batch
+is one fetch under the cap, so one bad link can be replaced. Toilets,
+refuse points, and a link that names a different place from the
+organisation are dropped before a task opens. The street address is not
+used for that comparison. Only fetches stored as `ok` count toward the cap, and only
 distinct normalised URLs; HTTP ≥ 400 and empty bodies return `error`
 and do not burn a slot. A bulk import
 HTTP 500 is recorded under a hash of the batch's candidate ids (order
@@ -886,14 +892,16 @@ inbound-mail Lambda) **and** `settings.staff.enabled`. With either off,
   `closedBy: staff:<taskId>`. Return → revision (`maxRevisions` 2, notes
   appended to the scratchpad, `stepClaimed` reset) then `needs_owner`.
   Owner overrides via `POST …/tasks/{id}/review`. An unreadable review is
-  asked once more and is not counted as a return. The same deliverable
-  submitted again after a return is not reviewed again: a duty or target
-  task is cancelled, and any other origin goes to `needs_owner` without
-  another revision. A duty or target task still `needs_owner` or `failed`
-  after three days is cancelled by the staff tick (before duties run) and
-  the headline pack reports `market.staleDutiesClosed`. Import phases
-  waiting on Import or Skip stay open. The next step's frame keeps a
-  short digest of earlier tool results.
+  asked once more and is not counted as a return. If it is still unreadable,
+  a duty or target task is cancelled and any other origin is marked failed.
+  The same deliverable submitted again after a return is closed before
+  another review call: a duty or target task is cancelled, and any other
+  origin goes to `needs_owner` without another revision. A duty or target
+  task still `needs_owner` or `failed` for three days after it was parked
+  (`updatedAt`) is cancelled by the staff tick (before duties run). The
+  headline pack reports `tasks.staleDutiesClosed` and `tasks.staleDutyBriefs`.
+  Import phases waiting on Import or Skip stay open. The next step's frame
+  keeps the twelve newest tool results, oldest first, with the full call id.
 - **Help**: a seat lacking a tool calls `task_request_help` once
   (`maxHelpRequestsPerTask` 1, `helpDepthMax` 1). The manager's `staff`
   level parks an Approval (`propose`) or starts a child task (`act`,
@@ -1111,8 +1119,10 @@ fill requests `username` for both Page and Instagram. The seed entry is
 `evolvesprouts` (`@evolvesprouts`, display name `Evolve Sprouts`,
 `@evolvesprouts.com`). A missing or invalid JSON file logs a warning and
 behaves as an empty list. Settings can add senders
-(`boundaries.inboundIgnore`, one handle, name or email per line). Those
-entries add to the file. A live message with no typed text opens no
+(`boundaries.inboundIgnore`). A line starting with `@` is a handle, including
+a handle with a dot. A line with a name before `@` is an email. Any other
+line is a Page or sender name. Saving keeps phones, sender ids, and entries
+that store them. Those entries add to the file. A live message with no typed text opens no
 reply task and does not clear unread.
 
 A reply to a person uses the language of the new part of that message,
@@ -1266,8 +1276,9 @@ Daily `…-board-targets` (08:00 HKT) compares qualified prospects this
 ISO week with `boundaries.outreach.targets.qualifiedPerWeek` (missing stays
 15; 0 opens no qualify task)
 and opens `prospector` tasks for the shortfall and for due touches.
-After two qualify tasks that each stored fewer prospects than they were
-asked for, the next day opens no qualify task. The
+After two finished qualify tasks (not cancelled ones) that each stored
+fewer prospects than they were asked for, no qualify task opens that day
+or the next day. The day after that, one can open again. The
 qualify brief names the shortfall, lists prospects already on file, asks
 for at most 8 new candidates in the shortfall districts, and tells the
 seat to upsert, score the returned id, and move on when the result

@@ -359,9 +359,7 @@ class StaffEngineTests(BoardTestCase):
             yielded=True,
         )
         queued: list[dict[str, Any]] = []
-        with patch.object(
-            board_async, "invoke_async", side_effect=lambda payload, *, fallback=None: queued.append(payload)
-        ):
+        with patch.object(board_async, "invoke_async", side_effect=lambda payload, *, fallback=None: queued.append(payload)):
             board_staff._complete_step(self.table, task["taskId"], task, result, 1)  # noqa: SLF001
         saved = board_store.get_task(self.table, task["taskId"])
         assert saved is not None
@@ -447,35 +445,11 @@ class StaffEngineTests(BoardTestCase):
         settings = _enable_staff(self.table)
         board_store.save_staff_override(self.table, "architect", {"isActive": False})
         with self.assertRaises(board_staff.StaffError):
-            board_staff.create_task(
-                self.table,
-                settings,
-                assignee="nope",
-                origin="owner",
-                brief="x",
-                deliverable_type="markdown",
-                created_by="t",
-            )
+            board_staff.create_task(self.table, settings, assignee="nope", origin="owner", brief="x", deliverable_type="markdown", created_by="t")
         with self.assertRaises(board_staff.StaffError):
-            board_staff.create_task(
-                self.table,
-                settings,
-                assignee="architect",
-                origin="owner",
-                brief="x",
-                deliverable_type="markdown",
-                created_by="t",
-            )
+            board_staff.create_task(self.table, settings, assignee="architect", origin="owner", brief="x", deliverable_type="markdown", created_by="t")
         with self.assertRaises(board_staff.StaffError):
-            board_staff.create_task(
-                self.table,
-                settings,
-                assignee="cfo",
-                origin="owner",
-                brief="",
-                deliverable_type="markdown",
-                created_by="t",
-            )
+            board_staff.create_task(self.table, settings, assignee="cfo", origin="owner", brief="", deliverable_type="markdown", created_by="t")
         task = board_staff.create_task(
             self.table,
             settings,
@@ -494,24 +468,8 @@ class StaffEngineTests(BoardTestCase):
 
     def test_drain_queue_respects_max_running(self) -> None:
         settings = _enable_staff(self.table, maxRunningTasks=1)
-        first = board_staff.create_task(
-            self.table,
-            settings,
-            assignee="cfo",
-            origin="owner",
-            brief="One",
-            deliverable_type="markdown",
-            created_by="a",
-        )
-        second = board_staff.create_task(
-            self.table,
-            settings,
-            assignee="cfo",
-            origin="owner",
-            brief="Two",
-            deliverable_type="markdown",
-            created_by="a",
-        )
+        first = board_staff.create_task(self.table, settings, assignee="cfo", origin="owner", brief="One", deliverable_type="markdown", created_by="a")
+        second = board_staff.create_task(self.table, settings, assignee="cfo", origin="owner", brief="Two", deliverable_type="markdown", created_by="a")
         self.assertEqual(_nn(board_store.get_task(self.table, first["taskId"]))["status"], "running")
         self.assertEqual(_nn(board_store.get_task(self.table, second["taskId"]))["status"], "queued")
         self.assertEqual(len(self.async_payloads), 1)
@@ -526,13 +484,7 @@ class StaffEngineTests(BoardTestCase):
         self.assertIn("Do the work", frame)
         self.assertIn("do not invent tool names", frame)
         self.assertIn("[Insert", frame)
-        seat = {
-            "id": "support",
-            "title": "Parent Support",
-            "displayName": "Sam",
-            "reportsTo": "coo",
-            "brief": "Help parents.",
-        }
+        seat = {"id": "support", "title": "Parent Support", "displayName": "Sam", "reportsTo": "coo", "brief": "Help parents."}
         prompt = board_personas.render_seat_prompt(seat, {"displayName": "Pat", "title": "COO"}, {}, ["Be brief."])
         self.assertIn("reporting to Pat", prompt)
         self.assertIn("STANDING INSTRUCTIONS", prompt)
@@ -878,9 +830,7 @@ class StaffStepTests(ToolsTestCase):
     def test_run_step_idempotent_duplicate_payload(self) -> None:
         task = self._queued_task()
         board_store.claim_task_step(self.table, task["taskId"], 0)
-        board_staff.run_step(
-            {"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": task["taskId"], "step": 2}
-        )
+        board_staff.run_step({"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": task["taskId"], "step": 2})
         latest = board_store.get_task(self.table, task["taskId"])
         assert latest is not None
         self.assertEqual(latest["step"], 0)
@@ -890,21 +840,11 @@ class StaffStepTests(ToolsTestCase):
         board_store.claim_task_step(self.table, task["taskId"], 0)
         board_store.add_tool_call(
             self.table,
-            {
-                "callId": "aws-1",
-                "op": "aws_monthly_cost",
-                "context": {"taskId": task["taskId"]},
-                "taskId": task["taskId"],
-            },
+            {"callId": "aws-1", "op": "aws_monthly_cost", "context": {"taskId": task["taskId"]}, "taskId": task["taskId"]},
         )
         board_store.add_tool_call(
             self.table,
-            {
-                "callId": "fin-1",
-                "op": "finance_aging_report",
-                "context": {"taskId": task["taskId"]},
-                "taskId": task["taskId"],
-            },
+            {"callId": "fin-1", "op": "finance_aging_report", "context": {"taskId": task["taskId"]}, "taskId": task["taskId"]},
         )
         ctx = board_tools.ToolContext(
             table=self.table,
@@ -1028,7 +968,7 @@ class StaffStepTests(ToolsTestCase):
         board_staff.run_review({"internal": "board_staff_review", "boardKey": BOARD_KEY, "taskId": task["taskId"]})
         done = board_store.get_task(self.table, task["taskId"])
         assert done is not None
-        self.assertEqual(done["status"], "review")
+        self.assertEqual(done["status"], "failed")
         self.assertFalse(done.get("lastReview"))
         self.assertEqual(done.get("reviews") or 0, 0)
 
@@ -1060,7 +1000,7 @@ class StaffStepTests(ToolsTestCase):
         board_staff.run_review({"internal": "board_staff_review", "boardKey": BOARD_KEY, "taskId": task["taskId"]})
         done = board_store.get_task(self.table, task["taskId"])
         assert done is not None
-        self.assertEqual(done["status"], "review")
+        self.assertEqual(done["status"], "failed")
         self.assertFalse(done.get("lastReview"))
         self.assertEqual(done.get("reviews") or 0, 0)
 
@@ -1068,7 +1008,9 @@ class StaffStepTests(ToolsTestCase):
         thin = json.dumps(
             {
                 "district": "Eastern",
-                "organisations": [{"name_en": "Thin Park", "type": "playground", "verified_fields": ["name_en"]}],
+                "organisations": [
+                    {"name_en": "Thin Park", "type": "playground", "verified_fields": ["name_en"]}
+                ],
             }
         )
         rich = json.dumps(
@@ -1112,7 +1054,9 @@ class StaffStepTests(ToolsTestCase):
         board_store.claim_task_step(self.table, task["taskId"], 0)
         thin = {
             "district": "Eastern",
-            "organisations": [{"name_en": "Thin Park", "type": "playground", "verified_fields": ["name_en"]}],
+            "organisations": [
+                {"name_en": "Thin Park", "type": "playground", "verified_fields": ["name_en"]}
+            ],
         }
         ctx = board_tools.ToolContext(
             table=self.table,
@@ -1516,13 +1460,8 @@ class StaffStepTests(ToolsTestCase):
 
     def test_review_prompt_states_the_kept_org_count(self) -> None:
         prompt = board_staff._review_user_prompt(  # noqa: SLF001
-            {
-                "assignee": "content-marketer",
-                "brief": "Exactly 3 organisations.",
-                "deliverableType": "json",
-                "confidence": "medium",
-            },
-            '{"organisations":[]}',
+            {"assignee": "content-marketer", "brief": "Exactly 3 organisations.", "deliverableType": "json", "confidence": "medium"},
+            "{\"organisations\":[]}",
             [],
             catalog_note="Quality filter kept 2 organisation(s). Dropped as thin: Thin Org.",
         )
@@ -1554,16 +1493,12 @@ class StaffStepTests(ToolsTestCase):
         board_store.put_task(self.table, task)
         settings = board_store.load_settings(self.table)
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
-            first = board_staff.apply_review(
-                self.table, settings, task, verdict="return", notes="More evidence", by="manager"
-            )
+            first = board_staff.apply_review(self.table, settings, task, verdict="return", notes="More evidence", by="manager")
             self.assertEqual(first["status"], "running")
             self.assertEqual(first["revisions"], 1)
             first["status"] = "review"
             board_store.put_task(self.table, first)
-            second = board_staff.apply_review(
-                self.table, settings, first, verdict="return", notes="Still thin", by="manager"
-            )
+            second = board_staff.apply_review(self.table, settings, first, verdict="return", notes="Still thin", by="manager")
             self.assertEqual(second["revisions"], 2)
             second["status"] = "review"
             board_store.put_task(self.table, second)
@@ -1605,14 +1540,7 @@ class StaffStepTests(ToolsTestCase):
         board_store.put_task(self.table, task)
         scripted = ScriptedOpenRouter([], "Still working.")
         self.router.openrouter = scripted
-        board_staff.run_step(
-            {
-                "internal": "board_staff_step",
-                "boardKey": BOARD_KEY,
-                "taskId": task["taskId"],
-                "step": BOARD_STAFF_MAX_STEPS_PER_TASK,
-            }
-        )
+        board_staff.run_step({"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": task["taskId"], "step": BOARD_STAFF_MAX_STEPS_PER_TASK})
         latest = board_store.get_task(self.table, task["taskId"])
         assert latest is not None
         self.assertEqual(latest["status"], "failed")
@@ -1658,15 +1586,7 @@ class StaffStepTests(ToolsTestCase):
     def test_stuck_sweep(self) -> None:
         settings = _enable_staff(self.table)
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
-            task = board_staff.create_task(
-                self.table,
-                settings,
-                assignee="cfo",
-                origin="owner",
-                brief="Stuck",
-                deliverable_type="markdown",
-                created_by="a",
-            )
+            task = board_staff.create_task(self.table, settings, assignee="cfo", origin="owner", brief="Stuck", deliverable_type="markdown", created_by="a")
         board_store.claim_task_step(self.table, task["taskId"], 0)
         stale = board_store.get_task(self.table, task["taskId"])
         stale_at = (datetime.now(timezone.utc) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1701,13 +1621,7 @@ class StaffStepTests(ToolsTestCase):
 
         with patch.object(board_async, "invoke_async", boom):
             task = board_staff.create_task(
-                self.table,
-                settings,
-                assignee="cfo",
-                origin="owner",
-                brief="Start me",
-                deliverable_type="markdown",
-                created_by="a",
+                self.table, settings, assignee="cfo", origin="owner", brief="Start me", deliverable_type="markdown", created_by="a"
             )
         latest = board_store.get_task(self.table, task["taskId"])
         assert latest is not None
@@ -1742,7 +1656,9 @@ class StaffStepTests(ToolsTestCase):
         )
         payloads: list[dict[str, Any]] = []
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: payloads.append(payload)):
-            board_staff.run_step({"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": tid, "step": 1})
+            board_staff.run_step(
+                {"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": tid, "step": 1}
+            )
         latest = board_store.get_task(self.table, tid)
         assert latest is not None
         self.assertEqual(latest["status"], "review")
@@ -1979,7 +1895,9 @@ class StaffStepTests(ToolsTestCase):
             "should not be requested",
         )
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
-            board_staff.run_step({"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": tid, "step": 1})
+            board_staff.run_step(
+                {"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": tid, "step": 1}
+            )
         self.assertEqual(len(scripted.requests), 1)
         self.assertNotEqual(scripted.requests[0].get("tool_choice"), "none")
         latest = board_store.get_task(self.table, tid)
@@ -2016,9 +1934,7 @@ class StaffStepTests(ToolsTestCase):
         payloads: list[dict[str, Any]] = []
 
         def boom(*_a: Any, **_k: Any) -> None:
-            raise OpenRouterError(
-                "The request is prohibited due to a violation of provider Terms Of Service.", status=403
-            )
+            raise OpenRouterError("The request is prohibited due to a violation of provider Terms Of Service.", status=403)
 
         with (
             patch.object(board_tools, "run_tool_loop", boom),
@@ -2051,9 +1967,7 @@ class StaffStepTests(ToolsTestCase):
         payloads: list[dict[str, Any]] = []
 
         def boom(*_a: Any, **_k: Any) -> None:
-            raise OpenRouterError(
-                "The request is prohibited due to a violation of provider Terms Of Service.", status=403
-            )
+            raise OpenRouterError("The request is prohibited due to a violation of provider Terms Of Service.", status=403)
 
         with (
             patch.object(board_tools, "run_tool_loop", boom),
@@ -2135,13 +2049,7 @@ class StaffStepTests(ToolsTestCase):
         settings = _enable_staff(self.table)
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
             task = board_staff.create_task(
-                self.table,
-                settings,
-                assignee="cfo",
-                origin="owner",
-                brief="Hung",
-                deliverable_type="markdown",
-                created_by="a",
+                self.table, settings, assignee="cfo", origin="owner", brief="Hung", deliverable_type="markdown", created_by="a"
             )
         board_store.claim_task_step(self.table, task["taskId"], 0)
         stale = board_store.get_task(self.table, task["taskId"])
@@ -2186,12 +2094,7 @@ class StaffStepTests(ToolsTestCase):
         held = board_staff.apply_review(self.table, settings, dict(task), verdict="accept", notes="ok", by="manager")
         self.assertEqual(held["status"], "needs_owner")
         accepted = board_staff.apply_review(
-            self.table,
-            settings,
-            _nn(board_store.get_task(self.table, task["taskId"])),
-            verdict="accept",
-            notes="merged",
-            by="owner:founder",
+            self.table, settings, _nn(board_store.get_task(self.table, task["taskId"])), verdict="accept", notes="merged", by="owner:founder"
         )
         self.assertEqual(accepted["status"], "delivered")
         self.assertEqual(accepted.get("acceptedBy"), "owner:founder")
@@ -2520,17 +2423,13 @@ class StaffStepTests(ToolsTestCase):
             "staff": {**(settings.get("staff") or {}), "modelBySeat": {"engineer-1": "openai/gpt-nope"}},
         }
         self.assertNotEqual(board_staff._model_for_seat(raw, "engineer-1", "deepDive"), "openai/gpt-nope")  # noqa: SLF001
-        cleaned = board_store.normalize_staff_config(
-            {"modelBySeat": {"engineer-1": "openai/gpt-nope", "support": "deepseek/deepseek-chat"}}
-        )
+        cleaned = board_store.normalize_staff_config({"modelBySeat": {"engineer-1": "openai/gpt-nope", "support": "deepseek/deepseek-chat"}})
         self.assertNotIn("engineer-1", cleaned["modelBySeat"])
         self.assertEqual(cleaned["modelBySeat"]["support"], "deepseek/deepseek-chat")
         # The content-marketer default is a one-time migration, not a read-time force,
         # so the owner can clear it later.
         self.assertNotIn("content-marketer", cleaned["modelBySeat"])
-        self.assertEqual(
-            board_store.default_staff_config()["modelBySeat"]["content-marketer"], "qwen/qwen-2.5-72b-instruct"
-        )
+        self.assertEqual(board_store.default_staff_config()["modelBySeat"]["content-marketer"], "qwen/qwen-2.5-72b-instruct")
 
     def test_ensure_autonomy_defaults_persists_model_and_hold(self) -> None:
         board_store._put_state(  # noqa: SLF001
@@ -2579,6 +2478,7 @@ class StaffStepTests(ToolsTestCase):
         self.assertIn("earlier scratchpad notes omitted", frame)
         self.assertIn("note 7", frame)
         self.assertNotIn("note 0", frame)
+
 
     def test_retried_step_asks_for_a_shorter_completion(self) -> None:
         task = self._queued_task()
@@ -2629,9 +2529,7 @@ class StaffRouteTests(BoardTestCase):
         status, body = self.call("/v1/admin/siutindei/board/staff/not-a-seat", "PUT", {"isActive": True})
         self.assertEqual(status, 404)
         _enable_staff(self.table)
-        status, body = self.call(
-            "/v1/admin/siutindei/board/tasks", "POST", {"assignee": "cfo", "brief": "", "deliverableType": "markdown"}
-        )
+        status, body = self.call("/v1/admin/siutindei/board/tasks", "POST", {"assignee": "cfo", "brief": "", "deliverableType": "markdown"})
         self.assertEqual(status, 400)
         status, body = self.call("/v1/admin/siutindei/board/tasks/missing")
         self.assertEqual(status, 404)
@@ -2645,10 +2543,9 @@ class StaffRouteTests(BoardTestCase):
             queued.append(payload)
             return True
 
-        with (
-            patch.object(board_async, "try_invoke_event", side_effect=fake_invoke),
-            patch.object(board_staff, "handle_tick") as tick,
-        ):
+        with patch.object(board_async, "try_invoke_event", side_effect=fake_invoke), patch.object(
+            board_staff, "handle_tick"
+        ) as tick:
             status, body = self.call("/v1/admin/siutindei/board/staff/tick", "POST", {})
         self.assertEqual(status, 200)
         self.assertTrue(body.get("queued"))
@@ -2657,10 +2554,9 @@ class StaffRouteTests(BoardTestCase):
         self.assertEqual(len(queued), 1)
         self.assertEqual(queued[0]["internal"], "board_staff_tick")
         self.assertEqual(queued[0]["boardKey"], board_store.BOARD_KEY)
-        with (
-            patch.object(board_async, "try_invoke_event", return_value=False),
-            patch.object(board_staff, "handle_tick") as inline,
-        ):
+        with patch.object(board_async, "try_invoke_event", return_value=False), patch.object(
+            board_staff, "handle_tick"
+        ) as inline:
             status, body = self.call("/v1/admin/siutindei/board/staff/tick", "POST", {})
         self.assertEqual(status, 200)
         self.assertTrue(body.get("queued"))
@@ -2686,11 +2582,7 @@ class StaffRouteTests(BoardTestCase):
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
                 "POST",
-                {
-                    "assignee": "cfo",
-                    "brief": "List our three biggest monthly costs from AWS and finance",
-                    "deliverableType": "markdown",
-                },
+                {"assignee": "cfo", "brief": "List our three biggest monthly costs from AWS and finance", "deliverableType": "markdown"},
             )
             self.assertEqual(status, 201)
             self.assertEqual(created["task"]["assignee"], "cfo")
@@ -2700,19 +2592,16 @@ class StaffRouteTests(BoardTestCase):
 
     def test_create_task_with_pr_number_sets_revision_ref(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
-        with (
-            patch.object(board_async, "invoke_async", lambda payload, fallback=None: None),
-            patch.object(
-                board_code,
-                "owner_revision_ref",
-                return_value={
-                    "kind": "code-implement",
-                    "id": "pr:498:owner",
-                    "prNumber": 498,
-                    "issueNumber": 489,
-                    "sourceTaskId": "run-1",
-                },
-            ),
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None), patch.object(
+            board_code,
+            "owner_revision_ref",
+            return_value={
+                "kind": "code-implement",
+                "id": "pr:498:owner",
+                "prNumber": 498,
+                "issueNumber": 489,
+                "sourceTaskId": "run-1",
+            },
         ):
             _enable_staff(self.table)
             status, created = self.call(
@@ -2732,20 +2621,17 @@ class StaffRouteTests(BoardTestCase):
 
     def test_create_engineer_task_derives_revision_ref_from_brief(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
-        with (
-            patch.object(board_async, "invoke_async", lambda payload, fallback=None: None),
-            patch.object(
-                board_code,
-                "owner_revision_ref",
-                return_value={
-                    "kind": "code-implement",
-                    "id": "pr:501:owner",
-                    "prNumber": 501,
-                    "issueNumber": 489,
-                    "sourceTaskId": "run-1",
-                },
-            ) as revision,
-        ):
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None), patch.object(
+            board_code,
+            "owner_revision_ref",
+            return_value={
+                "kind": "code-implement",
+                "id": "pr:501:owner",
+                "prNumber": 501,
+                "issueNumber": 489,
+                "sourceTaskId": "run-1",
+            },
+        ) as revision:
             _enable_staff(self.table)
             board_store.save_staff_override(self.table, "engineer-1", {"isActive": True})
             status, created = self.call(
@@ -2765,20 +2651,17 @@ class StaffRouteTests(BoardTestCase):
 
     def test_create_engineer_task_brief_issue_fills_owner_revision(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
-        with (
-            patch.object(board_async, "invoke_async", lambda payload, fallback=None: None),
-            patch.object(
-                board_code,
-                "owner_revision_ref",
-                return_value={
-                    "kind": "code-implement",
-                    "id": "pr:501:owner",
-                    "prNumber": 501,
-                    "issueNumber": 489,
-                    "sourceTaskId": "run-1",
-                },
-            ) as revision,
-        ):
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None), patch.object(
+            board_code,
+            "owner_revision_ref",
+            return_value={
+                "kind": "code-implement",
+                "id": "pr:501:owner",
+                "prNumber": 501,
+                "issueNumber": 489,
+                "sourceTaskId": "run-1",
+            },
+        ) as revision:
             _enable_staff(self.table)
             board_store.save_staff_override(self.table, "engineer-2", {"isActive": True})
             status, created = self.call(
@@ -2796,13 +2679,10 @@ class StaffRouteTests(BoardTestCase):
 
     def test_create_engineer_markdown_ignores_pr_mention_in_brief(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
-        with (
-            patch.object(board_async, "invoke_async", lambda payload, fallback=None: None),
-            patch.object(
-                board_code,
-                "owner_revision_ref",
-            ) as revision,
-        ):
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None), patch.object(
+            board_code,
+            "owner_revision_ref",
+        ) as revision:
             _enable_staff(self.table)
             board_store.save_staff_override(self.table, "engineer-1", {"isActive": True})
             status, created = self.call(
@@ -2820,14 +2700,11 @@ class StaffRouteTests(BoardTestCase):
 
     def test_create_engineer_brief_revision_without_issue_still_creates(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
-        with (
-            patch.object(board_async, "invoke_async", lambda payload, fallback=None: None),
-            patch.object(
-                board_code,
-                "owner_revision_ref",
-                side_effect=board_code.CodeRefused("PR #501 has no linked GitHub issue; pass issueNumber"),
-            ) as revision,
-        ):
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None), patch.object(
+            board_code,
+            "owner_revision_ref",
+            side_effect=board_code.CodeRefused("PR #501 has no linked GitHub issue; pass issueNumber"),
+        ) as revision:
             _enable_staff(self.table)
             board_store.save_staff_override(self.table, "engineer-1", {"isActive": True})
             status, created = self.call(
@@ -2846,13 +2723,10 @@ class StaffRouteTests(BoardTestCase):
 
     def test_create_non_engineer_task_ignores_pr_mention_in_brief(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
-        with (
-            patch.object(board_async, "invoke_async", lambda payload, fallback=None: None),
-            patch.object(
-                board_code,
-                "owner_revision_ref",
-            ) as revision,
-        ):
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None), patch.object(
+            board_code,
+            "owner_revision_ref",
+        ) as revision:
             _enable_staff(self.table)
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
@@ -2869,13 +2743,10 @@ class StaffRouteTests(BoardTestCase):
 
     def test_create_task_pr_without_linked_issue_returns_400(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
-        with (
-            patch.object(board_async, "invoke_async", lambda payload, fallback=None: None),
-            patch.object(
-                board_code,
-                "owner_revision_ref",
-                side_effect=board_code.CodeRefused("PR #999 has no linked GitHub issue; pass issueNumber"),
-            ),
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None), patch.object(
+            board_code,
+            "owner_revision_ref",
+            side_effect=board_code.CodeRefused("PR #999 has no linked GitHub issue; pass issueNumber"),
         ):
             _enable_staff(self.table)
             status, body = self.call(
@@ -2898,11 +2769,7 @@ class StaffRouteTests(BoardTestCase):
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
                 "POST",
-                {
-                    "assignee": "cfo",
-                    "brief": "List our three biggest monthly costs from AWS and finance",
-                    "deliverableType": "markdown",
-                },
+                {"assignee": "cfo", "brief": "List our three biggest monthly costs from AWS and finance", "deliverableType": "markdown"},
             )
             self.assertEqual(status, 201)
             task_id = created["task"]["taskId"]
@@ -2932,11 +2799,7 @@ class StaffRouteTests(BoardTestCase):
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
                 "POST",
-                {
-                    "assignee": "cfo",
-                    "brief": "List our three biggest monthly costs from AWS and finance",
-                    "deliverableType": "markdown",
-                },
+                {"assignee": "cfo", "brief": "List our three biggest monthly costs from AWS and finance", "deliverableType": "markdown"},
             )
             self.assertEqual(status, 201)
             task_id = created["task"]["taskId"]
@@ -2971,11 +2834,7 @@ class StaffRouteTests(BoardTestCase):
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
                 "POST",
-                {
-                    "assignee": "cfo",
-                    "brief": "List our three biggest monthly costs from AWS and finance",
-                    "deliverableType": "markdown",
-                },
+                {"assignee": "cfo", "brief": "List our three biggest monthly costs from AWS and finance", "deliverableType": "markdown"},
             )
             self.assertEqual(status, 201)
             task_id = created["task"]["taskId"]
@@ -3003,11 +2862,7 @@ class StaffRouteTests(BoardTestCase):
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
                 "POST",
-                {
-                    "assignee": "cfo",
-                    "brief": "List our three biggest monthly costs from AWS and finance",
-                    "deliverableType": "markdown",
-                },
+                {"assignee": "cfo", "brief": "List our three biggest monthly costs from AWS and finance", "deliverableType": "markdown"},
             )
             self.assertEqual(status, 201)
             task_id = created["task"]["taskId"]
@@ -3047,24 +2902,18 @@ class StaffRouteTests(BoardTestCase):
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
                 "POST",
-                {
-                    "assignee": "cfo",
-                    "brief": "List our three biggest monthly costs from AWS and finance",
-                    "deliverableType": "markdown",
-                },
+                {"assignee": "cfo", "brief": "List our three biggest monthly costs from AWS and finance", "deliverableType": "markdown"},
             )
             self.assertEqual(status, 201)
             task_id = created["task"]["taskId"]
             row = board_store.get_task(self.table, task_id)
             assert row is not None
-            row.update(
-                {
-                    "status": "failed",
-                    "failureReason": "Task budget exhausted",
-                    "usage": {"promptTokens": 10, "completionTokens": 5, "cost": 1.0, "calls": 2},
-                    "budgetUsd": 1.0,
-                }
-            )
+            row.update({
+                "status": "failed",
+                "failureReason": "Task budget exhausted",
+                "usage": {"promptTokens": 10, "completionTokens": 5, "cost": 1.0, "calls": 2},
+                "budgetUsd": 1.0,
+            })
             board_store.put_task(self.table, row)
             status, body = self.call(f"/v1/admin/siutindei/board/tasks/{task_id}/retry", "POST", {})
             self.assertEqual(status, 200)
@@ -3080,11 +2929,7 @@ class StaffRouteTests(BoardTestCase):
             status, created = self.call(
                 "/v1/admin/siutindei/board/tasks",
                 "POST",
-                {
-                    "assignee": "support",
-                    "brief": "Reply to the parent who asked about lunch",
-                    "deliverableType": "markdown",
-                },
+                {"assignee": "support", "brief": "Reply to the parent who asked about lunch", "deliverableType": "markdown"},
             )
             self.assertEqual(status, 201)
             task_id = created["task"]["taskId"]
@@ -3294,10 +3139,7 @@ class StaffToolAvailabilityTests(unittest.TestCase):
         self.assertIn("finance_cash_snapshot", task)
         self.assertIn("aws_monthly_cost", task)
         self.assertIn("meta_ad_spend", task)
-        self.assertEqual(
-            [op.name for op, _ in board_tools.available_ops(settings, "cfo", context="task")[:2]],
-            ["task_note", "task_finish"],
-        )
+        self.assertEqual([op.name for op, _ in board_tools.available_ops(settings, "cfo", context="task")[:2]], ["task_note", "task_finish"])
         preamble = board_tools.tools_preamble(board_tools.available_ops(settings, "cfo", context="task"))
         self.assertIn("TASK CONTROL", preamble)
         self.assertNotIn("Write operations on task", preamble)
@@ -3461,12 +3303,7 @@ class StaffActionHandoffTests(BoardTestCase):
         status, body = self.call(
             "/v1/admin/siutindei/board/tasks",
             "POST",
-            {
-                "assignee": "prospector",
-                "brief": "Call 10 providers",
-                "deliverableType": "markdown",
-                "actionId": action["actionId"],
-            },
+            {"assignee": "prospector", "brief": "Call 10 providers", "deliverableType": "markdown", "actionId": action["actionId"]},
         )
         self.assertEqual(status, 201, body)
         task = body["task"]
@@ -3489,9 +3326,7 @@ class StaffActionHandoffTests(BoardTestCase):
         assert stored is not None
         stored["status"] = "review"
         board_store.put_task(self.table, stored)
-        status, body = self.call(
-            f"/v1/admin/siutindei/board/tasks/{task['taskId']}/review", "POST", {"verdict": "accept", "notes": "Good"}
-        )
+        status, body = self.call(f"/v1/admin/siutindei/board/tasks/{task['taskId']}/review", "POST", {"verdict": "accept", "notes": "Good"})
         self.assertEqual(status, 200, body)
         closed = board_store.get_action(self.table, action["actionId"])
         assert closed is not None
@@ -3522,9 +3357,7 @@ class StaffActionHandoffTests(BoardTestCase):
         self.assertEqual(status, 202, body)
         _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
         self.assertEqual(meeting["meeting"]["status"], "succeeded")
-        minutes_request = next(
-            r for r in self.openrouter.requests if "Write the minutes" in r["messages"][-1]["content"]
-        )
+        minutes_request = next(r for r in self.openrouter.requests if "Write the minutes" in r["messages"][-1]["content"])
         prompt = minutes_request["messages"][-1]["content"]
         self.assertIn("Active staff seats", prompt)
         self.assertIn("- prospector —", prompt)
@@ -3630,9 +3463,7 @@ class StaffHelpTests(ToolsTestCase):
         self.assertTrue(json_re.search("Return a valid JSON object"))
         self.assertTrue(json_re.search("deliver the answer as JSON"))
 
-    def _support_task(
-        self, brief: str = "Verify analytics and tracking setup for visitor source measurement"
-    ) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _support_task(self, brief: str = "Verify analytics and tracking setup for visitor source measurement") -> tuple[dict[str, Any], dict[str, Any]]:
         settings = _enable_staff(self.table)
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
             task = board_staff.create_task(
@@ -3646,9 +3477,7 @@ class StaffHelpTests(ToolsTestCase):
             )
         return board_store.get_task(self.table, task["taskId"]) or task, settings
 
-    def _help_ctx(
-        self, task: dict[str, Any], settings: dict[str, Any], *, actor: str = "persona"
-    ) -> board_tools.ToolContext:
+    def _help_ctx(self, task: dict[str, Any], settings: dict[str, Any], *, actor: str = "persona") -> board_tools.ToolContext:
         return board_tools.ToolContext(
             table=self.table,
             settings=settings,
@@ -3781,7 +3610,9 @@ class StaffHelpTests(ToolsTestCase):
         assignee, kind = board_staff.pick_helper(self.table, settings, parent, ["web"])
         self.assertEqual(kind, "seat")
         self.assertEqual(assignee, "data-analyst")
-        assignee, kind = board_staff.pick_helper(self.table, settings, parent, ["web"], suggested="business-analyst")
+        assignee, kind = board_staff.pick_helper(
+            self.table, settings, parent, ["web"], suggested="business-analyst"
+        )
         self.assertEqual(assignee, "business-analyst")
 
     def test_request_help_proposes_then_child_feeds_parent(self) -> None:
@@ -3868,7 +3699,11 @@ class StaffHelpTests(ToolsTestCase):
                 },
             )
         self.assertIn("EVIDENCE", str(missing.exception))
-        cited = [line.split()[1] for line in scratch.splitlines() if line.startswith("EVIDENCE:")]
+        cited = [
+            line.split()[1]
+            for line in scratch.splitlines()
+            if line.startswith("EVIDENCE:")
+        ]
         self.assertEqual(cited, ["web-1"])
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
             board_staff.op_task_finish(
@@ -3915,7 +3750,9 @@ class StaffHelpTests(ToolsTestCase):
             {"need": "Sessions", "toolIds": ["web"], "reason": "Need GA4"},
         )
         board_staff._park_waiting_approval(self.table, task, [outcome.approval_id])  # noqa: SLF001
-        board_tools.decide_approval(self.table, settings, outcome.approval_id, approve=False, owner_sub="owner-1")
+        board_tools.decide_approval(
+            self.table, settings, outcome.approval_id, approve=False, owner_sub="owner-1"
+        )
         parent = board_store.get_task(self.table, task["taskId"])
         assert parent is not None
         self.assertEqual(parent["status"], "running")
@@ -3973,7 +3810,9 @@ class StaffHelpTests(ToolsTestCase):
             seat_id="data-analyst",
             actor="persona",
         )
-        reason = board_staff.validate_task_request_help(child_ctx, {"need": "More", "toolIds": ["finance"]})
+        reason = board_staff.validate_task_request_help(
+            child_ctx, {"need": "More", "toolIds": ["finance"]}
+        )
         assert reason is not None
         self.assertIn("cannot request further help", reason)
 
@@ -4058,9 +3897,7 @@ class StaffHelpTests(ToolsTestCase):
         scratch = board_staff._blob_get(resumed["scratchpadKey"]).decode()  # noqa: SLF001
         self.assertIn("help unavailable", scratch)
 
-    def _act_help(
-        self, brief: str = "Verify analytics and tracking setup for visitor source measurement"
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    def _act_help(self, brief: str = "Verify analytics and tracking setup for visitor source measurement") -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
         task, settings = self._support_task(brief=brief)
         settings["tools"]["globalMode"] = "act"
         settings["tools"]["matrix"]["staff"]["coo"] = "act"
@@ -4093,9 +3930,7 @@ class StaffHelpTests(ToolsTestCase):
                 },
             )
         self.assertIn("waiting_subtask", str(cm.exception))
-        self.assertNotIn(
-            _nn(board_store.get_task(self.table, child["taskId"]))["status"], {"cancelled", "delivered", "failed"}
-        )
+        self.assertNotIn(_nn(board_store.get_task(self.table, child["taskId"]))["status"], {"cancelled", "delivered", "failed"})
         self.assertEqual(_nn(board_store.get_task(self.table, parent["taskId"]))["status"], "waiting_subtask")
 
     def test_child_needs_owner_keeps_parent_parked(self) -> None:
@@ -4181,7 +4016,9 @@ class StaffHelpTests(ToolsTestCase):
         self.assertEqual(resumed["status"], "running")
         self.assertEqual(int(resumed.get("helpRequests") or 0), 1)
         with self.assertRaises(ValueError):
-            board_tools.decide_approval(self.table, settings, outcome.approval_id, approve=True, owner_sub="owner-1")
+            board_tools.decide_approval(
+                self.table, settings, outcome.approval_id, approve=True, owner_sub="owner-1"
+            )
 
     def test_updated_at_does_not_extend_help_wait(self) -> None:
         parent, child, settings = self._act_help()
@@ -4191,9 +4028,7 @@ class StaffHelpTests(ToolsTestCase):
         expired = board_staff.expire_waiting_help(self.table, settings)
         self.assertEqual(expired, 0)
         self.assertEqual(_nn(board_store.get_task(self.table, parent["taskId"]))["status"], "waiting_subtask")
-        self.assertNotIn(
-            _nn(board_store.get_task(self.table, child["taskId"]))["status"], {"cancelled", "delivered", "failed"}
-        )
+        self.assertNotIn(_nn(board_store.get_task(self.table, child["taskId"]))["status"], {"cancelled", "delivered", "failed"})
 
     def test_help_refuses_internal_tool_ids(self) -> None:
         task, settings = self._support_task()
@@ -4326,10 +4161,7 @@ class CashSnapshotTests(BoardTestCase):
         snap = board_finance.cash_snapshot(self.table, now=datetime(2026, 9, 13, tzinfo=timezone.utc))
         self.assertEqual(snap["asOf"], "2026-09-13")
         self.assertEqual(snap["cash"]["accountCount"], 3)
-        self.assertEqual(
-            snap["cash"]["liquidByCurrency"],
-            [{"currency": "GBP", "amount": 50.0}, {"currency": "HKD", "amount": 1000.0}],
-        )
+        self.assertEqual(snap["cash"]["liquidByCurrency"], [{"currency": "GBP", "amount": 50.0}, {"currency": "HKD", "amount": 1000.0}])
         self.assertEqual(snap["cash"]["creditCardByCurrency"], [{"currency": "HKD", "amount": 200.0}])
         self.assertIn("all houses", snap["cash"]["note"])
         blob = json.dumps(snap)
@@ -4340,7 +4172,7 @@ class CashSnapshotTests(BoardTestCase):
         self.assertEqual(list(snap["statementBooks"]["books"]), ["siuTinDei"])
         self.assertNotIn("lxSoftware", snap["statementBooks"]["books"])
         self.assertIn("LX Software", snap["statementBooks"]["note"])
-        fy = snap["statementBooks"]["books"]["siuTinDei"].get("fiscalYear") or []
+        fy = (snap["statementBooks"]["books"]["siuTinDei"].get("fiscalYear") or [])
         self.assertTrue(any(row["currency"] == "HKD" and row["income"] == 388.0 for row in fy))
         ctx = board_tools.ToolContext(table=self.table, settings=board_store.default_settings(), persona_id="cfo")
         out = board_tools.REGISTRY["finance_cash_snapshot"].run(ctx, {})
@@ -4358,7 +4190,6 @@ if __name__ == "__main__":
 from typing import TypeVar
 
 _T = TypeVar("_T")
-
 
 def _nn(value: _T | None) -> _T:
     assert value is not None

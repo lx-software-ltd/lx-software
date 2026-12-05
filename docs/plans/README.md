@@ -41,3 +41,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-05-reply-language-review-fixes.md`](2026-12-05-reply-language-review-fixes.md) | Mixed Cantonese, quoted mail, and a later message keep the right reply language |
 | [`2026-12-05-instagram-media-ready.md`](2026-12-05-instagram-media-ready.md) | Wait until the Instagram container is FINISHED before `media_publish` |
 | [`2026-12-05-stop-unwanted-board-tasks.md`](2026-12-05-stop-unwanted-board-tasks.md) | Stop catalog, review, inbound and qualify tasks the founder has to cancel |
+| [`2026-12-05-stop-unwanted-board-tasks-review.md`](2026-12-05-stop-unwanted-board-tasks-review.md) | Fix the review of those stops: digest order, qualify pause, and the ignore box |

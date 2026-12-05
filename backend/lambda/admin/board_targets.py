@@ -143,14 +143,20 @@ def _gaps_for_districts(payload: Any, districts: list[str]) -> list[dict[str, An
 
 
 _ASKED_RE = re.compile(r"this task asks for (\d+)")
-_QUALIFY_DONE = ("delivered", "cancelled", "failed", "needs_owner")
+# Cancelled and parked tasks did not finish a qualify run.
+_QUALIFY_DONE = ("delivered", "failed")
+_QUALIFY_SCAN = 1000
 
 
 def _two_short_qualify_runs(table: Any) -> bool:
-    """True when the last two qualify tasks each stored fewer prospects than they were asked for."""
+    """True when the last two finished qualify tasks were short, and only through the next day.
+
+    A short run stored fewer prospects than it was asked for. The pause covers
+    the day of the newer run and the day after, then a new task can open.
+    """
     rows: list[dict[str, Any]] = []
     for status in _QUALIFY_DONE:
-        for task in board_store.list_tasks(table, status, limit=200):
+        for task in board_store.list_tasks(table, status, limit=_QUALIFY_SCAN):
             event_id = str((task.get("eventRef") or {}).get("id") or "")
             if event_id.startswith("target-qualify:"):
                 rows.append(task)
@@ -158,7 +164,14 @@ def _two_short_qualify_runs(table: Any) -> bool:
     done = rows[:2]
     if len(done) < 2:
         return False
-    return all(_upserts(table, task) < _asked(str(task.get("brief") or "")) for task in done)
+    if not all(_upserts(table, task) < _asked(str(task.get("brief") or "")) for task in done):
+        return False
+    try:
+        opened = board_hk.as_hkt(board_hk.parse_iso(str(done[0].get("createdAt") or ""))).date()
+    except ValueError:
+        return False
+    age = (board_hk.now_hkt().date() - opened).days
+    return 0 <= age <= 1
 
 
 def _asked(brief: str) -> int:

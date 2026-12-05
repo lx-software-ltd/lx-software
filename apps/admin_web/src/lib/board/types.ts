@@ -147,6 +147,8 @@ export type BoardBoundaries = {
     readonly handles?: readonly string[];
     readonly names?: readonly string[];
     readonly emails?: readonly string[];
+    readonly phones?: readonly string[];
+    readonly senderIds?: readonly string[];
     readonly note?: string;
   }[];
 };
@@ -1290,14 +1292,12 @@ export type BoardCatalogFocus = {
   readonly bySource: Readonly<Record<string, Readonly<Record<string, number>>>>;
 };
 
-
 export type BoardCatalogSourcesPayload = {
   readonly sources: readonly BoardCatalogSourceRow[];
   readonly launchTarget: number;
   readonly candidateCounts: Readonly<Record<string, Readonly<Record<string, number>>>>;
   readonly focus?: BoardCatalogFocus;
 };
-
 
 export type BoardCatalogCandidate = {
   readonly candidateId: string;

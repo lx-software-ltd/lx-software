@@ -308,7 +308,11 @@ def _trim_scratchpad_for_frame(scratchpad: str, *, keep_chunks: int = 3) -> str:
 
 
 def _tool_digest(calls: list[Any] | None) -> str:
-    """Short record of tool results so a later step still has the earlier ones."""
+    """Short record of tool results so a later step still has the earlier ones.
+
+    ``list_tool_calls_for_task`` returns newest first. Keep the 12 newest
+    and show them oldest first, with the full call id ``task_finish`` cites.
+    """
     lines: list[str] = []
     for call in calls or []:
         if not isinstance(call, dict):
@@ -317,11 +321,12 @@ def _tool_digest(calls: list[Any] | None) -> str:
         if op_name in ("task_note", "task_finish"):
             continue
         summary = " ".join(str(call.get("summary") or "").split())[:160]
-        call_id = str(call.get("callId") or "")[:8]
+        call_id = str(call.get("callId") or "")
         lines.append(f"- {op_name} {call_id}: {summary}")
     if not lines:
         return ""
-    return "Tool results kept from earlier steps:\n" + "\n".join(lines[-12:])
+    recent = list(reversed(lines[:12]))
+    return "Tool results kept from earlier steps:\n" + "\n".join(recent)
 
 
 def render_task_frame(

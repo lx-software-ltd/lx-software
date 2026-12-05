@@ -12,11 +12,12 @@ from test_board import BoardTestCase
 
 class CatalogPauseTests(BoardTestCase):
     def test_describe_batch_is_capped_at_the_fetch_cap(self) -> None:
+        spare = max(1, int(BOARD_CATALOG_FETCH_CAP) - 1)
         self.assertEqual(
             board_catalog_pause.describe_limit(),
-            min(int(BOARD_CATALOG_DESCRIBE_BATCH_SIZE), int(BOARD_CATALOG_FETCH_CAP)),
+            min(int(BOARD_CATALOG_DESCRIBE_BATCH_SIZE), spare),
         )
-        self.assertLessEqual(board_catalog_pause.describe_limit(), int(BOARD_CATALOG_FETCH_CAP))
+        self.assertLess(board_catalog_pause.describe_limit(), int(BOARD_CATALOG_FETCH_CAP))
 
     def test_missing_describe_switch_stays_on(self) -> None:
         self.assertTrue(board_catalog_pause.enrich_enabled({}))
@@ -28,6 +29,13 @@ class CatalogPauseTests(BoardTestCase):
         self.assertTrue(board_catalog_pause.drop_row("Stanley Sports Centre", "https://lcsd.example/aberdeen"))
         self.assertFalse(board_catalog_pause.drop_row("Stanley Sports Centre", "https://lcsd.example/stanley"))
         self.assertFalse(board_catalog_pause.drop_row("Harbour Club", "https://harbour.example/about"))
+        self.assertFalse(
+            board_catalog_pause.drop_row(
+                "Aberdeen Boat Club",
+                "https://club.example/about",
+                "Shum Wan Road, Wong Chuk Hang",
+            )
+        )
 
     def test_page_rejected_uses_the_name_paired_with_the_url(self) -> None:
         rules = {
@@ -42,9 +50,19 @@ class CatalogPauseTests(BoardTestCase):
             board_catalog_pause.page_rejected("Stanley Sports Centre hours", "https://lcsd.example/a", rules)
         )
         unpaired = {"urls": ["https://lcsd.example/a"], "names": ["Stanley Sports Centre"], "pairs": []}
+        self.assertTrue(board_catalog_pause.page_rejected("Aberdeen Sports Centre", "https://lcsd.example/a", unpaired))
         self.assertFalse(
-            board_catalog_pause.page_rejected("Aberdeen Sports Centre", "https://lcsd.example/a", unpaired)
+            board_catalog_pause.page_rejected("Stanley Sports Centre hours", "http://www.lcsd.example/a/", unpaired)
         )
+        paired = {
+            "urls": ["https://www.lcsd.example/a"],
+            "names": ["Aberdeen Sports Centre"],
+            "pairs": [("https://www.lcsd.example/a/", "Stanley Sports Centre")],
+        }
+        self.assertFalse(
+            board_catalog_pause.page_rejected("Stanley Sports Centre hours", "http://lcsd.example/a", paired)
+        )
+        self.assertTrue(board_catalog_pause.page_rejected("Aberdeen Sports Centre", "http://lcsd.example/a", paired))
         unnamed = {"urls": [], "names": ["Stanley Sports Centre"], "pairs": []}
         self.assertTrue(
             board_catalog_pause.page_rejected("Aberdeen Sports Centre", "https://lcsd.example/other", unnamed)
@@ -113,4 +131,51 @@ class CatalogPauseTests(BoardTestCase):
                 "createdAt": old,
             },
         )
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "enrich-own",
+                "status": "cancelled",
+                "cancelledBy": "board_staff:stale",
+                "eventRef": {"kind": "catalog-enrich", "districtId": "southern"},
+                "createdAt": recent,
+            },
+        )
         self.assertEqual(board_catalog_pause.failed_count(self.table, "southern"), 2)
+
+    def test_held_claims_reads_past_the_first_page_and_skips_a_board_close(self) -> None:
+        now = datetime.now(timezone.utc)
+        older = (now - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        newer = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "hold-buried",
+                "status": "cancelled",
+                "eventRef": {"kind": "catalog-micro-batch", "districtId": "southern"},
+                "createdAt": older,
+            },
+        )
+        for index in range(220):
+            board_store.put_task(
+                self.table,
+                {
+                    "taskId": f"hold-filler-{index}",
+                    "status": "cancelled",
+                    "eventRef": {"kind": "catalog-micro-batch", "districtId": "kwun-tong"},
+                    "createdAt": newer,
+                },
+            )
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "hold-own",
+                "status": "cancelled",
+                "cancelledBy": "board_staff:unchanged",
+                "eventRef": {"kind": "catalog-micro-batch", "districtId": "islands"},
+                "createdAt": newer,
+            },
+        )
+        held = board_catalog_pause.held_claims(self.table)
+        self.assertIn("southern", held)
+        self.assertNotIn("islands", held)

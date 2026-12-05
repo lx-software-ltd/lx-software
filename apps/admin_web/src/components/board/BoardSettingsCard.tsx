@@ -370,13 +370,13 @@ export function BoardSettingsCard({
                   ...d,
                   boundaries: {
                     ...(d.boundaries ?? {}),
-                    inboundIgnore: inboundIgnoreDraft(text),
+                    inboundIgnore: inboundIgnoreDraft(text, d),
                   } as BoardSettings["boundaries"],
                 }));
               }}
             />
             <div className="form-text">
-              One handle, name, or email per line. The built-in list still applies. These senders do not open a task.
+              One sender per line. A line starting with @ is an Instagram handle, including a handle with a dot. A line with a name before @ is an email. Any other line is a Page or sender name. Phones and sender ids already stored are kept. The built-in list still applies.
             </div>
           </div>
           <div className="row g-2 mt-2">

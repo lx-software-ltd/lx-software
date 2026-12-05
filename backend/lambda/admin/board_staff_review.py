@@ -9,6 +9,7 @@ from typing import Any
 import board_async
 import board_budget
 import board_personas
+import board_staff_review_read
 import board_store
 from contract_constants import (
     BOARD_CATALOG_EVENT_KINDS,
@@ -146,8 +147,7 @@ def run_review(payload: dict[str, Any]) -> None:
             kept_orgs = _g if isinstance(_g := kept.get("organisations"), list) else []
             catalog_note = (
                 f"Quality filter kept {len(kept_orgs)} organisation(s). "
-                "That count is authoritative. Do not return because it differs "
-                "from an 'exactly N' line in the brief."
+                "That count is authoritative. Do not return because it differs from an 'exactly N' line in the brief."
             )
             if dropped:
                 catalog_note += " Dropped as thin: " + ", ".join(str(name) for name in dropped[:6]) + "."
@@ -175,6 +175,8 @@ def run_review(payload: dict[str, Any]) -> None:
     quality = _catalog_quality_return(task, raw)
     if quality:
         apply_review(table, settings, task, verdict="return", notes=quality, by="manager")
+        return
+    if board_staff_review_read.skip_unchanged(table, task, raw):
         return
     cited = set(task.get("evidence") or [])
     evidence_lines: list[str] = []
@@ -215,8 +217,6 @@ def run_review(payload: dict[str, Any]) -> None:
         )
         board_store.add_staff_usage_day(table, reviewer_id, {**(second.usage or {}), "calls": 1})
         return second
-
-    import board_staff_review_read
 
     board_staff_review_read.settle(table, settings, task, raw, completion, _again, apply_review, _log_event)
 

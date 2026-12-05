@@ -2291,9 +2291,9 @@ def cancel_task(
         task["failureReason"] = ""
         if reason and not str(task.get("summary") or "").strip():
             task["summary"] = message[:200]
+    task["cancelledBy"] = str(by_sub or "")[:80]
     task["status"] = "cancelled"
-    task["finishedAt"] = now
-    task["updatedAt"] = now
+    task["finishedAt"] = task["updatedAt"] = now
     task["expiresAt"] = int(datetime.now(timezone.utc).timestamp()) + BOARD_STAFF_RETENTION_DAYS * 86400
     board_store.put_task(table, task)
     try:
