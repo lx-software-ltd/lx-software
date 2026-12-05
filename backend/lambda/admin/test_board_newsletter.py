@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import board_holds
 import board_newsletter
+import board_newsletter_area
 import board_outreach
 import board_store
 import board_tools
@@ -90,15 +91,17 @@ class NewsletterTests(BoardTestCase):
         self.assertEqual(self.ses.calls[0]["FromEmailAddress"], "news@siutindei.com")
         digest = board_outreach.suppress_digest("parent@example.com")
         issue = board_newsletter.draft_issue(self.table, self.settings, list_name="parents", markdown="# Hello")
-        refused = board_newsletter.send_issue(
-            self.table, self.settings, issue_id=issue["issueId"], list_name="parents"
-        )
+        refused = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="parents")
         self.assertEqual(refused["error"], "no confirmed subscribers")
         confirm = board_newsletter.make_token("c", "parents", digest)
         confirmed = http_call(
             {
                 "requestContext": {
-                    "http": {"method": "GET", "path": f"/v1/public/newsletter/confirm/{confirm}", "sourceIp": "1.1.1.1"},
+                    "http": {
+                        "method": "GET",
+                        "path": f"/v1/public/newsletter/confirm/{confirm}",
+                        "sourceIp": "1.1.1.1",
+                    },
                     "requestId": "n2",
                 },
                 "rawQueryString": "",
@@ -106,9 +109,7 @@ class NewsletterTests(BoardTestCase):
             None,
         )
         self.assertEqual(confirmed["statusCode"], 200)
-        sent = board_newsletter.send_issue(
-            self.table, self.settings, issue_id=issue["issueId"], list_name="parents"
-        )
+        sent = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="parents")
         self.assertTrue(sent.get("ok"))
         self.assertEqual(sent["sent"], 1)
         self.assertEqual(len(self.ses.bulk), 1)
@@ -133,7 +134,11 @@ class NewsletterTests(BoardTestCase):
         out = http_call(
             {
                 "requestContext": {
-                    "http": {"method": "GET", "path": f"/v1/public/newsletter/unsubscribe/{token}", "sourceIp": "2.2.2.2"},
+                    "http": {
+                        "method": "GET",
+                        "path": f"/v1/public/newsletter/unsubscribe/{token}",
+                        "sourceIp": "2.2.2.2",
+                    },
                     "requestId": "n3",
                 },
                 "rawQueryString": "",
@@ -145,9 +150,7 @@ class NewsletterTests(BoardTestCase):
         self.assertTrue((row or {}).get("unsubscribedAt"))
         self.assertFalse(board_outreach.is_suppressed(self.table, "parent@example.com"))
         issue = board_newsletter.draft_issue(self.table, self.settings, list_name="parents", markdown="# Bye")
-        refused = board_newsletter.send_issue(
-            self.table, self.settings, issue_id=issue["issueId"], list_name="parents"
-        )
+        refused = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="parents")
         self.assertEqual(refused["error"], "no confirmed subscribers")
         other = board_outreach.suppress_digest("other@example.com")
         board_store.put_newsletter_sub(
@@ -208,9 +211,7 @@ class NewsletterTests(BoardTestCase):
                 },
             )
         issue = board_newsletter.draft_issue(self.table, self.settings, list_name="providers", markdown="# Batch")
-        sent = board_newsletter.send_issue(
-            self.table, self.settings, issue_id=issue["issueId"], list_name="providers"
-        )
+        sent = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="providers")
         self.assertEqual(sent["sent"], 51)
         self.assertEqual(len(self.ses.bulk), 2)
         self.assertEqual(len(self.ses.bulk[0]["BulkEmailEntries"]), 50)
@@ -372,6 +373,7 @@ class NewsletterTests(BoardTestCase):
                 },
             ]
         }
+
         def raise_on_bad(records: list[dict[str, Any]]) -> dict[str, Any]:
             if records and records[0].get("messageId") == "bad-1":
                 raise RuntimeError("boom")
@@ -415,6 +417,65 @@ class NewsletterTests(BoardTestCase):
         )
         self.assertEqual(out["statusCode"], 200)
         self.assertEqual(len(self.ses.calls), 1)
+
+    def test_neighbourhood_is_optional_and_counts_confirmed_only(self) -> None:
+        def subscribe(email: str, neighbourhood: str, ip: str) -> None:
+            out = http_call(
+                {
+                    "requestContext": {
+                        "http": {"method": "POST", "path": "/v1/public/newsletter/subscribe", "sourceIp": ip},
+                        "requestId": ip,
+                    },
+                    "body": json.dumps(
+                        {"list": "parents", "email": email, "lang": "en", "neighbourhood": neighbourhood}
+                    ),
+                    "rawQueryString": "",
+                },
+                None,
+            )
+            self.assertEqual(out["statusCode"], 200)
+
+        subscribe("stanley@example.com", "southern-stanley", "9.9.9.1")
+        subscribe("closed@example.com", "Not a slug", "9.9.9.2")
+        stanley = board_outreach.suppress_digest("stanley@example.com")
+        closed = board_outreach.suppress_digest("closed@example.com")
+        self.assertEqual(
+            (board_store.get_newsletter_sub(self.table, stanley, "parents") or {}).get("neighbourhoods"),
+            ["southern-stanley"],
+        )
+        self.assertFalse((board_store.get_newsletter_sub(self.table, closed, "parents") or {}).get("neighbourhood"))
+        subscribe("stanley@example.com", "wan-chai", "9.9.9.4")
+        self.assertEqual(len(self.ses.calls), 2)
+        self.assertEqual(
+            (board_store.get_newsletter_sub(self.table, stanley, "parents") or {}).get("neighbourhoods"),
+            ["southern-stanley", "wan-chai"],
+        )
+        http_call(
+            {
+                "requestContext": {
+                    "http": {
+                        "method": "GET",
+                        "path": f"/v1/public/newsletter/confirm/{board_newsletter.make_token('c', 'parents', stanley)}",
+                        "sourceIp": "9.9.9.3",
+                    },
+                    "requestId": "nl-confirm-area",
+                },
+                "rawQueryString": "",
+            },
+            None,
+        )
+        self.assertEqual(
+            board_newsletter_area.confirmed_neighbourhood_counts(self.table, "parents"),
+            {"southern-stanley": 1, "wan-chai": 1},
+        )
+        from board_tools_core import ToolContext
+
+        counted = board_tools.REGISTRY["newsletter_area_counts"].run(
+            ToolContext(table=self.table, settings=self.settings, persona_id="ceo"),
+            {"list": "parents"},
+        )
+        self.assertEqual(counted, {"list": "parents", "counts": {"southern-stanley": 1, "wan-chai": 1}})
+        self.assertNotIn("@", json.dumps(counted))
 
 
 if __name__ == "__main__":

@@ -76,7 +76,7 @@ paths:
           $ref: "#/components/responses/Problem"
   /v1/public/newsletter/subscribe:
     post:
-      summary: subscribe
+      summary: subscribe. Optional neighbourhood is a slug of up to 80 letters, digits, and hyphens; any other value is ignored. A later request from the same address adds another slug and does not send another confirmation.
       security: []
       responses:
         "200":
