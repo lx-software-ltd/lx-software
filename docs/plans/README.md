@@ -37,3 +37,5 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-03-messages-tab-fixes.md`](2026-12-03-messages-tab-fixes.md) | White message cards, WhatsApp errors that clear, Instagram last received |
 | [`2026-12-03-messages-status-followup.md`](2026-12-03-messages-status-followup.md) | Instagram received time from stored threads, a subscribed Page, and the stuck WhatsApp error |
 | [`2026-12-03-cxo-chat-status-chatter.md`](2026-12-03-cxo-chat-status-chatter.md) | Drop the Go / Final / OK / Writing loop from CXO chat |
+| [`2026-12-05-reply-language-match.md`](2026-12-05-reply-language-match.md) | Reply in the language of the inbound message |
+| [`2026-12-05-reply-language-review-fixes.md`](2026-12-05-reply-language-review-fixes.md) | Mixed Cantonese, quoted mail, and a later message keep the right reply language |

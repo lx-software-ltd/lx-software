@@ -491,4 +491,8 @@ def owner_review(
         raise StaffError("Task not found")
     if verdict not in ("accept", "return"):
         raise StaffError("verdict must be accept or return")
-    return apply_review(table, settings, task, verdict=verdict, notes=notes, by=f"owner:{by_sub}")
+    actor = str(by_sub or "")
+    # A key is not the owner. ``apply_review`` treats a ``by`` that starts with
+    # ``owner`` as an owner accept, which skips the unverified-evidence hold.
+    label = f"key:{actor}" if actor.startswith("apikey:") else f"owner:{actor}"
+    return apply_review(table, settings, task, verdict=verdict, notes=notes, by=label)

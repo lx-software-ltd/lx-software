@@ -402,13 +402,22 @@ class RedactAndNotifyTests(BoardTestCase):
         self.assertEqual(body["settings"]["review"]["digestTo"], "")
 
     def test_creative_url_stripped_without_assets(self) -> None:
-        response = {"statusCode": 200, "body": json.dumps({"url": "https://signed", "key": "k"})}
+        response = {
+            "statusCode": 200,
+            "body": json.dumps({"url": "https://signed", "dataUrl": "data:image/png;base64,YQ==", "key": "k"}),
+        }
         redacted = board_public_api.redact_board_response(
             "/v1/partner/siutindei/board/content/abc/creative/0",
             response,
             ["siutindei-board-full"],
         )
         self.assertEqual(json.loads(redacted["body"]), {"key": "k"})
+        kept = board_public_api.redact_board_response(
+            "/v1/partner/siutindei/board/content/abc/creative/0",
+            response,
+            ["siutindei-board-full", "siutindei-assets"],
+        )
+        self.assertEqual(json.loads(kept["body"])["dataUrl"], "data:image/png;base64,YQ==")
 
     def test_settings_put_response_strips_allow_list_without_pii(self) -> None:
         response = {

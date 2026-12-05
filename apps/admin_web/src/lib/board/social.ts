@@ -37,6 +37,40 @@ export type BoardSocialPreview = {
   readonly digest?: string;
 };
 
+export type BoardCreativeResponse = {
+  readonly url?: string;
+  readonly dataUrl?: string;
+  readonly error?: string;
+};
+
+/** Image src the admin page may paint. Presigned asset URLs are blocked by img-src. */
+export function inlineCreativeSrc(body: BoardCreativeResponse | null | undefined): string | null {
+  const inline = body?.dataUrl ?? "";
+  if (inline.startsWith("data:image/")) return inline;
+  const url = body?.url ?? "";
+  if (url.startsWith("data:")) return url;
+  return null;
+}
+
+export type CreativeView =
+  | { readonly kind: "image"; readonly src: string; readonly openHref: string }
+  | { readonly kind: "link"; readonly href: string }
+  | { readonly kind: "error" }
+  | { readonly kind: "pending" };
+
+/** What Approvals and the content item show for one creative response. */
+export function creativeView(body: BoardCreativeResponse | null | undefined): CreativeView {
+  if (!body) return { kind: "pending" };
+  if (body.error) return { kind: "error" };
+  const src = inlineCreativeSrc(body);
+  if (src) {
+    const openHref = body.url?.startsWith("https://") ? body.url : src;
+    return { kind: "image", src, openHref };
+  }
+  if (body.url?.startsWith("https://")) return { kind: "link", href: body.url };
+  return { kind: "error" };
+}
+
 export function isSocialPreview(preview: unknown): preview is BoardSocialPreview {
   return !!preview && typeof preview === "object" && (preview as { kind?: unknown }).kind === "social";
 }

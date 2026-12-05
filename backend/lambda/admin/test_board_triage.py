@@ -10,7 +10,9 @@ from unittest.mock import patch
 
 import board_async
 import board_budget
+import board_hk
 import board_mail
+import board_meta_triage
 import board_policy
 import board_staff
 import board_store
@@ -307,6 +309,95 @@ class PolicyTests(BoardTestCase):
             ),
             "",
         )
+
+    def test_reply_language_matches_the_message(self) -> None:
+        self.assertEqual(board_hk.reply_language("Hi, is Saturday swimming still on?"), "English")
+        self.assertEqual(board_hk.reply_language("\U0001f44d"), "English")
+        self.assertEqual(board_hk.reply_language(""), "English")
+        self.assertEqual(board_hk.reply_language("\u4f60\u597d\uff0c\u661f\u671f\u516d\u6e38\u6cf3\u73ed\u9084\u6709\u4f4d\u55ce\uff1f"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u4f60\u597d\uff0c\u661f\u671f\u516d\u6e38\u6cf3\u73ed\u8fd8\u6709\u4f4d\u5417\uff1f"), "Simplified Chinese")
+        self.assertEqual(board_hk.reply_language("\u8acb\u554f Sha Tin \u5605 swimming class \u5e7e\u6642\u958b\u59cb\uff1f"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u6211\u60f3book Saturday\u5605trial class"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("Hi \u60f3\u554f\u4e0b\u6709\u5187 weekend class"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u6c99\u7530\u516c\u5712\u9644\u8fd1\u6709\u5187\u6e38\u6cf3\u73ed\uff1f\u6211\u4f4f\u55ba\u677e\u5c71"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u7687\u540e\u91cc\u96f2"), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("book class \u35ce\u35ce\u35ce"), "Traditional Chinese")
+        quoted = "\u4f60\u597d\n\nOn Mon, 1 Dec 2026 at 10:00, Ada wrote:\n> The class is full"
+        self.assertEqual(board_hk.reply_language(quoted), "Traditional Chinese")
+        self.assertEqual(board_hk.reply_language("\u4f60\u597d\n\nSent from my iPhone"), "Traditional Chinese")
+
+    def test_mail_and_review_briefs_name_the_reply_language(self) -> None:
+        classified = {"audience": "parent", "intent": "question"}
+        english = board_triage.render_event_brief(
+            "meta", {"channel": "instagram"}, {"channel": "instagram", "text": "Hi, is Saturday swimming still on?"}, classified
+        )
+        self.assertIn("Write the reply in English.", english)
+        self.assertIn("instagram", english)
+        mail = board_triage.render_event_brief("mail", {"subject": "Hello", "snippet": "\u4f60\u597d\uff0c\u9084\u6709\u4f4d\u55ce\uff1f"}, {}, classified)
+        self.assertIn("Write the reply in Traditional Chinese.", mail)
+        self.assertIn(board_staff.MAIL_ARCHIVE_FINISH_PREFIX, mail)
+        review = board_triage.render_event_brief("review", {"title": "\u6e38\u6cf3\u73ed\u5f88\u597d", "rating": 5}, {}, classified)
+        self.assertIn("Write the reply in Traditional Chinese.", review)
+        quoted = "\u4f60\u597d\n\nSent from my iPhone\nOn Mon, Ada wrote:\n> Hello there"
+        mailed = board_triage.render_event_brief("mail", {"subject": "Re: class"}, {"text": quoted}, classified)
+        self.assertIn("Write the reply in Traditional Chinese.", mailed)
+
+    def test_a_later_message_updates_the_reply_language(self) -> None:
+        os.environ.pop("ASSETS_BUCKET_NAME", None)
+        settings = board_store.load_settings(self.table)
+        classified = {"audience": "parent", "intent": "question"}
+        reply_args = {"threadId": "th-lang", "message": "", "reason": "escalation acknowledgement"}
+        first = board_triage._open_or_append(
+            self.table,
+            settings,
+            kind="meta",
+            event_id="th-lang",
+            assignee="community-manager",
+            brief=board_triage.render_event_brief("meta", {"channel": "instagram"}, {"text": "Hi there"}, classified),
+            sla_hours=2,
+            escalate=False,
+            channel="instagram",
+            reply_args=reply_args,
+            text="Hi there",
+            reply_op="meta_reply_dm",
+        )
+        assert first is not None
+        self.assertIn("Write the reply in English.", first["brief"])
+        second = board_triage._open_or_append(
+            self.table,
+            settings,
+            kind="meta",
+            event_id="th-lang",
+            assignee="community-manager",
+            brief=str(first["brief"]),
+            sla_hours=2,
+            escalate=False,
+            channel="instagram",
+            reply_args=reply_args,
+            text="\u8acb\u554f\u661f\u671f\u516d\u5605\u73ed\u5e7e\u6642\u958b\u59cb\uff1f",
+            reply_op="meta_reply_dm",
+        )
+        assert second is not None
+        self.assertEqual(second["taskId"], first["taskId"])
+        self.assertIn("Write the reply in Traditional Chinese.", second["brief"])
+        self.assertNotIn("Write the reply in English.", second["brief"])
+
+    def test_catalog_task_names_the_reply_language(self) -> None:
+        os.environ.pop("ASSETS_BUCKET_NAME", None)
+        settings = board_store.load_settings(self.table)
+        prospect = {"prospectId": "p-cat", "name": "Harbour Club", "stage": "contacted"}
+        thread = {"threadId": "th-cat", "channel": "instagram"}
+        message = {"text": "\u8acb\u554f\u661f\u671f\u516d\u5605\u73ed\u5e7e\u6642\u958b\u59cb\uff1f"}
+        task = board_meta_triage._catalog_task(self.table, settings, thread, prospect, message)
+        assert task is not None
+        self.assertIn("Harbour Club", task["brief"])
+        self.assertIn("Write the reply in Traditional Chinese.", task["brief"])
+        again = board_meta_triage._catalog_task(
+            self.table, settings, thread, prospect, {"text": "What time does it start?"}
+        )
+        assert again is not None
+        self.assertEqual(again["taskId"], task["taskId"])
+        self.assertIn("Write the reply in English.", again["brief"])
 
     def test_mail_event_brief_names_archive_prefix(self) -> None:
         brief = board_triage.render_event_brief(

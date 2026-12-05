@@ -17,18 +17,40 @@ from contract_constants import (
 )
 
 
+def _newsletter_area_counts(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    import board_newsletter_area
+
+    list_name = str(args.get("list") or "parents")
+    return board_newsletter_area.area_counts(ctx.table, list_name)
+
+
 def _newsletter_draft_issue(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_newsletter
 
     return board_newsletter.op_draft_issue(ctx, args)
+
 
 def _newsletter_send(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_newsletter
 
     return board_newsletter.op_send(ctx, args)
 
+
 def ops() -> list[ToolOp]:
     return [
+        ToolOp(
+            name="newsletter_area_counts",
+            tool_id="newsletter",
+            kind="read",
+            description="Count confirmed subscribers by neighbourhood. Returns counts only, never email addresses.",
+            parameters=_obj(
+                {"list": _str_param("parents or providers.", enum=list(BOARD_STAFF_NEWSLETTER_LISTS))},
+                ["list"],
+            ),
+            run=_newsletter_area_counts,
+            summarize=_summ("Counted newsletter neighbourhoods"),
+            contexts=("chat", "meeting", "task"),
+        ),
         ToolOp(
             name="newsletter_draft_issue",
             tool_id="newsletter",

@@ -179,6 +179,21 @@ def _focus_view(settings: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def route(
+    event: dict[str, Any], method: str, head: str, rest: list[str], user_sub: str | None
+) -> dict[str, Any] | None:
+    """Focus, full-scope decisions, and the Instagram read. None when this head is not ours."""
+    if head == "settings" and len(rest) == 2 and rest[1] == "focus" and method == "POST":
+        return focus(event, user_sub)
+    if head == "decisions":
+        import board_decisions
+
+        return board_decisions.handle(event, method, rest[1:], user_sub)
+    if head == "meta" and len(rest) == 2 and rest[1] == "instagram" and method == "GET":
+        return instagram(event)
+    return None
+
+
 def focus(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:
     body = _parse_json_body(event)
     if not isinstance(body, dict):
