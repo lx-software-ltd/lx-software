@@ -40,3 +40,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-05-reply-language-match.md`](2026-12-05-reply-language-match.md) | Reply in the language of the inbound message |
 | [`2026-12-05-reply-language-review-fixes.md`](2026-12-05-reply-language-review-fixes.md) | Mixed Cantonese, quoted mail, and a later message keep the right reply language |
 | [`2026-12-05-instagram-media-ready.md`](2026-12-05-instagram-media-ready.md) | Wait until the Instagram container is FINISHED before `media_publish` |
+| [`2026-12-05-founder-calendar.md`](2026-12-05-founder-calendar.md) | Founder's calendar tab, board tools, and full-scope key CRUD |
