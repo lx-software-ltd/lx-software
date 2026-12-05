@@ -116,8 +116,8 @@ def _types(raw: Any) -> list[str]:
 
 
 def _weekly(raw: Any) -> int:
-    if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= 500:
-        raise ValueError("qualifiedPerWeek must be an integer from 1 to 500")
+    if isinstance(raw, bool) or not isinstance(raw, int) or not 0 <= raw <= 500:
+        raise ValueError("qualifiedPerWeek must be an integer from 0 to 500")
     return raw
 
 

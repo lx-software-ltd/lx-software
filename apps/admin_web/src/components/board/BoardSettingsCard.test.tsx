@@ -56,4 +56,37 @@ describe("BoardSettingsCard", () => {
       }),
     );
   });
+
+  it("saves a paused catalog describe and a sender to ignore", () => {
+    const onSave = vi.fn();
+    render(
+      <BoardSettingsCard
+        overview={boardOverviewFixture}
+        members={members}
+        isSaving={false}
+        onSave={onSave}
+        onRefreshRepo={vi.fn()}
+        isRefreshingRepo={false}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Run catalog describe"));
+    fireEvent.change(screen.getByLabelText("Instagram, Page and mail senders to ignore"), {
+      target: { value: "@sample_family\ndesk@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        catalog: expect.objectContaining({ enrichEnabled: false }),
+        boundaries: expect.objectContaining({
+          inboundIgnore: [
+            expect.objectContaining({
+              id: "console",
+              handles: ["sample_family"],
+              emails: ["desk@example.com"],
+            }),
+          ],
+        }),
+      }),
+    );
+  });
 });

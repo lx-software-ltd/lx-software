@@ -11,7 +11,7 @@ apps/admin_web/src/lib/board/types.ts 1312
 apps/admin_web/src/lib/mock/fixtures.ts 1237
 apps/admin_web/src/lib/mock/routes/board.ts 1132
 backend/lambda/admin/bank_sync.py 800
-backend/lambda/admin/board_catalog.py 688
+backend/lambda/admin/board_catalog.py 678
 backend/lambda/admin/board_catalog_bulk.py 1893
 backend/lambda/admin/board_catalog_candidates.py 871
 backend/lambda/admin/board_catalog_import.py 2127
@@ -30,10 +30,10 @@ backend/lambda/admin/board_outreach.py 717
 backend/lambda/admin/board_progress.py 545
 backend/lambda/admin/board_prospects.py 601
 backend/lambda/admin/board_receivables.py 977
-backend/lambda/admin/board_research.py 523
+backend/lambda/admin/board_research.py 517
 backend/lambda/admin/board_review.py 788
 backend/lambda/admin/board_routes.py 1504
-backend/lambda/admin/board_staff.py 2596
+backend/lambda/admin/board_staff.py 2467
 backend/lambda/admin/board_staff_help.py 571
 backend/lambda/admin/board_store.py 2627
 backend/lambda/admin/board_stores.py 1002

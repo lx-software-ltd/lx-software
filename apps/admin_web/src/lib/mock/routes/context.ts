@@ -1,7 +1,8 @@
 /**
  * In-browser stand-in for the admin API, enabled with `VITE_ADMIN_MOCK=1`
  * (`npm run dev:mock`). Serves the fixtures in fixtures.ts, keeps PUT results
- * in memory for the session, and signs the SPA in with a fake admin ID token so
+ * in memory for the session. Board settings are also written to sessionStorage so a
+ * reload keeps the describe switch and the ignore list. The module signs the SPA in with a fake admin ID token so
  * every page renders with data and no AWS stack.
  *
  * Never enable in a production build: `isAdminMockEnabled()` is the only gate.
@@ -300,10 +301,84 @@ function initialMockState(): MockState {
   };
 }
 
-export let state: MockState = initialMockState();
+const BOARD_SETTINGS_SNAPSHOT = "lx-mock-board-settings";
+
+type BoardSettingsSnapshot = {
+  settings?: BoardSettings;
+  boundaries?: BoardBoundaries;
+};
+
+function liveSession(): Storage | null {
+  if (import.meta.env.MODE === "test") return null;
+  if (typeof sessionStorage === "undefined") return null;
+  return sessionStorage;
+}
+
+function readSnapshot(storage: Pick<Storage, "getItem" | "removeItem">): BoardSettingsSnapshot | null {
+  const text = storage.getItem(BOARD_SETTINGS_SNAPSHOT);
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as BoardSettingsSnapshot;
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch {
+    storage.removeItem(BOARD_SETTINGS_SNAPSHOT);
+    return null;
+  }
+}
+
+function applySnapshot(target: MockState, parsed: BoardSettingsSnapshot): void {
+  if (parsed.settings && typeof parsed.settings === "object") {
+    target.settings = { ...target.settings, ...parsed.settings };
+  }
+  if (parsed.boundaries && typeof parsed.boundaries === "object") {
+    target.boundaries = { ...target.boundaries, ...parsed.boundaries };
+  }
+}
+
+/** Remember the board settings currently in the mock, so a reload can restore them. */
+export function captureBoardSettings(storage: Pick<Storage, "setItem">): void {
+  const body: BoardSettingsSnapshot = { settings: state.settings, boundaries: state.boundaries };
+  storage.setItem(BOARD_SETTINGS_SNAPSHOT, JSON.stringify(body));
+}
+
+/** Put a previously captured board settings snapshot back onto the mock. */
+export function restoreBoardSettings(storage: Pick<Storage, "getItem" | "removeItem">): void {
+  const parsed = readSnapshot(storage);
+  if (parsed) applySnapshot(state, parsed);
+}
+
+function rememberIfLive(): void {
+  const storage = liveSession();
+  if (storage) captureBoardSettings(storage);
+}
+
+function watchBoardSettings(raw: MockState): MockState {
+  return new Proxy(raw, {
+    set(target, prop, value) {
+      Reflect.set(target, prop, value);
+      if (prop === "settings" || prop === "boundaries") rememberIfLive();
+      return true;
+    },
+  });
+}
+
+function bootState(): MockState {
+  const raw = initialMockState();
+  const storage = liveSession();
+  if (storage) {
+    const parsed = readSnapshot(storage);
+    if (parsed) applySnapshot(raw, parsed);
+  }
+  return watchBoardSettings(raw);
+}
+
+export let state: MockState = bootState();
 
 export function resetAdminMockState(): void {
-  state = initialMockState();
+  const storage = liveSession();
+  if (storage) storage.removeItem(BOARD_SETTINGS_SNAPSHOT);
+  state = watchBoardSettings(initialMockState());
 }
 
 export function setMockStaging(preview: BoardStagingPreview): void {

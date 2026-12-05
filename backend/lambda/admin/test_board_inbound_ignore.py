@@ -116,6 +116,52 @@ class InboundIgnoreTriageTests(BoardTestCase):
         )
         self.assertEqual(board_triage.archive_reason({}, {"from": {"address": "parent@example.com"}}), "")
 
+    def test_a_settings_entry_skips_triage(self) -> None:
+        settings = board_store.load_settings(self.table)
+        bounds = dict(settings["boundaries"])
+        bounds["inboundIgnore"] = [{"id": "console", "handles": ["sample_family"], "emails": ["desk@example.com"]}]
+        settings["boundaries"] = board_store.normalize_boundaries(bounds)
+        settings = board_store.save_settings(self.table, settings)
+        self.assertEqual(board_inbound_ignore.match_meta(handle="@sample_family", settings=settings), "console")
+        thread = {
+            "threadId": "meta-sample",
+            "channel": "instagram",
+            "senderId": "ig-sample",
+            "handle": "sample_family",
+            "unread": True,
+            "unreadCount": 1,
+        }
+        board_store.put_meta_thread(self.table, thread)
+        msg = {"direction": "in", "channel": "instagram", "senderId": "ig-sample", "text": "hello"}
+        out = board_meta_triage.on_message(self.table, settings, thread, msg)
+        self.assertIsNone(out)
+        stored = board_store.get_meta_thread(self.table, "meta-sample")
+        assert stored is not None
+        self.assertEqual(stored.get("ignoredReason"), "ignored sender console")
+        self.assertEqual(
+            board_triage.archive_reason({}, {"from": {"address": "desk@example.com"}}, settings),
+            "ignored sender console",
+        )
+        self.assertEqual(board_inbound_ignore.match_email("hello@evolvesprouts.com"), "evolvesprouts")
+
+    def test_a_message_with_no_text_opens_no_task(self) -> None:
+        thread = {
+            "threadId": "meta-share",
+            "channel": "instagram",
+            "senderId": "ig-share",
+            "handle": "a_parent",
+            "unread": True,
+            "unreadCount": 1,
+        }
+        board_store.put_meta_thread(self.table, thread)
+        msg = {"direction": "in", "channel": "instagram", "senderId": "ig-share", "text": "  ", "attachments": [{}]}
+        out = board_meta_triage.on_message(self.table, board_store.load_settings(self.table), thread, msg)
+        self.assertIsNone(out)
+        self.assertEqual(board_store.list_tasks(self.table, None), [])
+        stored = board_store.get_meta_thread(self.table, "meta-share")
+        assert stored is not None
+        self.assertTrue(stored.get("unread"))
+
     def test_on_mail_ingested_archives_ignored_sender(self) -> None:
         thread = {"threadId": "th-ign", "subject": "Cross-promo"}
         board_store.put_mail_thread(self.table, thread)

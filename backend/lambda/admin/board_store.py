@@ -436,6 +436,7 @@ def default_catalog_config() -> dict[str, Any]:
     return {
         "autoImport": bool(BOARD_CATALOG_AUTO_IMPORT_DEFAULT),
         "microBatchEnabled": bool(BOARD_CATALOG_MICRO_BATCH_ENABLED_DEFAULT),
+        "enrichEnabled": True,
     }
 
 
@@ -443,10 +444,9 @@ def normalize_catalog_config(raw: Any, *, strict: bool = False) -> dict[str, Any
     out = default_catalog_config()
     if not isinstance(raw, dict):
         return out
-    if "autoImport" in raw:
-        out["autoImport"] = bool(raw.get("autoImport"))
-    if "microBatchEnabled" in raw:
-        out["microBatchEnabled"] = bool(raw.get("microBatchEnabled"))
+    import board_catalog_pause
+
+    board_catalog_pause.apply_switches(raw, out)
     if "launchListingTarget" in raw and raw.get("launchListingTarget") not in (None, ""):
         try:
             target = _whole(raw.get("launchListingTarget"))
@@ -680,12 +680,9 @@ def normalize_boundaries(raw: Any) -> dict[str, Any]:
             out["outreach"]["capRaisedAt"] = outreach["capRaisedAt"]
         targets = outreach.get("targets")
         if isinstance(targets, dict):
-            try:
-                out["outreach"]["targets"]["qualifiedPerWeek"] = max(
-                    1, min(500, int(targets.get("qualifiedPerWeek") or 15))
-                )
-            except (TypeError, ValueError):
-                pass
+            import board_targets
+
+            out["outreach"]["targets"]["qualifiedPerWeek"] = board_targets.clamp_weekly(targets.get("qualifiedPerWeek"))
         if "personalAddressesAllowed" in outreach:
             out["outreach"]["personalAddressesAllowed"] = bool(outreach.get("personalAddressesAllowed"))
         if "webFormsAllowed" in outreach:
@@ -715,6 +712,9 @@ def normalize_boundaries(raw: Any) -> dict[str, Any]:
     intel = raw.get("intel")
     if isinstance(intel, dict) and isinstance(intel.get("newsletterMailbox"), str):
         out["intel"]["newsletterMailbox"] = intel["newsletterMailbox"].strip()[:200]
+    import board_inbound_ignore
+
+    out["inboundIgnore"] = board_inbound_ignore.normalize_entries(raw.get("inboundIgnore"))
     return out
 
 

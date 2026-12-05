@@ -17,6 +17,11 @@ _SKIP_BEFORE = re.compile(
     r"\b(not|never|without|cannot|can't|won't|will|to|would|should|can|could|please|be)\s+$",
     re.I,
 )
+_DENIAL_BEFORE = re.compile(
+    r"\b(nothing|not|never|no|zero|0|without)\b[\w\s,'-]{0,30}$",
+    re.I,
+)
+_ZERO_AFTER = re.compile(r"^\s*[:=]?\s*(0|zero|none|no)\b", re.I)
 _SENT_OPS = frozenset({"mail_send", "mail_reply", "outreach_send"})
 _PUBLISH_OPS = frozenset({"content_publish"})
 _QUALIFY_OPS = frozenset({"outreach_score_prospect"})
@@ -29,6 +34,8 @@ def mismatch(table: Any, task: dict[str, Any], deliverable: str) -> str:
     Only a past-tense claim counts. ``will be published``, ``not sent`` and
     ``published contact`` are not claims that the seat already did the work.
     """
+    if _is_report(task):
+        return ""
     text = f"{task.get('summary') or ''}\n{deliverable or ''}"
     missing: list[str] = []
     if _asserted(_SENT_RE, text) and not _succeeded(table, str(task.get("taskId") or ""), _SENT_OPS):
@@ -59,10 +66,17 @@ def sync_flag(task: dict[str, Any], claimed: bool) -> bool:
     return False
 
 
+def _is_report(task: dict[str, Any]) -> bool:
+    event_id = str((task.get("eventRef") or {}).get("id") or "")
+    return event_id.startswith(("review-headline:", "target-qualify:"))
+
+
 def _asserted(pattern: re.Pattern[str], text: str) -> bool:
     for match in pattern.finditer(text):
         window = text[max(0, match.start() - 40) : match.start()]
-        if _SKIP_BEFORE.search(window):
+        if _SKIP_BEFORE.search(window) or _DENIAL_BEFORE.search(window):
+            continue
+        if _ZERO_AFTER.match(text[match.end() : match.end() + 16]):
             continue
         return True
     return False

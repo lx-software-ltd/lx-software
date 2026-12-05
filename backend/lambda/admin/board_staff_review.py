@@ -9,6 +9,7 @@ from typing import Any
 import board_async
 import board_budget
 import board_personas
+import board_staff_review_read
 import board_store
 from contract_constants import (
     BOARD_CATALOG_EVENT_KINDS,
@@ -146,8 +147,7 @@ def run_review(payload: dict[str, Any]) -> None:
             kept_orgs = _g if isinstance(_g := kept.get("organisations"), list) else []
             catalog_note = (
                 f"Quality filter kept {len(kept_orgs)} organisation(s). "
-                "That count is authoritative. Do not return because it differs "
-                "from an 'exactly N' line in the brief."
+                "That count is authoritative. Do not return because it differs from an 'exactly N' line in the brief."
             )
             if dropped:
                 catalog_note += " Dropped as thin: " + ", ".join(str(name) for name in dropped[:6]) + "."
@@ -176,6 +176,8 @@ def run_review(payload: dict[str, Any]) -> None:
     if quality:
         apply_review(table, settings, task, verdict="return", notes=quality, by="manager")
         return
+    if board_staff_review_read.skip_unchanged(table, task, raw):
+        return
     cited = set(task.get("evidence") or [])
     evidence_lines: list[str] = []
     for call in board_store.list_tool_calls_for_task(table, task_id):
@@ -201,22 +203,22 @@ def run_review(payload: dict[str, Any]) -> None:
         tag="board_staff_review",
     )
     board_store.add_staff_usage_day(table, reviewer_id, {**(completion.usage or {}), "calls": 1})
-    verdict = "return"
-    notes = ""
-    parsed_ok = False
-    try:
-        parsed = json.loads(completion.text or "")
-        raw_verdict = str(parsed.get("verdict") or "").lower()
-        if raw_verdict in ("accept", "return"):
-            verdict = raw_verdict
-            parsed_ok = True
-        notes = str(parsed.get("notes") or "")[:2000]
-    except json.JSONDecodeError:
-        notes = (completion.text or "")[:2000]
-    if not parsed_ok:
-        _log_event("warning", tag="board_staff_review_unparsed", taskId=task_id)
-        verdict = "return"
-    apply_review(table, settings, task, verdict=verdict, notes=notes, by="manager")
+
+    def _again() -> Any:
+        second = board_budget.board_completion(
+            table=table,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            model=model,
+            timeout=60,
+            json_mode=True,
+            temperature=0.2,
+            max_tokens=800,
+            tag="board_staff_review",
+        )
+        board_store.add_staff_usage_day(table, reviewer_id, {**(second.usage or {}), "calls": 1})
+        return second
+
+    board_staff_review_read.settle(table, settings, task, raw, completion, _again, apply_review, _log_event)
 
 
 def apply_review(

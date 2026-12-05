@@ -486,6 +486,7 @@ class ReviewCompileTests(BoardTestCase):
         self.assertEqual(task["assignee"], "business-analyst")
         self.assertEqual(task["origin"], "duty")
         self.assertIn("three-sentence headline", task["brief"])
+        self.assertIn("staleDutiesClosed", task["brief"])
 
     def test_sent_claim_with_a_failed_mail_call_is_not_accepted(self) -> None:
         os.environ.pop("ASSETS_BUCKET_NAME", None)
@@ -551,10 +552,20 @@ class ReviewCompileTests(BoardTestCase):
     def test_future_and_contact_wording_is_not_a_send_claim(self) -> None:
         import board_review_claims
 
-        task = {"taskId": "t-plan", "summary": "Items will be published next week"}
+        task: dict[str, Any] = {"taskId": "t-plan", "summary": "Items will be published next week"}
         self.assertEqual(board_review_claims.mismatch(self.table, task, "Record the published contact."), "")
         task["summary"] = "Sent the pack"
         self.assertIn("mail_send", board_review_claims.mismatch(self.table, task, ""))
+        task["summary"] = "nothing was sent"
+        self.assertEqual(board_review_claims.mismatch(self.table, task, ""), "")
+        task["summary"] = "Posts published: 0"
+        self.assertEqual(board_review_claims.mismatch(self.table, task, ""), "")
+        task["summary"] = "Sent the pack"
+        task["eventRef"] = {"id": "review-headline:2026-12-05"}
+        self.assertEqual(board_review_claims.mismatch(self.table, task, ""), "")
+        task["eventRef"] = {"id": "target-qualify:2026-12-05"}
+        task["summary"] = "Qualified 8 prospects"
+        self.assertEqual(board_review_claims.mismatch(self.table, task, ""), "")
 
     def test_a_catalog_sheet_is_not_held_for_a_claim_flag(self) -> None:
         import board_staff_review

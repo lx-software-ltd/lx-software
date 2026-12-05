@@ -29,6 +29,7 @@ def _run_tick_stage(tag: str, stage: Any, *, abort: bool) -> None:
         if abort:
             raise
 
+
 def _continue_tick_stages(table: Any, settings: dict[str, Any]) -> list[tuple[str, Any]]:
     """Tick stages that log and continue. Order matches the previous inline chain."""
 
@@ -67,6 +68,11 @@ def _continue_tick_stages(table: Any, settings: dict[str, Any]) -> list[tuple[st
 
         board_staff.supersede_stale_failed_duties(table)
 
+    def _stale_duties() -> None:
+        import board_duty_stale
+
+        board_duty_stale.close_stale(table)
+
     def _help_expiry() -> None:
         import board_staff
 
@@ -76,12 +82,14 @@ def _continue_tick_stages(table: Any, settings: dict[str, Any]) -> list[tuple[st
         ("board_catalog_import_tick_failed", _catalog_import),
         ("board_catalog_auto_bulk_failed", _catalog_bulk),
         ("board_approval_expiry_failed", _approvals),
+        ("board_duty_stale_failed", _stale_duties),
         ("board_duties_tick_failed", _duties),
         ("board_code_tick_failed", _code),
         ("board_meeting_retry_failed", _meeting),
         ("board_staff_supersede_failed", _supersede),
         ("board_staff_help_expiry_failed", _help_expiry),
     ]
+
 
 def handle_tick(event: dict[str, Any]) -> dict[str, Any]:
     from board_staff import (
@@ -93,6 +101,7 @@ def handle_tick(event: dict[str, Any]) -> dict[str, Any]:
         run_review,
         run_step,
     )
+
     if not board_store.event_targets_this_board(event):
         return {"ok": True, "skipped": "other_board"}
     table = board_store.records_table()

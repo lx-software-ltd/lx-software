@@ -123,10 +123,8 @@ def headline_pack(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[s
         for hold in board_store.list_holds(table, status, limit=200):
             stamp = str(hold.get("executedAt") or hold.get("vetoedAt") or hold.get("updatedAt") or "")
             if start <= stamp < end:
-                if bucket == "executed":
-                    executed += 1
-                else:
-                    vetoed += 1
+                executed += int(bucket == "executed")
+                vetoed += int(bucket == "vetoed")
     utc_day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     board_usage = board_store.load_usage_day(table, utc_day)
     staff_usage = board_store.load_staff_usage_day(table, utc_day)
@@ -138,6 +136,8 @@ def headline_pack(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[s
             + (counts.get("waiting_approval") or 0)
             + (counts.get("waiting_subtask") or 0),
             "blocked": counts.get("needs_owner") or 0,
+            "staleDutiesClosed": __import__("board_duty_stale").closed_report(table, date_hkt)[0],
+            "staleDutyBriefs": __import__("board_duty_stale").closed_report(table, date_hkt)[1],
         },
         "messagesByChannel": messages,
         "holds": {"executed": executed, "vetoed": vetoed},
@@ -733,7 +733,7 @@ def maybe_create_headline_duty(table: Any, settings: dict[str, Any]) -> dict[str
                 return None
     pack = headline_pack(table, settings, date_hkt)
     brief = (
-        "Write the three-sentence headline for today's review from this JSON\n\n"
+        "Write the three-sentence headline for today's review from this JSON. When staleDutiesClosed is not zero, mention that count and the tasks in staleDutyBriefs.\n\n"
         + json.dumps(pack, ensure_ascii=False)[:3500]
     )
     try:
