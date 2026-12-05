@@ -6,6 +6,8 @@ import {
   memberLabel,
   catalogDraft,
   dmarcDraft,
+  inboundIgnoreDraft,
+  inboundIgnoreText,
   staffDraft,
   type BoardMeetingMode,
   type BoardMember,
@@ -47,6 +49,7 @@ export function BoardSettingsCard({
   const { settings } = overview;
   const [draft, setDraft] = useState<BoardSettings>(settings);
   const [senderDomains, setSenderDomains] = useState((settings.dmarc?.knownSenderDomains ?? []).join(", "));
+  const [ignoreLines, setIgnoreLines] = useState(inboundIgnoreText(settings));
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(settings);
 
@@ -299,6 +302,23 @@ export function BoardSettingsCard({
               Run 3-per-district catalog micro-batch (pause while bulk import fills the catalog)
             </label>
           </div>
+          <div className="form-check form-switch">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="board-catalog-enrich"
+              checked={draft.catalog?.enrichEnabled !== false}
+              onChange={(ev) =>
+                setDraft((d) => ({
+                  ...d,
+                  catalog: catalogDraft(d, { enrichEnabled: ev.target.checked }),
+                }))
+              }
+            />
+            <label className="form-check-label" htmlFor="board-catalog-enrich">
+              Run catalog describe
+            </label>
+          </div>
           <div className="mt-2">
             <label className="form-label small" htmlFor="board-catalog-launch-target">
               Launch listing target
@@ -332,6 +352,31 @@ export function BoardSettingsCard({
             <div className="form-text">
               Leave blank to use the default ({BOARD_CATALOG_LAUNCH_LISTING_TARGET}). Auto-import stops when
               venue-linked providers reach this number. Providers with no venue do not count.
+            </div>
+          </div>
+          <div className="mt-2">
+            <label className="form-label small" htmlFor="board-inbound-ignore">
+              Instagram, Page and mail senders to ignore
+            </label>
+            <textarea
+              id="board-inbound-ignore"
+              className="form-control form-control-sm"
+              rows={4}
+              value={ignoreLines}
+              onChange={(ev) => {
+                const text = ev.target.value;
+                setIgnoreLines(text);
+                setDraft((d) => ({
+                  ...d,
+                  boundaries: {
+                    ...(d.boundaries ?? {}),
+                    inboundIgnore: inboundIgnoreDraft(text),
+                  } as BoardSettings["boundaries"],
+                }));
+              }}
+            />
+            <div className="form-text">
+              One handle, name, or email per line. The built-in list still applies. These senders do not open a task.
             </div>
           </div>
           <div className="row g-2 mt-2">

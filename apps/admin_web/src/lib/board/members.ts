@@ -59,9 +59,38 @@ export function catalogDraft(
   return {
     autoImport: Boolean(current.catalog?.autoImport),
     microBatchEnabled: current.catalog?.microBatchEnabled !== false,
+    enrichEnabled: current.catalog?.enrichEnabled !== false,
     launchListingTarget: current.catalog?.launchListingTarget,
     ...patch,
   };
+}
+
+/** One handle, name, or email per line. The built-in ignore file stays in force. */
+export function inboundIgnoreDraft(text: string): NonNullable<BoardSettings["boundaries"]>["inboundIgnore"] {
+  const handles: string[] = [];
+  const names: string[] = [];
+  const emails: string[] = [];
+  for (const line of text.split("\n")) {
+    const item = line.trim();
+    if (!item) continue;
+    if (/\s/.test(item)) names.push(item);
+    else if (item.startsWith("@") && !item.slice(1).includes(".")) handles.push(item.slice(1));
+    else if (item.includes("@")) emails.push(item);
+    else handles.push(item.replace(/^@/, ""));
+  }
+  if (!handles.length && !names.length && !emails.length) return [];
+  return [{ id: "console", handles, names, emails, note: "Added in Settings" }];
+}
+
+export function inboundIgnoreText(current: BoardSettings): string {
+  const rows = current.boundaries?.inboundIgnore ?? [];
+  const lines: string[] = [];
+  for (const row of rows) {
+    for (const handle of row.handles ?? []) lines.push(handle.startsWith("@") ? handle : `@${handle}`);
+    for (const name of row.names ?? []) lines.push(name);
+    for (const email of row.emails ?? []) lines.push(email);
+  }
+  return lines.join("\n");
 }
 
 

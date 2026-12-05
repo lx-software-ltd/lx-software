@@ -19,7 +19,6 @@ export type {
   BoardToolLevel,
 };
 
-
 export type BoardCharterField = "vision" | "mission" | "mandate";
 
 export const BOARD_CHARTER_FIELDS: readonly BoardCharterField[] = [
@@ -27,7 +26,6 @@ export const BOARD_CHARTER_FIELDS: readonly BoardCharterField[] = [
   "mission",
   "mandate",
 ];
-
 
 export type BoardMember = {
   readonly id: string;
@@ -45,7 +43,6 @@ export type BoardMember = {
   readonly updatedAt?: string | null;
 };
 
-
 export type BoardMemberOverride = {
   readonly vision?: string;
   readonly mission?: string;
@@ -53,16 +50,13 @@ export type BoardMemberOverride = {
   readonly displayName?: string;
 };
 
-
 /** `{ toolId: { personaId: level } }` */
 export type BoardToolMatrix = Readonly<Record<string, Readonly<Record<string, BoardToolLevel>>>>;
-
 
 export type BoardSpendCaps = {
   readonly metaAdsDailyUsd: number;
   readonly metaAdsMonthlyUsd: number;
 };
-
 
 export type BoardAdsSpend = {
   readonly recordedDailyUsd: number;
@@ -107,6 +101,7 @@ export type BoardSettings = {
   readonly catalog?: {
     readonly autoImport?: boolean;
     readonly microBatchEnabled?: boolean;
+    readonly enrichEnabled?: boolean;
     readonly launchListingTarget?: number;
   };
   readonly dmarc?: BoardDmarcSettings;
@@ -114,7 +109,6 @@ export type BoardSettings = {
   readonly updatedAt?: string | null;
   readonly version?: number;
 };
-
 
 export type BoardDmarcSettings = {
   readonly enabled?: boolean;
@@ -148,8 +142,14 @@ export type BoardBoundaries = {
   readonly outreach?: Readonly<Record<string, unknown>>;
   readonly content?: Readonly<Record<string, unknown>>;
   readonly intel?: Readonly<Record<string, unknown>>;
+  readonly inboundIgnore?: readonly {
+    readonly id: string;
+    readonly handles?: readonly string[];
+    readonly names?: readonly string[];
+    readonly emails?: readonly string[];
+    readonly note?: string;
+  }[];
 };
-
 
 export type BoardHold = {
   readonly holdId: string;
