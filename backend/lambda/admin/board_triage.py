@@ -11,6 +11,7 @@ from typing import Any
 
 import board_budget
 import board_hk
+import board_inbound_ignore
 import board_mail
 import board_personas
 import board_staff
@@ -51,6 +52,9 @@ def archive_reason(thread: dict[str, Any], message: dict[str, Any]) -> str:
     if message.get("listUnsubscribe") or headers.get("List-Unsubscribe"):
         return "list-unsubscribe"
     sender = str((message.get("from") or {}).get("address") or message.get("from") or "")
+    ignored = board_inbound_ignore.match_email(sender)
+    if ignored:
+        return board_inbound_ignore.reason_for(ignored)
     local = sender.split("@", 1)[0].strip().lower()
     if local in board_mail.ARCHIVE_LOCAL_PARTS or local.startswith("noreply") or local.startswith("bounce"):
         return f"no-action sender {local or 'unknown'}"

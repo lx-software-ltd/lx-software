@@ -124,7 +124,8 @@ function tryLocalPythonBundle(entry: string, outputDir: string): boolean {
  * requirements.txt has packages. Lines must be newline-joined: bash needs
  * statement separators, so a space-joined script is a syntax error.
  * Mirrors `copyDirRecursive`: skips `__pycache__`, `.pytest_cache`,
- * `test_fixtures`, `test_*.py`, and `*.md`. `fonts/` and `contracts/` stay.
+ * `test_fixtures`, `test_*.py`, and `*.md`. `fonts/`, `contracts/`, and
+ * `board_data/` stay. Top-level `*.json` is copied (Docker used to drop it).
  */
 export const DOCKER_BUNDLE_SCRIPT = [
   "set -euo pipefail",
@@ -139,7 +140,7 @@ export const DOCKER_BUNDLE_SCRIPT = [
   '    cp -a "$item" /asset-output/',
   '    find /asset-output/"$item" -type d \\( -name __pycache__ -o -name .pytest_cache -o -name test_fixtures \\) -prune -exec rm -rf {} +',
   '    find /asset-output/"$item" -type f \\( -name "*.md" -o -name "test_*.py" \\) -delete',
-  '  elif [[ "$item" == *.py || "$item" == *.sql ]]; then',
+  '  elif [[ "$item" == *.py || "$item" == *.sql || "$item" == *.json ]]; then',
   '    cp -a "$item" /asset-output/',
   "  fi",
   "done",
