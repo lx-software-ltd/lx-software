@@ -275,6 +275,8 @@ def classify_text(
 
 
 def render_event_brief(kind: str, source: dict[str, Any], message: dict[str, Any], classified: dict[str, Any]) -> str:
+    text = str(message.get("text") or message.get("body") or source.get("text") or source.get("body") or "")
+    tongue = board_hk.reply_language(text)
     if kind == "mail":
         subject = str(source.get("subject") or message.get("subject") or "(no subject)")
         prefix = board_staff.MAIL_ARCHIVE_FINISH_PREFIX
@@ -282,14 +284,16 @@ def render_event_brief(kind: str, source: dict[str, Any], message: dict[str, Any
             f"Reply to inbound email «{subject}». "
             f"Audience={classified.get('audience')}; intent={classified.get('intent')}. "
             f"If this is a bounce, DMARC/SES report, or other automated notice that needs "
-            f'no reply, call task_finish with "{prefix} <reason>" instead of writing back.'
+            f'no reply, call task_finish with "{prefix} <reason>" instead of writing back. '
+            f"Write the reply in {tongue}."
         )
     if kind == "review":
         stars = source.get("rating") or source.get("stars") or ""
-        return f"Reply to a {stars}-star store review. Intent={classified.get('intent')}."
+        return f"Reply to a {stars}-star store review. Intent={classified.get('intent')}. Write the reply in {tongue}."
     channel = str(message.get("channel") or source.get("channel") or "meta")
     return (
-        f"Reply to inbound {channel} message. Audience={classified.get('audience')}; intent={classified.get('intent')}."
+        f"Reply to inbound {channel} message. Audience={classified.get('audience')}; intent={classified.get('intent')}. "
+        f"Write the reply in {tongue}."
     )
 
 

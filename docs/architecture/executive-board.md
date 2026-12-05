@@ -1093,6 +1093,12 @@ fill requests `username` for both Page and Instagram. The seed entry is
 `@evolvesprouts.com`). A missing or invalid JSON file logs a warning and
 behaves as an empty list.
 
+A reply to a person uses the language of that message. English stays
+English. Traditional Chinese stays Traditional. Simplified Chinese stays
+Simplified. A message with no Chinese, or with more Latin letters than
+Chinese characters, is answered in English. Posts, ads and catalog
+imports stay Traditional Chinese.
+
 Reply policy is enforced as an `act_guard` on the reply ops: quiet hours
 (→ hold to 08:00), per-thread and per-channel daily caps, forbidden
 promises (refund amounts, guarantees, holding a place), foreign contact

@@ -171,6 +171,34 @@ def brand(name: str) -> str:
     return text or original
 
 
+# Characters that differ between the two Chinese scripts. Shared glyphs such as 你 are neither.
+_HANT_ONLY = frozenset(
+    "國這開關東車門書長馬時個來後對發會學體機電價藝專區應經還過裡為從點線網頁產業務員兒說讀寫請謝讓認識與歲廣灣觀鬆風雲腦絡實際準備參運動場館構聯話歡問嗎"
+)
+_HANS_ONLY = frozenset(
+    "国这开关东车门书长马时个来后对发会学体机电价艺专区应经还过里为从点线网页产业务员儿说读写请谢让认识与岁广湾观松风云脑络实际准备参运动场馆构联话欢问吗"
+)
+
+
+def reply_language(text: str) -> str:
+    """Language for a reply to a person.
+
+    Chinese with more Simplified-only characters than Traditional-only ones is
+    Simplified. Any other Chinese is Traditional. No Chinese, or more Latin
+    letters than Chinese characters, is English.
+    """
+    raw = str(text or "")
+    cjk = sum("\u4e00" <= ch <= "\u9fff" for ch in raw)
+    latin = sum(ch.isascii() and ch.isalpha() for ch in raw)
+    if cjk == 0 or latin > cjk:
+        return "English"
+    hans = sum(ch in _HANS_ONLY for ch in raw)
+    hant = sum(ch in _HANT_ONLY for ch in raw)
+    if hans > hant:
+        return "Simplified Chinese"
+    return "Traditional Chinese"
+
+
 def districts_named_in_address(address: str) -> list[str]:
     """Districts named in an address, longest token first and non-overlapping.
 
