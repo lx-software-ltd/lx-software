@@ -39,7 +39,9 @@ class FakeGraph:
         if method == "POST" and "/photos" in path:
             return {"id": "fb-post-1"}
         if method == "GET":
-            return {"insights": {"post_impressions": 120, "impressions": 90}}
+            if "insights" in path:
+                return {"insights": {"post_impressions": 120, "impressions": 90}}
+            return {"status_code": "FINISHED", "id": path}
         return {"id": "ok"}
 
 
@@ -159,6 +161,7 @@ class ContentTests(BoardTestCase):
         sent_ig = board_content.publish(self.table, self.settings, ig["contentId"])
         self.assertTrue(sent_ig.get("ok"))
         self.assertEqual(sent_ig["platformPostId"], "ig-pub-1")
+        self.assertTrue(any(c[0] == "GET" and c[1] == "ig-create-1" for c in self.graph.calls))
         story = board_content.upsert_item(
             self.table,
             {"channel": "instagram_story", "copyEn": "Story", "template": "quote", "fields": {"title": "Story"}},

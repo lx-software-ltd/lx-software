@@ -467,19 +467,18 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
 
 
 def _publish_ig(table: Any, image_url: str, caption: str, *, story: bool) -> str:
-    """Two-step container publish; returns "" when Instagram gives no creation id."""
+    """Container, wait for FINISHED, then media_publish. Returns "" when Instagram gives no id."""
+    import board_ig_publish
     import board_meta
 
     iid = board_meta.ig_user_id()
     body: dict[str, Any] = {"image_url": image_url, "caption": caption}
     if story:
         body["media_type"] = "STORIES"
-    creation_id = board_meta.graph("POST", f"{iid}/media", body=body).get("id")
-    if not creation_id:
-        return ""
-    published = board_meta.graph("POST", f"{iid}/media_publish", body={"creation_id": creation_id})
-    _bump_ig(table)
-    return str(published.get("id") or "")
+    post_id = board_ig_publish.publish_ig_container(iid, body)
+    if post_id:
+        _bump_ig(table)
+    return post_id
 
 
 def _save(table: Any, doc: dict[str, Any], **changes: Any) -> dict[str, Any]:

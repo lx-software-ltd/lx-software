@@ -610,17 +610,17 @@ def op_propose_post(_ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def op_propose_story(_ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
+    import board_ig_publish
+
     iid = str(args.get("igUserId") or ig_user_id())
     caption = str(args.get("caption") or "").strip()
     image_url = str(args.get("imageUrl") or "").strip()
     if not iid or not image_url:
         raise MetaError("igUserId and imageUrl are required")
-    created = graph("POST", f"{iid}/media", body={"image_url": image_url, "caption": caption, "media_type": "STORIES"})
-    creation_id = created.get("id")
-    if not creation_id:
-        raise MetaError("Instagram did not return a creation id")
-    published = graph("POST", f"{iid}/media_publish", body={"creation_id": creation_id})
-    return {"ok": True, "mediaId": published.get("id"), "igUserId": iid}
+    media_id = board_ig_publish.publish_ig_container(
+        iid, {"image_url": image_url, "caption": caption, "media_type": "STORIES"}
+    )
+    return {"ok": True, "mediaId": media_id, "igUserId": iid}
 
 
 def op_reply_comment(_ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
