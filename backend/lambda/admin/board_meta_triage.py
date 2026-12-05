@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import board_inbound_ignore
 import board_prospects
 import board_store
 import board_triage
@@ -12,7 +13,18 @@ from contract_constants import BOARD_STAFF_PROSPECT_STAGES
 _CATALOG_SEAT = "content-marketer"
 _PAGE = 200
 _NAME_MIN = 5
-_STAGE_ORDER = ("listed", "onboarding", "replied", "contacted", "qualified", "parked", "unresponsive", "discovered", "declined", "suppressed")
+_STAGE_ORDER = (
+    "listed",
+    "onboarding",
+    "replied",
+    "contacted",
+    "qualified",
+    "parked",
+    "unresponsive",
+    "discovered",
+    "declined",
+    "suppressed",
+)
 _BEFORE_REPLIED = frozenset({"discovered", "qualified", "parked", "contacted", "unresponsive"})
 _NO_TASK = frozenset({"declined", "suppressed"})
 
@@ -27,23 +39,51 @@ def on_message(
     route_customers: bool = True,
 ) -> dict[str, Any] | None:
     """``route_customers`` is False for imported history: it is linked to an organisation and nothing else."""
+    if _ignore_inbound(table, thread, message):
+        return None
     prospect = (index or ProspectIndex(table)).match(thread)
     if not prospect:
         return route_unmatched(table, settings, thread, message) if route_customers else None
     prospect = _mark_replied(table, prospect)
     prospect_id = str(prospect.get("prospectId") or "")
     if str(thread.get("prospectId") or "") != prospect_id:
-        thread = {**(board_store.get_meta_thread(table, str(thread.get("threadId") or "")) or thread), "prospectId": prospect_id}
+        thread = {
+            **(board_store.get_meta_thread(table, str(thread.get("threadId") or "")) or thread),
+            "prospectId": prospect_id,
+        }
         board_store.put_meta_thread(table, thread)
     return _catalog_task(table, settings, thread, prospect, message)
 
 
-def route_unmatched(table: Any, settings: dict[str, Any], thread: dict[str, Any], message: dict[str, Any]) -> dict[str, Any] | None:
+def _ignore_inbound(table: Any, thread: dict[str, Any], message: dict[str, Any]) -> bool:
+    """Clear unread and skip triage when the sender is on the static ignore list."""
+    entry_id = board_inbound_ignore.match_meta(
+        handle=str(thread.get("handle") or message.get("handle") or ""),
+        sender_id=str(message.get("senderId") or thread.get("senderId") or ""),
+        phone=str(thread.get("phone") or message.get("phone") or ""),
+    )
+    if not entry_id:
+        return False
+    reason = board_inbound_ignore.reason_for(entry_id)
+    latest = board_store.get_meta_thread(table, str(thread.get("threadId") or "")) or dict(thread)
+    latest["unread"] = False
+    latest["unreadCount"] = 0
+    latest["ignoredReason"] = reason
+    latest["updatedAt"] = board_store.now_iso()
+    board_store.put_meta_thread(table, latest)
+    return True
+
+
+def route_unmatched(
+    table: Any, settings: dict[str, Any], thread: dict[str, Any], message: dict[str, Any]
+) -> dict[str, Any] | None:
     if not board_triage.board_staff.enabled(settings):
         return None
     text = str(message.get("textMasked") or message.get("text") or thread.get("lastTextMasked") or "")
     channel = str(message.get("channel") or thread.get("channel") or "meta")
-    classified = board_triage.classify_text(table, settings, text, channel=channel, sender=str(message.get("senderId") or ""))
+    classified = board_triage.classify_text(
+        table, settings, text, channel=channel, sender=str(message.get("senderId") or "")
+    )
     assignee, sla = board_triage._route_meta(thread, message, classified)
     brief = board_triage.render_event_brief("meta", thread, message, classified)
     op = "meta_reply_whatsapp" if channel == "whatsapp" else "meta_reply_dm"
@@ -127,7 +167,9 @@ def _mark_replied(table: Any, prospect: dict[str, Any]) -> dict[str, Any]:
     return current
 
 
-def _catalog_task(table: Any, settings: dict[str, Any], thread: dict[str, Any], prospect: dict[str, Any], message: dict[str, Any]) -> dict[str, Any] | None:
+def _catalog_task(
+    table: Any, settings: dict[str, Any], thread: dict[str, Any], prospect: dict[str, Any], message: dict[str, Any]
+) -> dict[str, Any] | None:
     """One catalog task. No acknowledgement: the owner replies by hand."""
     import board_staff
 

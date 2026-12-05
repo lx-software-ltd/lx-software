@@ -1079,7 +1079,14 @@ human reply on that thread clears `disposition` and returns it to the inbox
 even when the subject still says `Report domain:`; an Auto-Submitted bounce
 on a live conversation does not archive the thread. Recipient local-parts
 (`dmarc@`, `postmaster@`) are only treated as bulk when they are on an
-own-domain mailbox.
+own-domain mailbox. A static ignore list
+(`board_inbound_ignore.json`, helpers in `board_inbound_ignore.py`) drops
+named senders before triage: mail is archived with
+`ignored sender <id>`, and WhatsApp / Page / Instagram threads clear unread
+with the same reason and open no staff task. Entries are emails
+(`hello@…` or `@domain`), Instagram/Page handles, WhatsApp phones, or Meta
+`senderIds`. The seed entry is `evolvesprouts` (`@evolvesprouts`,
+`@evolvesprouts.com`).
 
 Reply policy is enforced as an `act_guard` on the reply ops: quiet hours
 (→ hold to 08:00), per-thread and per-channel daily caps, forbidden
