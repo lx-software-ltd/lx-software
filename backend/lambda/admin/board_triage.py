@@ -275,22 +275,7 @@ def classify_text(
 
 
 def render_event_brief(kind: str, source: dict[str, Any], message: dict[str, Any], classified: dict[str, Any]) -> str:
-    if kind == "mail":
-        subject = str(source.get("subject") or message.get("subject") or "(no subject)")
-        prefix = board_staff.MAIL_ARCHIVE_FINISH_PREFIX
-        return (
-            f"Reply to inbound email «{subject}». "
-            f"Audience={classified.get('audience')}; intent={classified.get('intent')}. "
-            f"If this is a bounce, DMARC/SES report, or other automated notice that needs "
-            f'no reply, call task_finish with "{prefix} <reason>" instead of writing back.'
-        )
-    if kind == "review":
-        stars = source.get("rating") or source.get("stars") or ""
-        return f"Reply to a {stars}-star store review. Intent={classified.get('intent')}."
-    channel = str(message.get("channel") or source.get("channel") or "meta")
-    return (
-        f"Reply to inbound {channel} message. Audience={classified.get('audience')}; intent={classified.get('intent')}."
-    )
+    return board_hk.render_event_brief(kind, source, message, classified)
 
 
 def _keyword_hit(text: str, keywords: list[Any]) -> tuple[bool, str]:
@@ -373,6 +358,7 @@ def _open_or_append(
         return None
     existing = find_open_event_task(table, kind, event_id)
     if existing:
+        existing["brief"] = board_hk.with_reply_language(str(existing.get("brief") or brief), text)
         board_staff.append_event_note(table, existing, f"NEW MESSAGE: {text[:800]}")
         return existing
     roster = board_staff.seats_by_id(table, settings)
