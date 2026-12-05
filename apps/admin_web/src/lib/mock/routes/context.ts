@@ -42,6 +42,7 @@ import {
   lxSoftwareBookFixture,
   siuTinDeiBookFixture,
 } from "../fixtures";
+import { FOUNDER_CALENDAR_SEED_PENDING, founderCalendarFixture } from "../founderCalendar";
 import { findingAlphaBookFixture } from "../findingAlphaBook";
 import {
   DEFAULT_LINKEDIN_SETTINGS,
@@ -75,6 +76,7 @@ import {
   type BoardProspect,
   type BoardSequence,
   type BoardContentItem,
+  type CalendarItem,
   type BoardCatalogJob,
   type BoardSettings,
   type BoardStagingPreview,
@@ -156,6 +158,8 @@ type MockState = {
   prospects: BoardProspect[];
   sequences: Record<string, BoardSequence>;
   content: BoardContentItem[];
+  calendar: CalendarItem[];
+  calendarSeedPending: number;
   approvals: BoardApproval[];
   settings: BoardSettings;
   staging: BoardStagingPreview;
@@ -212,6 +216,8 @@ function initialMockState(): MockState {
     prospects: structuredClone(boardProspectsFixture) as BoardProspect[],
     sequences: {},
     content: structuredClone([...boardContentFixture, ...socialContentFixture]) as BoardContentItem[],
+    calendar: founderCalendarFixture(),
+    calendarSeedPending: FOUNDER_CALENDAR_SEED_PENDING,
     approvals: structuredClone([...socialApprovalsFixture, ...boardApprovalsFixture, ...messageApprovalsFixture]) as BoardApproval[],
     settings: structuredClone(boardOverviewFixture.settings) as BoardSettings,
     staging: {

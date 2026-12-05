@@ -22,6 +22,7 @@ import { BoardMemberEditor } from "./BoardMemberEditor";
 import { BoardMembersStrip } from "./BoardMembersStrip";
 import { BoardSettingsCard } from "./BoardSettingsCard";
 import { BoardMarketSection } from "./BoardMarketSection";
+import { BoardCalendarSection } from "./BoardCalendarSection";
 import { BoardContentSection } from "./BoardContentSection";
 import { BoardPipelineSection } from "./BoardPipelineSection";
 import { BoardProgressSection } from "./BoardProgressSection";
@@ -33,6 +34,7 @@ import { StartMeetingForm } from "./StartMeetingForm";
 import { useBoardStaff } from "../../hooks/useBoardStaff";
 import { useBoard, useBoardUpdates } from "../../hooks/useBoard";
 import { useBoardActions } from "../../hooks/useBoardActions";
+import { useBoardCalendar } from "../../hooks/useBoardCalendar";
 import { useBoardApprovals } from "../../hooks/useBoardApprovals";
 import { useBoardBoundaries } from "../../hooks/useBoardBoundaries";
 import { useBoardContentPlan } from "../../hooks/useBoardContentPlan";
@@ -62,7 +64,7 @@ import {
   type BoardOverview,
 } from "../../lib/boardModel";
 
-type BoardSection = "review" | "progress" | "market" | "pipeline" | "content" | "actions" | "staff" | "tasks" | "approvals" | "mail" | "messages" | "receivables" | "meetings" | "members" | "brief" | "settings";
+type BoardSection = "review" | "calendar" | "progress" | "market" | "pipeline" | "content" | "actions" | "staff" | "tasks" | "approvals" | "mail" | "messages" | "receivables" | "meetings" | "members" | "brief" | "settings";
 
 const CLOSED_MEETING = "__closed__";
 const SECTION_ID_PREFIX = "board-section";
@@ -70,6 +72,7 @@ const SECTION_PANEL_ID = "board-section-panel";
 
 const SECTIONS: readonly { readonly id: BoardSection; readonly label: string; readonly icon: string }[] = [
   { id: "review", label: "Daily review", icon: "bi-sun" },
+  { id: "calendar", label: "Calendar", icon: "bi-calendar-check" },
   { id: "progress", label: "Progress", icon: "bi-speedometer2" },
   { id: "market", label: "Market", icon: "bi-binoculars" },
   { id: "pipeline", label: "Pipeline", icon: "bi-funnel" },
@@ -96,8 +99,10 @@ function sectionTabs(
   overview: BoardOverview | undefined,
   needsOwner: number,
   unreadMessages: number,
+  calendarDue: { value: number; tone: "neutral" | "warning" },
 ): readonly AdminTabItem<BoardSection>[] {
   const counts: Partial<Record<BoardSection, { value: number; tone: "neutral" | "warning" }>> = {
+    calendar: calendarDue,
     actions: { value: overview?.openActionCount ?? 0, tone: "neutral" },
     tasks: { value: needsOwner, tone: "warning" },
     approvals: { value: overview?.pendingApprovalCount ?? 0, tone: "warning" },
@@ -120,6 +125,7 @@ function sectionFromSearch(search: string, fallback: BoardSection): BoardSection
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   const requested = params.get("section");
   if (requested && SECTIONS.some((s) => s.id === requested)) return requested as BoardSection;
+  if (params.get("activity")) return "calendar";
   if (params.get("watch")) return "market";
   if (params.get("prospect")) return "pipeline";
   if (readBoardTaskIdFromSearch(search)) return "tasks";
@@ -142,6 +148,7 @@ export function ExecutiveBoardTab() {
   );
   const updatesQuery = useBoardUpdates(section === "brief");
   const actions = useBoardActions(section === "actions" || section === "members");
+  const calendar = useBoardCalendar();
   const meetingsQuery = useBoardMeetings(section === "meetings");
   const startMeeting = useStartBoardMeeting();
   const cancelMeeting = useCancelBoardMeeting();
@@ -168,14 +175,14 @@ export function ExecutiveBoardTab() {
   const setSection = useCallback((id: BoardSection) => {
     const params = new URLSearchParams(location.search);
     params.set("section", id);
-    const keep = id === "market" ? "watch" : id === "pipeline" ? "prospect" : null;
+    const keep = id === "calendar" ? "activity" : id === "market" ? "watch" : id === "pipeline" ? "prospect" : null;
     for (const key of [...params.keys()]) {
       if (key !== keep && isRowExpandedParam(key)) params.delete(key);
     }
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
   }, [location.pathname, location.search, navigate]);
   useEffect(() => {
-    const keep = section === "market" ? "watch" : section === "pipeline" ? "prospect" : null;
+    const keep = section === "calendar" ? "activity" : section === "market" ? "watch" : section === "pipeline" ? "prospect" : null;
     const next = new URLSearchParams(searchParams);
     let changed = false;
     for (const key of [...next.keys()]) {
@@ -278,7 +285,15 @@ export function ExecutiveBoardTab() {
           ) : null}
 
           <AdminTabList
-            tabs={sectionTabs(overview, staff.counts.needs_owner ?? 0, messageStatus.data?.unreadCount ?? 0)}
+            tabs={sectionTabs(
+              overview,
+              staff.counts.needs_owner ?? 0,
+              messageStatus.data?.unreadCount ?? 0,
+              {
+                value: (calendar.list.data?.counts.overdue ?? 0) + (calendar.list.data?.counts.today ?? 0),
+                tone: (calendar.list.data?.counts.overdue ?? 0) > 0 ? "warning" : "neutral",
+              },
+            )}
             active={section}
             onChange={setSection}
             label="Board sections"
@@ -299,6 +314,8 @@ export function ExecutiveBoardTab() {
             aria-labelledby={adminTabButtonId(SECTION_ID_PREFIX, section)}
           >
           {overview && section === "review" ? <BoardReviewSection /> : null}
+
+          {overview && section === "calendar" ? <BoardCalendarSection /> : null}
 
           {overview && section === "progress" ? (
             <BoardProgressSection

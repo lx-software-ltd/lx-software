@@ -92,6 +92,10 @@ actions stay closed. Session numbers still print when the cache has them.
 A failed probe is cached for 15 minutes and omits the claim. Maintenance
 is cached for 1 hour. A live result is cached for a day.
 `web_sessions` and `web_conversions` carry the same `siteLive` flag.
+The pack also includes `founderCalendar`, a capped text block of overdue,
+today, under way, this week, recently done, and dismissed activities. An
+empty calendar still prints the count line. The block is separate from the
+12 000-character brief cap.
 
 ## 3. Meetings and chat
 
@@ -177,6 +181,7 @@ listings; `expiresAt` drives TTL where noted.
 | `prospects#{id}`, `prospectkey#{dedupeKey}`, `suppress#{digest}`, `sequence#{type}`, `outreachday#{date}` | `META` / `STATE` | Outreach pipeline | none / 400 d |
 | `watch#{id}` (+ `PAGE#{urlDigest}`), `changes#{date}#{id}` | `META` | Watchlist, per-URL hashes, change notes | none / 90 d |
 | `content#{id}` | `META` | Content calendar item | 180 d |
+| `calendar` | `ITEM#{itemId}` | Founder's calendar activity. The seed marker is `calendar-seed` / `STATE` | — |
 | `newsletter#sub#{list}#{digest}`, newsletter issues | `META` | Subscribers, issues | — |
 | `dutymark#…` | `STATE` | Last run per seat duty | — |
 
@@ -251,6 +256,14 @@ position call still fails (`board_meeting_position_skipped`) gets a
 "no position recorded" turn and the chair synthesises from the rest;
 the phase fails only when every member failed.
 The daily budget is re-checked before every round.
+`board_calendar_list` is a read on tool id `board`. `board_calendar_add` and
+`board_calendar_update` are writes on the same tool, action class internal.
+Their effective level is the persona's `board` level capped by the global
+mode. A persona can append a board note to any row. Board notes are stored
+apart from the founder's note, and the newest 20 are kept. Only the persona
+who added a row can edit, reschedule, or dismiss it. A persona cannot reopen
+a row the founder ticked off. The founder ticks a row done.
+There is no delete tool.
 
 ### 5.3 Approvals, audit, PII
 
@@ -1608,6 +1621,8 @@ DynamoDB access, settings normalisation), `board_personas.py`,
 `board_actions.py`, `board_budget.py`, `board_async.py`,
 `board_deadline.py`, `board_hk.py` (HKT helpers, districts),
 `board_pii.py`, `board_routes.py` (all `/v1/admin/siutindei/board/*` handlers),
+`board_calendar.py`, `board_calendar_http.py`, `board_calendar_seed.py`,
+`board_calendar_rules.py`, `board_tools_calendar.py`,
 `board_decisions.py` (full-scope focus add and task accept or return; approve and cancel stay refused),
 `board_public_api.py` (API-key mirror rules). Tools and connectors:
 `board_tools.py` plus the modules in §6. Autonomy: `board_staff.py`,
@@ -1625,7 +1640,7 @@ partnership progress snapshot), `board_catalog.py`,
 `test_board*.py` with `FakeTable` and fakes for every external API.
 
 **SPA (`apps/admin_web/src/components/board/`).** `ExecutiveBoardTab`
-sections: `review`, `progress`, `market`, `pipeline`, `content`,
+sections: `review`, `calendar`, `progress`, `market`, `pipeline`, `content`,
 `actions`, `staff`, `tasks`, `approvals`, `mail`, `receivables`,
 `meetings`, `members`, `brief`, `settings`. Types in
 `src/lib/boardModel.ts`, hooks in `src/hooks/useBoard*.ts`, fixtures in

@@ -19,6 +19,7 @@ const EXPANDED_PARAM_NAMES = new Set([
   "linkedin-idea",
   "resume",
   "application",
+  "activity",
 ]);
 
 export function isRowExpandedParam(name: string): boolean {

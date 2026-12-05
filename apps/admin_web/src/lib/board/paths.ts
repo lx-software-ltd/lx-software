@@ -354,3 +354,20 @@ export function boardChangesPath(days?: number): string {
 export function boardBreakerResetPath(name: string): string {
   return `${BOARD_API_BASE}/breakers/${encodeURIComponent(name)}/reset`;
 }
+
+export function boardCalendarPath(query?: { status?: string; from?: string; to?: string }): string {
+  const params = new URLSearchParams();
+  if (query?.status) params.set("status", query.status);
+  if (query?.from) params.set("from", query.from);
+  if (query?.to) params.set("to", query.to);
+  const qs = params.toString();
+  return qs ? `${BOARD_API_BASE}/calendar?${qs}` : `${BOARD_API_BASE}/calendar`;
+}
+
+export function boardCalendarItemPath(itemId: string): string {
+  return `${BOARD_API_BASE}/calendar/${encodeURIComponent(itemId)}`;
+}
+
+export function boardCalendarSeedPath(): string {
+  return `${BOARD_API_BASE}/calendar/seed`;
+}

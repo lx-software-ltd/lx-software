@@ -394,6 +394,7 @@ A full-scope write key, without delegate or `siutindei-pii`, may also:
 | `POST …/decisions/approvals/{id}` | Refused for a key (`approving stays with the owner`), before the card is decided. `POST …/approvals/{id}/approve` stays owner-only |
 | `POST …/decisions/catalog` | `addFocusAreas` only (area id or name, such as Repulse Bay). The add keeps the areas already in force, including Stanley when none are stored. A replacement list, micro-batch, and auto-import are refused; those last two stay on `POST …/settings/focus` |
 | `POST …/decisions/tasks/{id}` | `action` of `accept` or `return`. `return` needs `note`. `cancel` is refused; dismiss a task on `POST …/tasks/{id}/cancel`. A key accept is labelled `key:` and does not skip the evidence check |
+| `GET` / `POST …/calendar`, `PUT` / `DELETE …/calendar/{id}`, `POST …/calendar/seed` | Founder's calendar. A full-scope key creates, reads, updates, ticks, and deletes. `POST …/calendar/seed` adds the planned rows once. Ops and delegate keys are out of scope |
 
 `siutindei-board-ops` cannot call `/decisions`. A key write is stored as a board update naming the key. An owner using the same route does not get that extra update.
 
