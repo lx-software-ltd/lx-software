@@ -328,6 +328,14 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByRole("heading", { name: "Content" })).toHaveCount(0);
     await expect(page.getByRole("row", { name: /facebook Saturday play in Sha Tin/i })).toBeVisible();
     if (testInfo.project.name === "phone") {
+      await page.locator("#board-section-select").selectOption("calendar");
+    } else {
+      await page.getByRole("tab", { name: /Calendar/ }).click();
+    }
+    await expect(page.getByRole("heading", { name: "Calendar" })).toHaveCount(0);
+    await expect(page.getByText("Approve the week's posts")).toBeVisible();
+    await expect(page.getByText(/planned activities not yet added/)).toBeVisible();
+    if (testInfo.project.name === "phone") {
       await page.locator("#board-section-select").selectOption("staff");
     } else {
       await page.getByRole("tab", { name: /Staff/ }).click();

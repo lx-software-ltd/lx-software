@@ -4,12 +4,13 @@ import * as finance from "./finance";
 import * as banking from "./banking";
 import * as board from "./board";
 import * as messages from "./messages";
+import * as calendar from "./calendar";
 import * as content from "./content";
 import * as social from "./social";
 import * as linkedin from "./linkedin";
 import * as resume from "./resume";
 
-const modules = { admin, finance, banking, board, content, linkedin, resume, messages, social };
+const modules = { admin, finance, banking, board, calendar, content, linkedin, resume, messages, social };
 
 export const mockRoutes: readonly MockRoute[] = [
   {
@@ -128,6 +129,31 @@ export const mockRoutes: readonly MockRoute[] = [
     method: "PUT",
     pattern: new RegExp('^/v1/admin/siutindei/board/settings$'),
     handler: modules.board.handleB1,
+  },
+  {
+    method: "GET",
+    pattern: new RegExp('^/v1/admin/siutindei/board/calendar$'),
+    handler: modules.calendar.handleCalendarList,
+  },
+  {
+    method: "POST",
+    pattern: new RegExp('^/v1/admin/siutindei/board/calendar$'),
+    handler: modules.calendar.handleCalendarCreate,
+  },
+  {
+    method: "POST",
+    pattern: new RegExp('^/v1/admin/siutindei/board/calendar/seed$'),
+    handler: modules.calendar.handleCalendarSeed,
+  },
+  {
+    method: "PUT",
+    pattern: new RegExp('^/v1/admin/siutindei/board/calendar/'),
+    handler: modules.calendar.handleCalendarItem,
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp('^/v1/admin/siutindei/board/calendar/'),
+    handler: modules.calendar.handleCalendarItem,
   },
   {
     pattern: new RegExp('^/v1/admin/siutindei/board/actions$'),

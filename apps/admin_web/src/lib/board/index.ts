@@ -8,6 +8,7 @@ export * from "./members";
 export * from "./format";
 export * from "./urlState";
 export * from "./content";
+export * from "./calendar";
 export * from "./contentPlan";
 export * from "./social";
 export * from "./taskFinishPreview";
