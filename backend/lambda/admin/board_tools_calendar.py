@@ -1,7 +1,8 @@
 """Board tools for the founder's calendar.
 
-A persona may list every row, add a row, and edit rows a persona added.
-Marking done and deleting stay with the founder.
+A persona may list every row, add a row, and edit a row they added.
+Marking done and deleting stay with the founder. A board note is stored
+apart from the founder's note.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from typing import Any
 
 import board_actions
 import board_calendar
-from board_calendar_rules import CATEGORIES, CalendarError
+from board_calendar_rules import CATEGORIES, MAX_BOARD_NOTE, CalendarError, checked_note
 from board_hk import as_hkt, today_hkt
 from board_tools_core import REASON_PARAM, ToolContext, ToolOp, _obj, _str_param, _summ
 
@@ -120,6 +121,10 @@ def _add(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "itemId": item["itemId"], "title": item["title"], "dueDate": item["dueDate"]}
 
 
+def _author(ctx: ToolContext) -> str:
+    return f"persona:{ctx.persona_id}"
+
+
 def _update(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     item_id = str(args.get("itemId") or "").strip()
     current = board_calendar.get_item(ctx.table, item_id) if item_id else None
@@ -141,21 +146,36 @@ def _update(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
         "status",
     )
     editing = any(key in args and args.get(key) not in (None, "") for key in edit_keys)
-    if editing and not str(current["addedBy"]).startswith("persona:"):
+    author = _author(ctx)
+    if editing and current["addedBy"] != author:
+        if str(current["addedBy"]).startswith("persona:"):
+            return {"error": "You can add a note. Only the persona who added this activity can change it."}
         return {"error": "You can add a note. Only the founder changes an activity they added."}
+    if (
+        args.get("status") == "open"
+        and current["status"] == "done"
+        and not str(current.get("doneBy") or "").startswith("persona:")
+    ):
+        return {"error": "The founder ticked this off. You cannot reopen it."}
     patch: dict[str, Any] = {}
     for key in edit_keys:
         if key in args and args.get(key) not in (None, ""):
             patch[key] = args[key]
-    note = args.get("note")
-    if isinstance(note, str) and note.strip():
-        stamp = f"[{today_hkt()} {ctx.persona_id}] {note.strip()}"
-        existing = str(current.get("note") or "").strip()
-        patch["note"] = (existing + "\n" + stamp).strip()
-    if not patch:
-        return {"error": "Nothing to change. Pass a note, or edit an activity the board added."}
+    note_text = ""
+    raw_note = args.get("note")
+    if isinstance(raw_note, str) and raw_note.strip():
+        try:
+            note_text = checked_note(raw_note, limit=MAX_BOARD_NOTE)
+        except CalendarError as exc:
+            return _error(exc)
+    if not patch and not note_text:
+        return {"error": "Nothing to change. Pass a note, or edit an activity you added."}
     try:
-        item = board_calendar.update_item(ctx.table, item_id, patch, actor=f"persona:{ctx.persona_id}")
+        item = current
+        if patch:
+            item = board_calendar.update_item(ctx.table, item_id, patch, actor=author)
+        if note_text:
+            item = board_calendar.append_board_note(ctx.table, item_id, note_text, actor=author)
     except CalendarError as exc:
         return _error(exc)
     return {
@@ -164,6 +184,7 @@ def _update(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
         "status": item["status"],
         "dueDate": item["dueDate"],
         "note": item["note"],
+        "boardNotes": item["boardNotes"],
     }
 
 
@@ -224,8 +245,9 @@ def ops() -> list[ToolOp]:
             tool_id="board",
             kind="write",
             description=(
-                "Append a note to any calendar row. On a row the board added, you may also reschedule, edit, "
-                "dismiss, or reopen it. You cannot mark it done or delete it."
+                "Append a board note to any calendar row. The founder's note is left as they wrote it. "
+                "On a row you added, you may also reschedule, edit, or dismiss it. You cannot mark it done, "
+                "reopen a row the founder ticked, or delete it."
             ),
             parameters=_obj(
                 {

@@ -14,6 +14,7 @@ import {
 import { DRAFT_RECORD_ID } from "../../lib/expandedRecord";
 import { useBoardCalendar } from "../../hooks/useBoardCalendar";
 import { useExpandedRecord } from "../../hooks/useExpandedRecord";
+import { useHydrateExpandedRecord } from "../../hooks/useHydrateExpandedRecord";
 import {
   AdminCell,
   AdminCreateButton,
@@ -52,6 +53,7 @@ function CalendarEditor({
   error,
   onSave,
   onDirty,
+  showBoardNotes = false,
 }: {
   readonly item: CalendarItem | null;
   readonly today: string;
@@ -60,6 +62,7 @@ function CalendarEditor({
   readonly error: string | null;
   readonly onSave: (draft: CalendarDraft) => void;
   readonly onDirty?: (dirty: boolean) => void;
+  readonly showBoardNotes?: boolean;
 }) {
   const [initial] = useState(() => draftFromItem(item, today));
   const [draft, setDraft] = useState(initial);
@@ -126,6 +129,16 @@ function CalendarEditor({
           <textarea id="cal-note" className="form-control form-control-sm" rows={2} value={draft.note} onChange={set("note")} />
         </AdminField>
       </AdminFieldGrid>
+      {showBoardNotes && item && item.boardNotes.length > 0 ? (
+        <div className="small mt-2">
+          <div className="text-muted">Board notes</div>
+          <ul className="mb-0 ps-3">
+            {item.boardNotes.map((entry) => (
+              <li key={`${entry.at}:${entry.by}:${entry.text}`}>{formatAddedBy(entry.by)}: {entry.text}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {item?.source ? <p className="small text-muted mb-0 mt-2">Source: {item.source}</p> : null}
     </AdminEditorPanel>
   );
@@ -154,16 +167,25 @@ export function BoardCalendarSection() {
   const groups = groupCalendarItems(items, show);
   const openId = expanded.expandedId;
   const editing = openId && openId !== DRAFT_RECORD_ID ? items.find((item) => item.itemId === openId) ?? data?.items.find((item) => item.itemId === openId) ?? null : null;
+  const linked = openId && openId !== DRAFT_RECORD_ID ? data?.items.find((item) => item.itemId === openId) ?? null : null;
+  useHydrateExpandedRecord({
+    expandedId: openId,
+    recordsReady: calendar.list.isSuccess,
+    record: linked,
+    apply: () => undefined,
+    onMissing: () => expanded.request(null, false),
+  });
 
   function tick(item: CalendarItem) {
-    const occurrence = item.status === "done" && item.repeat === "none" ? "undo" : "done";
+    if (item.status === "dismissed") return;
+    const occurrence = item.status === "done" ? "undo" : "done";
     calendar.update.mutate({ itemId: item.itemId, body: { occurrence, expectedDueDate: item.dueDate } });
   }
 
   function save(draft: CalendarDraft) {
     if (editing) {
       calendar.update.mutate(
-        { itemId: editing.itemId, body: draft },
+        { itemId: editing.itemId, body: { ...draft, expectedDueDate: editing.dueDate } },
         { onSuccess: () => { setDirty(false); expanded.request(null, false); } },
       );
       return;
@@ -250,6 +272,7 @@ export function BoardCalendarSection() {
               saving={calendar.create.isPending}
               error={message(calendar.create.error)}
               onSave={save}
+              onDirty={setDirty}
             />
           ) : null}
         </AdminDataTable>
@@ -332,7 +355,7 @@ function GroupRows({
 (GroupRows as { recordGroup?: boolean }).recordGroup = true;
 
 function DraftCalendarRow({
-  duplicate, today, categories, saving, error, onSave,
+  duplicate, today, categories, saving, error, onSave, onDirty,
 }: {
   readonly duplicate: CalendarItem | null;
   readonly today: string;
@@ -340,6 +363,7 @@ function DraftCalendarRow({
   readonly saving: boolean;
   readonly error: string | null;
   readonly onSave: (draft: CalendarDraft) => void;
+  readonly onDirty: (dirty: boolean) => void;
 }) {
   return (
     <tbody className="admin-record-group">
@@ -354,6 +378,7 @@ function DraftCalendarRow({
               saving={saving}
               error={error}
               onSave={onSave}
+              onDirty={onDirty}
             />
           </div></div>
         </td>
@@ -385,13 +410,25 @@ function CalendarRow({
 }) {
   return (
     <tbody className="admin-record-group">
-      <tr className={expanded ? "admin-expand-summary admin-row-framed" : "admin-expand-summary"} tabIndex={0} aria-expanded={expanded} onClick={onToggle} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onToggle(); } }}>
+      <tr
+        className={expanded ? "admin-expand-summary admin-row-framed" : "admin-expand-summary"}
+        tabIndex={0}
+        aria-expanded={expanded}
+        onClick={onToggle}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          onToggle();
+        }}
+      >
         <AdminCell column="tick">
           <button
             type="button"
             className={`btn btn-sm ${item.status === "done" ? "btn-success" : "btn-outline-secondary"}`}
             aria-pressed={item.status === "done"}
             aria-label={`Done: ${item.title}`}
+            disabled={item.status === "dismissed"}
             onClick={(event) => { event.stopPropagation(); onTick(); }}
           >
             <i className="bi bi-check-lg" aria-hidden="true" />
@@ -407,7 +444,7 @@ function CalendarRow({
         <AdminCell column="ops">
           <AdminRowActions
             actions={[
-              { id: "skip", label: "Skip this time", iconClassName: "bi bi-skip-forward", onClick: onSkip, hidden: item.repeat === "none" },
+              { id: "skip", label: "Skip this time", iconClassName: "bi bi-skip-forward", onClick: onSkip, hidden: item.repeat === "none" || item.status !== "open" },
               { id: "undo", label: "Undo last tick", iconClassName: "bi bi-arrow-counterclockwise", onClick: onUndo, hidden: item.history.length === 0 && item.status !== "done" },
               { id: "dismiss", label: "Dismiss", iconClassName: "bi bi-x-circle", onClick: onDismiss, hidden: item.status !== "open" },
               { id: "reopen", label: "Reopen", iconClassName: "bi bi-arrow-repeat", onClick: onReopen, hidden: item.status === "open" },
@@ -431,6 +468,7 @@ function CalendarRow({
                   error={error}
                   onSave={onSave}
                   onDirty={onDirty}
+                  showBoardNotes
                 />
               </div>
             </div>

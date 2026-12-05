@@ -18,6 +18,8 @@ MAX_TITLE = 140
 MAX_DETAIL = 2000
 MAX_SOURCE = 200
 MAX_NOTE = BOARD_MAX_ACTION_NOTE_LEN
+MAX_BOARD_NOTE = 600
+MAX_BOARD_NOTES = 20
 MAX_MINUTES = 600
 MAX_HISTORY = 20
 MIN_YEAR = 2026
@@ -42,7 +44,13 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
-PHONE_RE = re.compile(r"(?<![\d-])\+?\d{8,15}(?![\d-])|(?<!\d)\d{4} \d{4}(?!\d)")
+# A phone is a plus number, a local 8-digit number (optional 852), or two groups of four.
+# A year range such as 2026 2027, or a longer reference number, is not a phone.
+PHONE_RE = re.compile(
+    r"(?<![\d-])\+\d{8,15}(?![\d-])"
+    r"|(?<![\d-])(?:852)?(?!(?:19|20)\d{6})[2-9]\d{7}(?![\d-])"
+    r"|(?<!\d)(?!(?:19|20)\d{2} )\d{4} \d{4}(?!\d)"
+)
 CONTACT_MESSAGE = "Leave email addresses and phone numbers out. Name the organisation or the place."
 RESERVED_IDS = frozenset({"seed"})
 
@@ -83,6 +91,10 @@ def reject_unknown(body: dict[str, Any], allowed: frozenset[str]) -> None:
 
 def has_contact(value: str) -> bool:
     return EMAIL_RE.search(value) is not None or PHONE_RE.search(value) is not None
+
+
+def checked_note(text: str, *, limit: int = MAX_NOTE) -> str:
+    return _text({"note": text}, "note", limit=limit)
 
 
 def _text(body: dict[str, Any], key: str, *, limit: int, required: bool = False) -> str:

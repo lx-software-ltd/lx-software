@@ -259,8 +259,10 @@ The daily budget is re-checked before every round.
 `board_calendar_list` is a read on tool id `board`. `board_calendar_add` and
 `board_calendar_update` are writes on the same tool, action class internal.
 Their effective level is the persona's `board` level capped by the global
-mode. A persona can add a note to any row. Only a persona-added row can be
-edited, rescheduled, dismissed, or reopened. The founder ticks a row done.
+mode. A persona can append a board note to any row. Board notes are stored
+apart from the founder's note, and the newest 20 are kept. Only the persona
+who added a row can edit, reschedule, or dismiss it. A persona cannot reopen
+a row the founder ticked off. The founder ticks a row done.
 There is no delete tool.
 
 ### 5.3 Approvals, audit, PII

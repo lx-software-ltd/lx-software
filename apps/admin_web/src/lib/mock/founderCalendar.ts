@@ -20,6 +20,7 @@ function row(partial: Partial<CalendarItem> & Pick<CalendarItem, "itemId" | "tit
     minutes: 0,
     source: "plan",
     note: "",
+    boardNotes: [],
     status: "open",
     addedBy: "seed",
     createdAt: "2026-12-05T00:00:00+08:00",
@@ -40,7 +41,14 @@ export function founderCalendarFixture(now: Date = new Date()): CalendarItem[] {
   return [
     row({ itemId: "vis-old-posts", title: "Delete the 41 old posts", dueDate: addCalendarDays(today, -1), category: "publish", minutes: 20 }, today),
     row({ itemId: "rt-week-posts", title: "Approve the week's posts", dueDate: today, dueKind: "on", category: "approve", minutes: 20, repeat: "weekly", repeatUntil: "2027-09-30" }, today),
-    row({ itemId: "vis-camp-guide", title: "Read the Summer Camp Guide", dueDate: addCalendarDays(today, 40), category: "review", minutes: 30 }, today),
+    row({
+      itemId: "vis-camp-guide",
+      title: "Read the Summer Camp Guide",
+      dueDate: addCalendarDays(today, 40),
+      category: "review",
+      minutes: 30,
+      boardNotes: [{ at: "2026-12-05T01:00:00Z", by: "persona:cmo", text: "The draft is ready." }],
+    }, today),
     row({
       itemId: "stl-done-sample",
       title: "Book the Saturday table",

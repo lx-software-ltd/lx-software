@@ -20,8 +20,15 @@ export type CalendarWriteBody = Partial<CalendarDraft> & {
   readonly minutes?: number | string;
 };
 
-function bodyFor(draft: Partial<CalendarDraft> & { minutes?: number | string }): Record<string, unknown> {
-  const minutes = draft.minutes === "" || draft.minutes === undefined ? undefined : Number(draft.minutes);
+function minutesOf(draft: { minutes?: number | string }): number | undefined {
+  if (draft.minutes === undefined) return undefined;
+  if (draft.minutes === "") return 0;
+  const minutes = typeof draft.minutes === "number" ? draft.minutes : Number(draft.minutes);
+  return Number.isFinite(minutes) ? minutes : undefined;
+}
+
+function bodyFor(draft: CalendarWriteBody): Record<string, unknown> {
+  const minutes = minutesOf(draft);
   return {
     title: draft.title,
     detail: draft.detail,
@@ -33,7 +40,9 @@ function bodyFor(draft: Partial<CalendarDraft> & { minutes?: number | string }):
     repeatUntil: draft.repeat === "none" ? "" : draft.repeatUntil,
     category: draft.category,
     note: draft.note,
-    ...(Number.isFinite(minutes) ? { minutes } : {}),
+    ...(draft.status ? { status: draft.status } : {}),
+    ...(draft.expectedDueDate ? { expectedDueDate: draft.expectedDueDate } : {}),
+    ...(minutes !== undefined ? { minutes } : {}),
   };
 }
 

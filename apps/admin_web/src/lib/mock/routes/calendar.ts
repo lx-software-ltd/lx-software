@@ -65,6 +65,7 @@ export function handleCalendarCreate(ctx: MockCtx): Response | null {
     minutes: Number(body.minutes ?? 0) || 0,
     source: "",
     note: String(body.note ?? ""),
+    boardNotes: [],
     status: "open",
     addedBy: "owner",
     createdAt: new Date().toISOString(),
@@ -103,6 +104,9 @@ export function handleCalendarItem(ctx: MockCtx): Response | null {
   if (!current) return json({ message: "Activity not found" }, 404);
   const today = todayHkt();
   let next = { ...current, updatedAt: new Date().toISOString(), updatedBy: "owner" };
+  if (typeof body.expectedDueDate === "string" && body.expectedDueDate && body.expectedDueDate !== current.dueDate) {
+    return json({ message: "This activity moved. Refresh and try again." }, 409);
+  }
   if (body.occurrence === "done" || body.occurrence === "skip" || body.occurrence === "undo") {
     next = applyCalendarOccurrence(next, body.occurrence, today);
   } else {
@@ -115,6 +119,7 @@ export function handleCalendarItem(ctx: MockCtx): Response | null {
       dueKind: body.dueKind === "on" || body.dueKind === "by" ? body.dueKind : next.dueKind,
       note: typeof body.note === "string" ? body.note : next.note,
       category: typeof body.category === "string" ? body.category : next.category,
+      minutes: "minutes" in body ? Number(body.minutes) || 0 : next.minutes,
       status: body.status === "done" || body.status === "open" || body.status === "dismissed" ? body.status : next.status,
     };
   }

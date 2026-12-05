@@ -11,6 +11,8 @@ from board_calendar_rules import (
     CONTACT_MESSAGE,
     CREATE_FIELDS,
     DUE_KINDS,
+    MAX_BOARD_NOTE,
+    MAX_BOARD_NOTES,
     MAX_DETAIL,
     MAX_HISTORY,
     MAX_ITEMS,
@@ -26,6 +28,7 @@ from board_calendar_rules import (
     bucket_for,
     check_item_id,
     checked_item,
+    checked_note,
     monday_of,
     parse_date,
     reject_unknown,
@@ -78,6 +81,11 @@ def _blank(item: dict[str, Any]) -> dict[str, Any]:
         "doneAt": str(item.get("doneAt") or ""),
         "doneBy": str(item.get("doneBy") or ""),
         "history": [dict(row) for row in item.get("history") or [] if isinstance(row, dict)],
+        "boardNotes": [
+            {"at": str(row.get("at") or ""), "by": str(row.get("by") or ""), "text": str(row.get("text") or "")}
+            for row in item.get("boardNotes") or []
+            if isinstance(row, dict)
+        ],
     }
     return out
 
@@ -90,7 +98,7 @@ def _stored(item: dict[str, Any]) -> dict[str, Any]:
             continue
         if key == "minutes" and not value:
             continue
-        if key == "history" and not value:
+        if key in ("history", "boardNotes") and not value:
             continue
         if key == "repeatDay" and not value:
             continue
@@ -279,6 +287,10 @@ def _remember(item: dict[str, Any], occurrence: str, outcome: str, actor: str) -
 def _apply_occurrence(item: dict[str, Any], occurrence: str, actor: str, today: date) -> None:
     if occurrence not in ("done", "skip", "undo"):
         raise CalendarError(400, "occurrence must be done, skip or undo")
+    if item["status"] == "dismissed" and occurrence in ("done", "skip"):
+        raise CalendarError(400, "This activity is dismissed. Reopen it before ticking an occurrence.")
+    if item["repeat"] != "none" and item["status"] == "done" and occurrence in ("done", "skip"):
+        raise CalendarError(400, "This series has ended. Undo the last tick to bring it back.")
     if item["repeat"] == "none":
         if occurrence == "skip":
             raise CalendarError(400, "This activity does not repeat. Dismiss it if you will not do it.")
@@ -366,12 +378,33 @@ def update_item(
         if key in body:
             merged_body[key] = body[key]
     fields = checked_item(merged_body, item_id=item_id)
+    if (
+        fields["repeat"] == "monthly"
+        and current["repeat"] == "monthly"
+        and fields["dueDate"] == current["dueDate"]
+        and int(current["repeatDay"] or 0)
+    ):
+        fields["repeatDay"] = int(current["repeatDay"])
     current.update(fields)
     if "status" in body:
         _apply_status(current, str(body.get("status") or ""), actor)
     _touch(current, actor)
     _put(table, current)
     return _with_bucket(current, day)
+
+
+def append_board_note(table: Any, item_id: str, text: str, *, actor: str) -> dict[str, Any]:
+    """Append a persona note. The founder's note stays as they left it."""
+    current = get_item(table, item_id)
+    if current is None:
+        raise CalendarError(404, "Activity not found")
+    note = checked_note(text, limit=MAX_BOARD_NOTE)
+    if not note:
+        raise CalendarError(400, "note must not be empty")
+    current["boardNotes"] = [*current["boardNotes"], {"at": now_iso(), "by": actor, "text": note}][-MAX_BOARD_NOTES:]
+    _touch(current, actor)
+    _put(table, current)
+    return _with_bucket(current, date.fromisoformat(today_hkt()))
 
 
 def delete_item(table: Any, item_id: str) -> None:

@@ -53,6 +53,28 @@ class CalendarHttpTests(BoardTestCase):
         )
         self.assertEqual(status, 400)
         self.assertEqual(body["message"], CONTACT_MESSAGE)
+        status, body = self.call(
+            "/v1/admin/siutindei/board/calendar", "POST", _body(detail="Call 91234567 about the table")
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["message"], CONTACT_MESSAGE)
+        status, body = self.call(
+            "/v1/admin/siutindei/board/calendar", "POST", _body(detail="Call 85291234567 about the table")
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["message"], CONTACT_MESSAGE)
+        status, made = self.call(
+            "/v1/admin/siutindei/board/calendar", "POST", _body(title="Review the 2026 2027 school year plan")
+        )
+        self.assertEqual(status, 201, msg=made)
+        status, made = self.call(
+            "/v1/admin/siutindei/board/calendar", "POST", _body(title="Reference 20262027 in the pack")
+        )
+        self.assertEqual(status, 201, msg=made)
+        status, made = self.call(
+            "/v1/admin/siutindei/board/calendar", "POST", _body(detail="The batch number is 123456789 today")
+        )
+        self.assertEqual(status, 201, msg=made)
         status, body = self.call("/v1/admin/siutindei/board/calendar", "POST", _body(dueDate="05/12/2026"))
         self.assertEqual(status, 400)
         self.assertIn("dueDate", body["message"])
@@ -121,6 +143,90 @@ class CalendarHttpTests(BoardTestCase):
         self.assertEqual(status, 200, msg=moved)
         self.assertEqual(moved["item"]["dueDate"], "2027-03-31")
         self.assertEqual(moved["item"]["repeatDay"], 31)
+
+    def test_a_note_keeps_the_monthly_day_and_a_new_date_sets_it(self) -> None:
+        with patch("board_calendar.today_hkt", return_value="2027-02-01"):
+            _, made = self.call(
+                "/v1/admin/siutindei/board/calendar",
+                "POST",
+                _body(dueDate="2027-01-31", repeat="monthly", repeatUntil="2027-12-31"),
+            )
+            item_id = made["item"]["itemId"]
+            _, moved = self.call(
+                f"/v1/admin/siutindei/board/calendar/{item_id}",
+                "PUT",
+                {"occurrence": "done", "expectedDueDate": "2027-01-31"},
+            )
+            self.assertEqual(moved["item"]["dueDate"], "2027-02-28")
+            self.assertEqual(moved["item"]["repeatDay"], 31)
+            status, noted = self.call(
+                f"/v1/admin/siutindei/board/calendar/{item_id}",
+                "PUT",
+                {"note": "Booked the room.", "expectedDueDate": "2027-02-28"},
+            )
+            self.assertEqual(status, 200, msg=noted)
+            self.assertEqual(noted["item"]["dueDate"], "2027-02-28")
+            self.assertEqual(noted["item"]["repeatDay"], 31)
+            self.assertEqual(noted["item"]["note"], "Booked the room.")
+        with patch("board_calendar.today_hkt", return_value="2027-03-01"):
+            status, nxt = self.call(
+                f"/v1/admin/siutindei/board/calendar/{item_id}",
+                "PUT",
+                {"occurrence": "done", "expectedDueDate": "2027-02-28"},
+            )
+        self.assertEqual(status, 200, msg=nxt)
+        self.assertEqual(nxt["item"]["dueDate"], "2027-03-31")
+        status, shifted = self.call(
+            f"/v1/admin/siutindei/board/calendar/{item_id}",
+            "PUT",
+            {"dueDate": "2027-04-15", "expectedDueDate": "2027-03-31"},
+        )
+        self.assertEqual(status, 200, msg=shifted)
+        self.assertEqual(shifted["item"]["repeatDay"], 15)
+        self.assertEqual(shifted["item"]["dueDate"], "2027-04-15")
+
+    def test_a_finished_or_dismissed_row_does_not_tick_again(self) -> None:
+        with patch("board_calendar.today_hkt", return_value="2026-12-06"):
+            _, made = self.call(
+                "/v1/admin/siutindei/board/calendar",
+                "POST",
+                _body(dueDate="2026-12-06", repeat="weekly", repeatUntil="2026-12-08"),
+            )
+            item_id = made["item"]["itemId"]
+            closed = self.call(f"/v1/admin/siutindei/board/calendar/{item_id}", "PUT", {"occurrence": "done"})
+            self.assertEqual(closed[0], 200, msg=closed[1])
+            status, again = self.call(
+                f"/v1/admin/siutindei/board/calendar/{item_id}",
+                "PUT",
+                {"occurrence": "done", "expectedDueDate": "2026-12-06"},
+            )
+            self.assertEqual(status, 400, msg=again)
+            self.assertIn("ended", again["message"])
+            stored = board_calendar.get_item(board_store.records_table(), item_id)
+            assert stored is not None
+            self.assertEqual(len(stored["history"]), 1)
+            _, other = self.call("/v1/admin/siutindei/board/calendar", "POST", _body(title="One visit to drop"))
+            other_id = other["item"]["itemId"]
+            self.call(f"/v1/admin/siutindei/board/calendar/{other_id}", "PUT", {"status": "dismissed"})
+            status, ticked = self.call(f"/v1/admin/siutindei/board/calendar/{other_id}", "PUT", {"occurrence": "done"})
+        self.assertEqual(status, 400, msg=ticked)
+        self.assertIn("dismissed", ticked["message"])
+        stored = board_calendar.get_item(board_store.records_table(), other_id)
+        assert stored is not None
+        self.assertEqual(stored["status"], "dismissed")
+
+    def test_board_notes_stay_apart_from_the_founder_note(self) -> None:
+        _, made = self.call("/v1/admin/siutindei/board/calendar", "POST", _body(note="Founder wrote this."))
+        item_id = made["item"]["itemId"]
+        for index in range(21):
+            board_calendar.append_board_note(self.table, item_id, f"Note number {index:02d}", actor="persona:cmo")
+        stored = board_calendar.get_item(self.table, item_id)
+        assert stored is not None
+        self.assertEqual(stored["note"], "Founder wrote this.")
+        self.assertEqual(len(stored["boardNotes"]), 20)
+        self.assertEqual(stored["boardNotes"][0]["text"], "Note number 01")
+        self.assertEqual(stored["boardNotes"][-1]["text"], "Note number 20")
+        self.assertEqual(stored["boardNotes"][-1]["by"], "persona:cmo")
 
     def test_repeat_until_closes_the_series_and_done_is_refused(self) -> None:
         with patch("board_calendar.today_hkt", return_value="2026-12-06"):

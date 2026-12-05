@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { adminFetchJson } from "../../lib/apiAdminClient";
 import type { CalendarItem, CalendarList } from "../../lib/boardModel";
 import { BoardCalendarSection } from "./BoardCalendarSection";
@@ -33,15 +33,33 @@ function row(partial: Partial<CalendarItem> & Pick<CalendarItem, "itemId" | "tit
     doneAt: "",
     doneBy: "",
     history: [],
+    boardNotes: [],
     bucket: "later",
     ...partial,
   };
 }
 
 const items: CalendarItem[] = [
-  row({ itemId: "old", title: "Delete the 41 old posts", dueDate: "2026-12-04", bucket: "overdue" }),
+  row({
+    itemId: "old",
+    title: "Delete the 41 old posts",
+    dueDate: "2026-12-04",
+    bucket: "overdue",
+    boardNotes: [{ at: "2026-12-05T01:00:00Z", by: "persona:cmo", text: "The draft is ready." }],
+  }),
   row({ itemId: "week", title: "Approve the week's posts", dueDate: "2026-12-05", dueKind: "on", category: "approve", repeat: "weekly", bucket: "today" }),
   row({ itemId: "done", title: "Book the Saturday table", dueDate: "2026-12-02", status: "done", bucket: "done", category: "event" }),
+  row({
+    itemId: "series",
+    title: "Ended partner meeting",
+    dueDate: "2026-12-01",
+    status: "done",
+    repeat: "monthly",
+    repeatDay: 31,
+    bucket: "done",
+    history: [{ occurrence: "2026-12-01", outcome: "done", at: "t", by: "owner" }],
+  }),
+  row({ itemId: "gone", title: "Dropped visit", dueDate: "2026-12-03", status: "dismissed", bucket: "dismissed" }),
 ];
 
 const list: CalendarList = {
@@ -58,19 +76,37 @@ const list: CalendarList = {
   },
 };
 
-function renderSection() {
+function ActivityProbe() {
+  const [params] = useSearchParams();
+  return <div data-testid="activity">{params.get("activity") ?? ""}</div>;
+}
+
+function renderSection(path = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <BoardCalendarSection />
+        <ActivityProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
+function putBodies(): Record<string, unknown>[] {
+  return vi.mocked(adminFetchJson).mock.calls
+    .filter((call) => (call[1] as RequestInit | undefined)?.method === "PUT")
+    .map((call) => JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>);
+}
+
 describe("BoardCalendarSection", () => {
   beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      this.open = false;
+    };
     vi.mocked(adminFetchJson).mockReset();
     vi.mocked(adminFetchJson).mockImplementation(async (_path, init) => {
       const method = init?.method ?? "GET";
@@ -85,6 +121,7 @@ describe("BoardCalendarSection", () => {
     expect(await screen.findByText("3 planned activities not yet added")).toBeTruthy();
     expect(screen.getByText("Approve the week's posts")).toBeTruthy();
     fireEvent.click(screen.getByText("Delete the 41 old posts"));
+    expect(await screen.findByText("CMO: The draft is ready.")).toBeTruthy();
     const title = await screen.findByLabelText("Title");
     fireEvent.change(title, { target: { value: "Delete the old posts" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -108,5 +145,58 @@ describe("BoardCalendarSection", () => {
       const skip = vi.mocked(adminFetchJson).mock.calls.find((call) => String((call[1] as RequestInit | undefined)?.body).includes("\"skip\""));
       expect(skip).toBeTruthy();
     });
+  });
+
+  it("leaves the row closed when Enter is pressed on the tick button", async () => {
+    renderSection();
+    const tick = await screen.findByRole("button", { name: "Done: Approve the week's posts" });
+    fireEvent.keyDown(tick, { key: "Enter" });
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    const summary = screen.getByText("Delete the 41 old posts").closest("tr");
+    fireEvent.keyDown(summary!, { key: "Enter" });
+    expect(await screen.findByLabelText("Title")).toBeTruthy();
+  });
+
+  it("saves a cleared minute count with the due date the row was opened on", async () => {
+    renderSection();
+    fireEvent.click(await screen.findByText("Delete the 41 old posts"));
+    fireEvent.change(await screen.findByLabelText("Minutes"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const body = putBodies().at(-1);
+      expect(body?.minutes).toBe(0);
+      expect(body?.expectedDueDate).toBe("2026-12-04");
+    });
+  });
+
+  it("asks before discarding a new activity", async () => {
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "New activity" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Call the printer" } });
+    fireEvent.click(screen.getByText("Delete the 41 old posts"));
+    const dialog = screen.getByRole("heading", { name: "Discard unsaved changes?" }).closest("dialog");
+    expect(dialog).toHaveProperty("open", true);
+  });
+
+  it("drops an unknown activity id and keeps a known one", async () => {
+    const missing = renderSection("/?activity=missing");
+    await screen.findByText("Approve the week's posts");
+    await waitFor(() => expect(screen.getByTestId("activity").textContent).toBe(""));
+    missing.unmount();
+    renderSection("/?activity=old");
+    await screen.findByText("CMO: The draft is ready.");
+    expect(screen.getByTestId("activity").textContent).toBe("old");
+  });
+
+  it("undoes a finished series and leaves a dismissed row unticked", async () => {
+    renderSection();
+    await screen.findByText("Approve the week's posts");
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value: "all" } });
+    const dropped = screen.getByRole("button", { name: "Done: Dropped visit" });
+    expect((dropped as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Done: Ended partner meeting" }));
+    await waitFor(() => expect(putBodies().some((body) => body.occurrence === "undo")).toBe(true));
+    fireEvent.click(screen.getAllByText("Dismiss", { selector: "button" })[0]!);
+    await waitFor(() => expect(putBodies().some((body) => body.status === "dismissed")).toBe(true));
   });
 });

@@ -34,6 +34,7 @@ function item(partial: Partial<CalendarItem> & Pick<CalendarItem, "itemId" | "ti
     doneAt: "",
     doneBy: "",
     history: [],
+    boardNotes: [],
     bucket: "later",
     ...partial,
   };
@@ -96,7 +97,36 @@ describe("calendar recurrence", () => {
     const next = qc.getQueryData<CalendarList>(BOARD_CALENDAR_KEY);
     expect(next?.items[0]?.dueDate).toBe("2026-03-31");
     expect(next?.items[0]?.status).toBe("open");
+    expect(next?.items[0]?.bucket).toBe("later");
     expect(applyCalendarOccurrence(row, "done", "2026-03-02").dueDate).toBe("2026-03-31");
+  });
+
+  it("keeps a ticked row in the group its next date belongs to", () => {
+    const weekly = item({
+      itemId: "weekly",
+      title: "Approve the week's posts",
+      dueDate: "2026-12-05",
+      repeat: "weekly",
+      bucket: "today",
+    });
+    expect(applyCalendarOccurrence(weekly, "done", "2026-12-05").bucket).toBe("week");
+    const done = item({
+      itemId: "old",
+      title: "Old posts",
+      dueDate: "2026-12-01",
+      status: "done",
+      bucket: "done",
+    });
+    expect(applyCalendarOccurrence(done, "undo", "2026-12-05").bucket).toBe("overdue");
+    const dismissed = item({
+      itemId: "gone",
+      title: "Dropped visit",
+      dueDate: "2026-12-03",
+      status: "dismissed",
+      repeat: "weekly",
+      bucket: "dismissed",
+    });
+    expect(applyCalendarOccurrence(dismissed, "done", "2026-12-05")).toMatchObject({ status: "dismissed", dueDate: "2026-12-03" });
   });
 });
 

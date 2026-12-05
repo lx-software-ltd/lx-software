@@ -12,6 +12,12 @@ export type CalendarHistoryEntry = {
   readonly by: string;
 };
 
+export type CalendarBoardNote = {
+  readonly at: string;
+  readonly by: string;
+  readonly text: string;
+};
+
 export type CalendarItem = {
   itemId: string;
   title: string;
@@ -36,6 +42,7 @@ export type CalendarItem = {
   doneAt: string;
   doneBy: string;
   history: CalendarHistoryEntry[];
+  boardNotes: CalendarBoardNote[];
   bucket: CalendarBucket;
 };
 
@@ -254,32 +261,38 @@ export function groupCalendarItems(
   })).filter((group) => group.items.length > 0);
 }
 
+function placed(item: CalendarItem, today: string): CalendarItem {
+  return { ...item, bucket: calendarBucket(item, today) };
+}
+
 /** Optimistic tick. The server response replaces it. */
 export function applyCalendarOccurrence(item: CalendarItem, occurrence: "done" | "skip" | "undo", today: string): CalendarItem {
+  if (item.status === "dismissed" && occurrence !== "undo") return item;
+  if (item.status === "done" && occurrence === "done") return applyCalendarOccurrence(item, "undo", today);
   if (item.repeat === "none") {
-    if (occurrence === "undo") {
-      return { ...item, status: "open", bucket: "later", doneAt: "", doneBy: "" };
-    }
-    if (occurrence === "done") return { ...item, status: "done", bucket: "done" };
+    if (occurrence === "undo") return placed({ ...item, status: "open", doneAt: "", doneBy: "" }, today);
+    if (occurrence === "done") return placed({ ...item, status: "done" }, today);
     return item;
   }
   if (occurrence === "undo") {
     const last = item.history[item.history.length - 1];
-    return {
-      ...item,
-      status: "open",
-      dueDate: last?.occurrence || item.dueDate,
-      history: item.history.slice(0, -1),
-      bucket: "later",
-      doneAt: "",
-      doneBy: "",
-    };
+    return placed(
+      {
+        ...item,
+        status: "open",
+        dueDate: last?.occurrence || item.dueDate,
+        history: item.history.slice(0, -1),
+        doneAt: "",
+        doneBy: "",
+      },
+      today,
+    );
   }
   const next = rollCalendarForward(item, today);
   const history = [
     ...item.history,
     { occurrence: item.dueDate, outcome: occurrence === "done" ? "done" as const : "skipped" as const, at: "", by: "" },
-  ];
+  ].slice(-20);
   if (!next) return { ...item, status: "done", bucket: "done", history };
-  return { ...item, dueDate: next, status: "open", history, bucket: "later" };
+  return placed({ ...item, dueDate: next, status: "open", history, doneAt: "", doneBy: "" }, today);
 }
