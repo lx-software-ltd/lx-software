@@ -235,6 +235,12 @@ checks the footer of every template before the first send.
 | Neighbourhood parent editors | build | Two volunteer parents per cluster who check listings and forward the list. They are how the 50% verified rule is met outside Stanley. Thanked by first name on the area page if they wish. |
 | "Mark our homework" | now | Already in the Stanley campaign. Repeat in each cluster's opening fortnight. |
 
+Each group and forum, with the rule it publishes, is in
+`2026-12-free-reach-plan.md` §4.1. That document corrects two rows
+here: forums are open now for answers and never for an announcement, and
+Hong Kong Moms sells its business posts, so it is for member answers
+only.
+
 ### 5.4 Our own social accounts
 
 | Channel | Verdict | Exactly how |
@@ -283,6 +289,13 @@ one at a time, starting with the one most likely to say yes.
 No payment for coverage. Advertorials are paid advertising under the
 3 December directive.
 
+The outlet list above was checked on 5 December 2026 and four names in
+it are out of date: Localiiz is inactive, the Southside print magazine
+appears to have stopped, 親子頭條 is now MamiDaily's own section, and
+Baby Kingdom has the same owner as MamiDaily. The corrected list, with
+the tip line each outlet publishes and the order to write to them, is in
+`2026-12-free-reach-plan.md` §2 and §4.2.
+
 ### 5.7 Partnerships
 
 | Partner | Verdict | Exactly how |
@@ -296,6 +309,10 @@ No payment for coverage. Advertorials are paid advertising under the
 | Relocation agents, serviced apartments, newcomer groups | later | A "new to the neighbourhood" page per cluster. Useful to them, a link for us. April. |
 | Churches and community halls | later | Same counter card. Ask in person. |
 | Public bodies (LCSD, libraries, District Offices) | no | Excluded by the outreach rules. We use their open data and credit it. |
+
+A gathering for Stanley's small organisers, with a local non-profit as
+host, is set out in `2026-12-stanley-gathering.md`. It is an idea until
+the founder decides on 31 January 2027.
 
 ### 5.8 On the street
 
