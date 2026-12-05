@@ -552,7 +552,7 @@ class ReviewCompileTests(BoardTestCase):
     def test_future_and_contact_wording_is_not_a_send_claim(self) -> None:
         import board_review_claims
 
-        task = {"taskId": "t-plan", "summary": "Items will be published next week"}
+        task: dict[str, Any] = {"taskId": "t-plan", "summary": "Items will be published next week"}
         self.assertEqual(board_review_claims.mismatch(self.table, task, "Record the published contact."), "")
         task["summary"] = "Sent the pack"
         self.assertIn("mail_send", board_review_claims.mismatch(self.table, task, ""))

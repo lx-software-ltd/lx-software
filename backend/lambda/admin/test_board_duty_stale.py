@@ -47,9 +47,13 @@ class StaleDutyTests(BoardTestCase):
             },
         )
         self.assertEqual(board_duty_stale.close_stale(self.table), 1)
-        self.assertEqual(board_store.get_task(self.table, "old-duty")["status"], "cancelled")
-        self.assertEqual(board_store.get_task(self.table, "collision")["status"], "needs_owner")
-        self.assertEqual(board_store.get_task(self.table, "owner-task")["status"], "needs_owner")
+        closed = board_store.get_task(self.table, "old-duty")
+        kept = board_store.get_task(self.table, "collision")
+        owner = board_store.get_task(self.table, "owner-task")
+        assert closed is not None and kept is not None and owner is not None
+        self.assertEqual(closed["status"], "cancelled")
+        self.assertEqual(kept["status"], "needs_owner")
+        self.assertEqual(owner["status"], "needs_owner")
         self.assertEqual(board_duty_stale.closed_today(self.table), 1)
         pack = board_review.headline_pack(self.table, board_store.load_settings(self.table), board_hk.today_hkt())
         self.assertEqual(pack["market"]["staleDutiesClosed"], 1)
