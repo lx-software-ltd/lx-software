@@ -36,7 +36,7 @@ FINANCE_LOCAL_PARTS = frozenset({"finance", "billing"})
 LATIN_WORD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 '\-]{0,80}$")
 
 
-def archive_reason(thread: dict[str, Any], message: dict[str, Any]) -> str:
+def archive_reason(thread: dict[str, Any], message: dict[str, Any], settings: dict[str, Any] | None = None) -> str:
     """Second-pass skip list for inbound mail that needs no staff reply.
 
     Ingest already marks Auto-Submitted / List-Unsubscribe / noreply as bulk.
@@ -52,7 +52,7 @@ def archive_reason(thread: dict[str, Any], message: dict[str, Any]) -> str:
     if message.get("listUnsubscribe") or headers.get("List-Unsubscribe"):
         return "list-unsubscribe"
     sender = str((message.get("from") or {}).get("address") or message.get("from") or "")
-    ignored = board_inbound_ignore.match_email(sender)
+    ignored = board_inbound_ignore.match_email(sender, settings=settings)
     if ignored:
         return board_inbound_ignore.reason_for(ignored)
     local = sender.split("@", 1)[0].strip().lower()
@@ -114,7 +114,7 @@ def on_mail_ingested(
     if message.get("skipTriage") or message.get("bulk"):
         _archive_mail(table, thread, message, "bulk")
         return None
-    archived_reason = archive_reason(thread, message)
+    archived_reason = archive_reason(thread, message, settings)
     if archived_reason:
         _archive_mail(table, thread, message, archived_reason)
         return None

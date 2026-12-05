@@ -37,7 +37,9 @@ class DelegateTests(BoardTestCase):
             self.table,
             {"approvalId": "a1", "status": "pending", "op": "meta_propose_post", "arguments": {}, "personaId": "cmo"},
         )
-        board_store.put_task(self.table, {"taskId": "t1", "status": "needs_owner", "assignee": "prospector", "brief": "parked"})
+        board_store.put_task(
+            self.table, {"taskId": "t1", "status": "needs_owner", "assignee": "prospector", "brief": "parked"}
+        )
 
     def test_apikey_reject_needs_a_note_and_is_recorded(self) -> None:
         status, body = _call("/siutindei/board/approvals/a1/reject", "POST", {}, "apikey:k1")
@@ -117,6 +119,14 @@ class DelegateTests(BoardTestCase):
         self.assertFalse(board_store.load_settings(self.table)["catalog"]["autoImport"])
         self.assertEqual(board_store.load_settings(self.table)["boundaries"]["outreach"]["dailyCap"], cap)
 
+    def test_qualified_per_week_zero_is_accepted(self) -> None:
+        status, body = _call("/siutindei/board/settings/focus", "POST", {"qualifiedPerWeek": 0}, "apikey:k1")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["focus"]["qualifiedPerWeek"], 0)
+        import board_targets
+
+        self.assertEqual(board_targets.weekly_target(board_store.load_settings(self.table)), 0)
+
     def test_delegate_identifiers_avoid_the_credential_spelling(self) -> None:
         """No identifier here spells ``apikey`` or ``api_key``.
 
@@ -138,9 +148,7 @@ class DelegateTests(BoardTestCase):
         self.assertEqual(bad, [])
 
     def test_owner_can_set_focus_too(self) -> None:
-        status, body = _call(
-            "/siutindei/board/settings/focus", "POST", {"microBatchEnabled": False}, "admin-sub"
-        )
+        status, body = _call("/siutindei/board/settings/focus", "POST", {"microBatchEnabled": False}, "admin-sub")
         self.assertEqual(status, 200)
         self.assertFalse(body["focus"]["microBatchEnabled"])
 
@@ -192,6 +200,7 @@ if __name__ == "__main__":
 from typing import TypeVar
 
 _T = TypeVar("_T")
+
 
 def _nn(value: _T | None) -> _T:
     assert value is not None

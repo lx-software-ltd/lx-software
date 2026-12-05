@@ -147,7 +147,9 @@ class CatalogDutyTests(BoardTestCase):
         board_store.save_staff_override(self.table, "content-marketer", {"isActive": True})
         district = BOARD_CATALOG_DISTRICTS[0]
         task = _seed_imported_orgs(self.table, district, ["Quarry Bay Park Playground"])
-        task["importPreview"]["payload"]["organizations"][0]["website"] = "https://www.lcsd.gov.hk/en/facilities/facilitieslist/facilities.php?fid=1"
+        task["importPreview"]["payload"]["organizations"][0]["website"] = (
+            "https://www.lcsd.gov.hk/en/facilities/facilitieslist/facilities.php?fid=1"
+        )
         board_store.put_task(self.table, task)
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
             enrich = board_catalog.create_enrich(self.table, settings)
@@ -246,16 +248,31 @@ class CatalogDutyTests(BoardTestCase):
                     "kind": "catalog-enrich",
                     "id": "catalog-enrich:eastern",
                     "orgNames": ["Quarry Bay Park Playground"],
-                    "orgUrls": [{"name": "Quarry Bay Park Playground", "url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=1"}],
+                    "orgUrls": [
+                        {
+                            "name": "Quarry Bay Park Playground",
+                            "url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=1",
+                        }
+                    ],
                 },
                 created_by="test",
             )
         ctx = type("Ctx", (), {"table": self.table, "task_id": task["taskId"]})()
-        refused = board_research.op_fetch_page(ctx, {"url": "https://www.lcsd.gov.hk/tc/facilities/playgrounds/details.html?fac_id=12345"})
+        refused = board_research.op_fetch_page(
+            ctx, {"url": "https://www.lcsd.gov.hk/tc/facilities/playgrounds/details.html?fac_id=12345"}
+        )
         self.assertIn("not an official page", refused["error"])
-        fetched = board_crawl.FetchResult(200, "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=1", "text/html", "<html>Quarry Bay Park Playground</html>", "abc")
+        fetched = board_crawl.FetchResult(
+            200,
+            "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=1",
+            "text/html",
+            "<html>Quarry Bay Park Playground</html>",
+            "abc",
+        )
         with patch.object(board_crawl, "fetch", return_value=fetched):
-            allowed = board_research.op_fetch_page(ctx, {"url": "https://lcsd.gov.hk/en/facilities/facilities.php?fid=1"})
+            allowed = board_research.op_fetch_page(
+                ctx, {"url": "https://lcsd.gov.hk/en/facilities/facilities.php?fid=1"}
+            )
         self.assertNotIn("error", allowed)
         self.assertIn("Quarry Bay", allowed["text"])
 
@@ -280,8 +297,12 @@ class CatalogDutyTests(BoardTestCase):
                 created_by="test",
             )
         ctx = type("Ctx", (), {"table": self.table, "task_id": task["taskId"]})()
-        empty = board_crawl.FetchResult(200, "https://www.lcsd.gov.hk/missing", "text/html", "<html>Facility not found</html>", "abc")
-        named = board_crawl.FetchResult(200, "https://www.lcsd.gov.hk/park", "text/html", "<html>Quarry Bay Park Playground hours</html>", "def")
+        empty = board_crawl.FetchResult(
+            200, "https://www.lcsd.gov.hk/missing", "text/html", "<html>Facility not found</html>", "abc"
+        )
+        named = board_crawl.FetchResult(
+            200, "https://www.lcsd.gov.hk/park", "text/html", "<html>Quarry Bay Park Playground hours</html>", "def"
+        )
         with patch.object(board_crawl, "fetch", return_value=empty):
             refused = board_research.op_fetch_page(ctx, {"url": "https://www.lcsd.gov.hk/missing"})
         self.assertIn("does not mention", refused["error"])
@@ -355,9 +376,7 @@ class CatalogDutyTests(BoardTestCase):
             for task in first:
                 if (task.get("eventRef") or {}).get("kind") == "catalog-micro-batch":
                     task["status"] = "delivered"
-                    task["importPreview"] = {
-                        "payload": {"organizations": [{"name": "Quarry Bay Park Playground"}]}
-                    }
+                    task["importPreview"] = {"payload": {"organizations": [{"name": "Quarry Bay Park Playground"}]}}
                     board_store.put_task(self.table, task)
             second = board_duties.run_due(self.table, settings, now=enrich_slot)
         self.assertTrue(any((t.get("eventRef") or {}).get("kind") == "catalog-micro-batch" for t in first))
@@ -519,9 +538,7 @@ class CatalogDutyTests(BoardTestCase):
         settings = _enable(self.table)
         task = {"eventRef": {"kind": "catalog-micro-batch", "district": "Eastern"}}
         sheet = {
-            "organisations": [
-                {"name_en": "Kidz Club", "type": "class", "official_url": "https://kidzclub.example"}
-            ]
+            "organisations": [{"name_en": "Kidz Club", "type": "class", "official_url": "https://kidzclub.example"}]
         }
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
             created = board_catalog.handoff_commercial_providers(self.table, settings, task, sheet)
@@ -616,14 +633,18 @@ class CatalogDutyTests(BoardTestCase):
         with patch.object(
             board_crawl,
             "fetch",
-            return_value=board_crawl.FetchResult(404, "https://www.lcsd.gov.hk/x", "text/html", "<html>missing</html>", "x"),
+            return_value=board_crawl.FetchResult(
+                404, "https://www.lcsd.gov.hk/x", "text/html", "<html>missing</html>", "x"
+            ),
         ):
             missing = board_research.op_fetch_page(ctx, {"url": "https://www.lcsd.gov.hk/missing"})
         self.assertIn("HTTP 404", missing["error"])
         with patch.object(
             board_crawl,
             "fetch",
-            return_value=board_crawl.FetchResult(200, "https://www.lcsd.gov.hk/empty", "text/html", "<html>   </html>", "e"),
+            return_value=board_crawl.FetchResult(
+                200, "https://www.lcsd.gov.hk/empty", "text/html", "<html>   </html>", "e"
+            ),
         ):
             empty = board_research.op_fetch_page(ctx, {"url": "https://www.lcsd.gov.hk/empty"})
         self.assertIn("empty", empty["error"].lower())
@@ -634,7 +655,9 @@ class CatalogDutyTests(BoardTestCase):
         with patch.object(
             board_crawl,
             "fetch",
-            return_value=board_crawl.FetchResult(200, "https://www.lcsd.gov.hk/fresh", "text/html", "<html>ok</html>", "f"),
+            return_value=board_crawl.FetchResult(
+                200, "https://www.lcsd.gov.hk/fresh", "text/html", "<html>ok</html>", "f"
+            ),
         ):
             ok = board_research.op_fetch_page(ctx, {"url": "https://www.lcsd.gov.hk/fresh"})
         self.assertNotIn("error", ok)
@@ -717,9 +740,7 @@ class CatalogDutyTests(BoardTestCase):
                 "district": "Eastern",
             },
         )
-        pack = board_context.build_context_pack(
-            self.table, board_store.load_settings(self.table), roster=[]
-        )
+        pack = board_context.build_context_pack(self.table, board_store.load_settings(self.table), roster=[])
         self.assertIn("lcsd", pack["catalog"]["candidates"])
         self.assertTrue(any("importer" in line.lower() for line in pack["catalog"]["built"]))
         self.assertIn("Catalog (already built", pack["text"])
@@ -837,6 +858,118 @@ class CatalogDutyTests(BoardTestCase):
         self.assertTrue(board_catalog_rows.generic_host_root("https://lcsd.gov.hk/"))
         self.assertFalse(board_catalog_rows.generic_host_root("https://www.lcsd.gov.hk/en/parks/qbp.html"))
 
+    def test_cancelled_sheet_is_skipped_and_describe_can_be_paused(self) -> None:
+        district = BOARD_CATALOG_DISTRICTS[0]
+        recent = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "cancelled-sheet",
+                "status": "cancelled",
+                "origin": "duty",
+                "eventRef": {"kind": "catalog-micro-batch", "districtId": district["id"]},
+                "createdAt": recent,
+            },
+        )
+        settings = _enable(self.table)
+        board_store.save_staff_override(self.table, "content-marketer", {"isActive": True})
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
+            created = board_catalog.create_next(self.table, settings)
+        self.assertNotEqual(created["eventRef"]["districtId"], district["id"])
+        settings["catalog"] = board_store.normalize_catalog_config({"enrichEnabled": False, "focusAreas": []})
+        settings = board_store.save_settings(self.table, settings)
+        with self.assertRaises(board_staff.StaffError) as caught:
+            board_catalog.create_enrich(self.table, settings)
+        self.assertIn("catalog enrich paused", str(caught.exception))
+
+    def test_a_cancelled_enrich_blocks_that_district_for_the_cooldown(self) -> None:
+        district = BOARD_CATALOG_DISTRICTS[0]
+        recent = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "cancelled-enrich",
+                "status": "cancelled",
+                "eventRef": {"kind": "catalog-enrich", "districtId": district["id"]},
+                "createdAt": recent,
+            },
+        )
+        self.assertIn(district["id"], board_catalog.enrich_recently_blocked_ids(self.table))
+
+    def test_a_toilet_is_left_out_of_the_describe_list(self) -> None:
+        district = BOARD_CATALOG_DISTRICTS[0]
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "seed-toilet",
+                "status": "delivered",
+                "eventRef": {"kind": "catalog-micro-batch", "districtId": district["id"]},
+                "importPreview": {
+                    "payload": {
+                        "organizations": [
+                            {"name": "Public toilet, Stanley", "official_url": "https://lcsd.example/toilet"},
+                            {"name": "Harbour Club", "official_url": "https://harbour.example/club"},
+                        ]
+                    }
+                },
+                "createdAt": "2026-09-01T00:00:00Z",
+            },
+        )
+        names = [row["name"] for row in board_catalog.imported_orgs(self.table, district["id"], imported_index={})]
+        self.assertEqual(names, ["Harbour Club"])
+
+    def test_a_listed_page_must_mention_the_organisation_on_that_link(self) -> None:
+        import board_crawl
+
+        settings = _enable(self.table)
+        board_store.save_staff_override(self.table, "content-marketer", {"isActive": True})
+        with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
+            task = board_staff.create_task(
+                self.table,
+                settings,
+                assignee="content-marketer",
+                origin="duty",
+                brief="describe",
+                deliverable_type="json",
+                event_ref={
+                    "kind": "catalog-enrich",
+                    "id": "catalog-enrich:southern",
+                    "orgNames": ["Stanley Sports Centre"],
+                    "orgUrls": [
+                        {
+                            "name": "Stanley Sports Centre",
+                            "url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=9",
+                        },
+                        {"url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=8"},
+                    ],
+                },
+                created_by="test",
+            )
+        ctx = type("Ctx", (), {"table": self.table, "task_id": task["taskId"]})()
+        wrong = board_crawl.FetchResult(
+            200,
+            "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=9",
+            "text/html",
+            "<html>Aberdeen Sports Centre</html>",
+            "abc",
+        )
+        with patch.object(board_crawl, "fetch", return_value=wrong):
+            refused = board_research.op_fetch_page(
+                ctx, {"url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=9"}
+            )
+        self.assertIn("does not mention", refused["error"])
+        other = board_crawl.FetchResult(
+            200,
+            "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=8",
+            "text/html",
+            "<html>Aberdeen Sports Centre</html>",
+            "def",
+        )
+        with patch.object(board_crawl, "fetch", return_value=other):
+            allowed = board_research.op_fetch_page(
+                ctx, {"url": "https://www.lcsd.gov.hk/en/facilities/facilities.php?fid=8"}
+            )
+        self.assertNotIn("error", allowed)
 
 
 if __name__ == "__main__":

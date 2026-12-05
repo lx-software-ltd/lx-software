@@ -87,7 +87,49 @@ def entries() -> list[dict[str, Any]]:
     return out
 
 
-def match_email(address: str) -> str:
+def normalize_entries(raw: Any) -> list[dict[str, Any]]:
+    """Settings entries. A bad row is dropped. The static file is separate."""
+    rows = raw if isinstance(raw, list) else []
+    out: list[dict[str, Any]] = []
+    for row in rows[:40]:
+        if not isinstance(row, dict):
+            continue
+        entry_id = str(row.get("id") or "").strip()[:40]
+        if not entry_id:
+            continue
+        out.append(
+            {
+                "id": entry_id,
+                "note": str(row.get("note") or "")[:200],
+                "emails": _clean_list(row.get("emails"), 20),
+                "handles": _clean_list(row.get("handles"), 20),
+                "names": _clean_list(row.get("names"), 20),
+                "phones": _clean_list(row.get("phones"), 20),
+                "senderIds": _clean_list(row.get("senderIds"), 20),
+            }
+        )
+    return out
+
+
+def _clean_list(raw: Any, limit: int) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for item in raw:
+        text = str(item or "").strip()
+        if text and text not in out:
+            out.append(text[:120])
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _rows(settings: dict[str, Any] | None) -> list[dict[str, Any]]:
+    extra = ((settings or {}).get("boundaries") or {}).get("inboundIgnore") if isinstance(settings, dict) else None
+    return [*entries(), *normalize_entries(extra)]
+
+
+def match_email(address: str, settings: dict[str, Any] | None = None) -> str:
     """Return the entry id when ``address`` is ignored, else empty.
 
     An entry may list a full address (``hello@example.com``) or a domain
@@ -100,7 +142,7 @@ def match_email(address: str) -> str:
     _, _, host = email.partition("@")
     if not host:
         return ""
-    for row in entries():
+    for row in _rows(settings):
         for raw in row.get("emails") or []:
             rule = _norm_email(str(raw))
             if not rule:
@@ -118,6 +160,7 @@ def match_meta(
     sender_id: str = "",
     phone: str = "",
     display_name: str = "",
+    settings: dict[str, Any] | None = None,
 ) -> str:
     """Return the entry id when a Meta sender is ignored, else empty.
 
@@ -129,7 +172,7 @@ def match_meta(
     name_key = _norm_name(display_name)
     sender = str(sender_id or "").strip()
     phone_key = _e164(phone)
-    for row in entries():
+    for row in _rows(settings):
         for raw in row.get("handles") or []:
             if handle_key and handle_key == _norm_handle(str(raw)):
                 return str(row["id"])

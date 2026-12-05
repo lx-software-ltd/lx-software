@@ -380,33 +380,25 @@ def _enrich_fetch_rules(ctx: Any, task_id: str) -> dict[str, Any] | None:
     if not isinstance(ref, dict) or str(ref.get("kind") or "") != "catalog-enrich":
         return None
     urls = []
+    pairs = []
     for page in ref.get("orgUrls") or []:
         if isinstance(page, dict):
             url = str(page.get("url") or "").strip()
+            paired = str(page.get("name") or "").strip()
         else:
             url = str(page or "").strip()
+            paired = ""
         if url:
             urls.append(url)
+            if paired:
+                pairs.append((url, paired))
     names = [str(name).strip() for name in (ref.get("orgNames") or []) if str(name or "").strip()]
-    rules = {"urls": urls, "names": names}
+    rules = {"urls": urls, "names": names, "pairs": pairs}
     try:
         ctx._enrich_fetch_rules = rules
     except Exception:
         logging.getLogger(__name__).debug("suppressed", exc_info=True)
     return rules
-
-
-def _page_mentions_org(text: str, names: list[str]) -> bool:
-    blob = str(text or "").casefold()
-    if not blob:
-        return False
-    for name in names:
-        marker = str(name or "").strip()
-        if len(marker) < 3:
-            continue
-        if marker.casefold() in blob:
-            return True
-    return False
 
 
 def _page_error(message: str) -> dict[str, Any]:
@@ -518,6 +510,8 @@ def op_fetch_page(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     )
     if not str(text or "").strip():
         return _page_error("empty page body")
-    if rules and not rules.get("urls") and rules.get("names") and not _page_mentions_org(text, rules["names"]):
-        return _page_error("page does not mention an organisation on this enrich sheet")
+    import board_catalog_pause
+
+    if board_catalog_pause.page_rejected(text, url, rules):
+        return _page_error("page does not mention the organisation on this link")
     return board_crawl.fetched_page_payload(getattr(ctx, "table", None), url, result, text)

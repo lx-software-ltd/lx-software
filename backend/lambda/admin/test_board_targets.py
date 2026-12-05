@@ -59,6 +59,38 @@ class QualifyBriefTests(BoardTestCase):
         self.assertIn("Southern", brief)
         self.assertIn("already in siutindei", brief)
 
+    def test_zero_weekly_target_and_two_short_runs_open_no_qualify_task(self) -> None:
+        bounds = dict(self.settings["boundaries"])
+        outreach = dict(bounds["outreach"])
+        targets = dict(outreach.get("targets") or {})
+        targets["qualifiedPerWeek"] = 0
+        outreach["targets"] = targets
+        bounds["outreach"] = outreach
+        self.settings["boundaries"] = board_store.normalize_boundaries(bounds)
+        self.settings = board_store.save_settings(self.table, self.settings)
+        self.assertEqual(board_targets.prorated_target(self.settings), 0)
+        paused = board_targets.check(self.table, self.settings)
+        self.assertEqual(paused["shortfall"], 0)
+        self.assertEqual(paused["taskIds"], [])
+        self.settings = board_store.load_settings(self.table)
+        self.settings["boundaries"]["outreach"]["targets"]["qualifiedPerWeek"] = 15
+        self.settings = board_store.save_settings(self.table, self.settings)
+        for index in (1, 2):
+            board_store.put_task(
+                self.table,
+                {
+                    "taskId": f"short-{index}",
+                    "status": "cancelled",
+                    "origin": "target",
+                    "eventRef": {"kind": "duty", "id": f"target-qualify:2026-12-0{index}"},
+                    "brief": "The week is still short by 8; this task asks for 4.",
+                    "createdAt": f"2026-12-0{index}T00:00:00Z",
+                },
+            )
+        skipped = board_targets.check(self.table, self.settings)
+        self.assertEqual(skipped["shortfall"], 0)
+        self.assertEqual(skipped["taskIds"], [])
+
     def test_list_filters_district_and_upsert_rejects_a_mismatched_name(self) -> None:
         board_prospects.upsert(self.table, name="South Hall", type="venue", district="Southern")
         board_prospects.upsert(self.table, name="Yuen Hall", type="venue", district="Yuen Long")

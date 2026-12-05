@@ -201,22 +201,24 @@ def run_review(payload: dict[str, Any]) -> None:
         tag="board_staff_review",
     )
     board_store.add_staff_usage_day(table, reviewer_id, {**(completion.usage or {}), "calls": 1})
-    verdict = "return"
-    notes = ""
-    parsed_ok = False
-    try:
-        parsed = json.loads(completion.text or "")
-        raw_verdict = str(parsed.get("verdict") or "").lower()
-        if raw_verdict in ("accept", "return"):
-            verdict = raw_verdict
-            parsed_ok = True
-        notes = str(parsed.get("notes") or "")[:2000]
-    except json.JSONDecodeError:
-        notes = (completion.text or "")[:2000]
-    if not parsed_ok:
-        _log_event("warning", tag="board_staff_review_unparsed", taskId=task_id)
-        verdict = "return"
-    apply_review(table, settings, task, verdict=verdict, notes=notes, by="manager")
+
+    def _again() -> Any:
+        second = board_budget.board_completion(
+            table=table,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            model=model,
+            timeout=60,
+            json_mode=True,
+            temperature=0.2,
+            max_tokens=800,
+            tag="board_staff_review",
+        )
+        board_store.add_staff_usage_day(table, reviewer_id, {**(second.usage or {}), "calls": 1})
+        return second
+
+    import board_staff_review_read
+
+    board_staff_review_read.settle(table, settings, task, raw, completion, _again, apply_review, _log_event)
 
 
 def apply_review(

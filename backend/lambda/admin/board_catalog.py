@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import board_catalog_focus
+import board_catalog_pause
 import board_catalog_rows
 import board_hk
 import board_staff
@@ -168,9 +169,7 @@ def claimed_district_ids(table: Any) -> set[str]:
 
 def focus_targets(settings: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Neighbourhood sheets ahead of the district rotation: one per focus area."""
-    by_name = {
-        str(row.get("name") or ""): row for row in BOARD_CATALOG_DISTRICTS if isinstance(row, dict)
-    }
+    by_name = {str(row.get("name") or ""): row for row in BOARD_CATALOG_DISTRICTS if isinstance(row, dict)}
     out: list[dict[str, Any]] = []
     for area in board_catalog_focus.focus_areas(settings):
         row = by_name.get(str(area.get("district") or ""))
@@ -249,12 +248,14 @@ def next_district(
         if low > BOARD_CATALOG_MAX_LOW_COMPLETENESS:
             return None
     claimed = claimed_district_ids(table)
+    held = board_catalog_pause.held_claims(table)
     for row in focus_targets(settings):
-        if claim_id(str(row.get("id") or ""), str(row.get("areaId") or "")) not in claimed:
+        key = claim_id(str(row.get("id") or ""), str(row.get("areaId") or ""))
+        if key not in claimed and key not in held:
             return row
     for row in board_catalog_focus.order_districts(BOARD_CATALOG_DISTRICTS, settings):
         did = str(row.get("id") or "").strip().lower()
-        if did and did not in claimed:
+        if did and did not in claimed and did not in held:
             return row
     return None
 
@@ -360,9 +361,13 @@ def imported_orgs(
     found: list[dict[str, str]] = []
     seen: set[str] = set()
 
-    def add(name: str, url: str) -> None:
+    cap = board_catalog_pause.describe_limit()
+
+    def add(name: str, url: str, address: str = "") -> None:
         cleaned = " ".join(str(name or "").split()).strip()
         if not cleaned or cleaned.casefold() in seen or board_catalog_rows.generic_host_root(url):
+            return
+        if board_catalog_pause.drop_row(cleaned, url, address):
             return
         seen.add(cleaned.casefold())
         found.append({"name": cleaned, "url": _usable_org_url(table, url)})
@@ -378,19 +383,19 @@ def imported_orgs(
             payload = _g if isinstance(_g := preview.get("payload"), dict) else {}
             for org in payload.get("organizations") or []:
                 if isinstance(org, dict):
-                    add(str(org.get("name") or ""), _org_page_url(org))
-    if len(found) >= BOARD_CATALOG_DESCRIBE_BATCH_SIZE:
-        return found[:BOARD_CATALOG_DESCRIBE_BATCH_SIZE]
+                    add(str(org.get("name") or ""), _org_page_url(org), str(org.get("address") or ""))
+    if len(found) >= cap:
+        return found[:cap]
     index = imported_index if imported_index is not None else _index_imported_candidates(table)
     if district_name:
         rows = index.get(board_hk.canonical_district(district_name), [])
     else:
         rows = [item for bucket in index.values() for item in bucket]
     for item in rows:
-        add(item.get("name") or "", item.get("url") or "")
-        if len(found) >= BOARD_CATALOG_DESCRIBE_BATCH_SIZE:
+        add(item.get("name") or "", item.get("url") or "", item.get("address") or "")
+        if len(found) >= cap:
             break
-    return found[:BOARD_CATALOG_DESCRIBE_BATCH_SIZE]
+    return found[:cap]
 
 
 def imported_org_names(table: Any, district_id: str) -> list[str]:
@@ -429,7 +434,7 @@ def _task_when(task: dict[str, Any]):
 def enrich_recently_blocked_ids(table: Any, *, hours: int = ENRICH_COOLDOWN_HOURS) -> set[str]:
     cutoff = board_hk.now_hkt() - timedelta(hours=max(1, int(hours)))
     found: set[str] = set()
-    for status in ("failed", "needs_owner", "awaiting_import"):
+    for status in ("failed", "needs_owner", "awaiting_import", "cancelled"):
         for task in board_store.list_tasks(table, status, limit=200):
             ref = task.get("eventRef") or {}
             if str(ref.get("kind") or "") != CATALOG_ENRICH_KIND:
@@ -442,17 +447,7 @@ def enrich_recently_blocked_ids(table: Any, *, hours: int = ENRICH_COOLDOWN_HOUR
 
 
 def enrich_failed_count(table: Any, district_id: str) -> int:
-    did = str(district_id or "").strip().lower()
-    n = 0
-    for status in ("failed", "needs_owner"):
-        for task in board_store.list_tasks(table, status, limit=200):
-            ref = task.get("eventRef") or {}
-            if str(ref.get("kind") or "") != CATALOG_ENRICH_KIND:
-                continue
-            if _task_district_id(task) != did:
-                continue
-            n += 1
-    return n
+    return board_catalog_pause.failed_count(table, district_id)
 
 
 def next_enrich_district(
@@ -497,14 +492,10 @@ def create_next(table: Any, settings: dict[str, Any], *, created_by: str = "boar
     if not micro_batch_enabled(settings):
         raise board_staff.StaffError("catalog micro-batch paused")
     if board_catalog_import.at_awaiting_cap(table):
-        raise board_staff.StaffError(
-            f"catalog awaiting_import cap reached ({BOARD_CATALOG_MAX_AWAITING_IMPORT})"
-        )
+        raise board_staff.StaffError(f"catalog awaiting_import cap reached ({BOARD_CATALOG_MAX_AWAITING_IMPORT})")
     low = low_completeness_imported_count(table)
     if low > BOARD_CATALOG_MAX_LOW_COMPLETENESS:
-        raise board_staff.StaffError(
-            f"pause new districts: {low} imported districts below 50% completeness"
-        )
+        raise board_staff.StaffError(f"pause new districts: {low} imported districts below 50% completeness")
     district = next_district(table, settings, enforce_completeness_gate=False)
     if not district:
         raise board_staff.StaffError("all catalog districts already have a sheet")
@@ -537,15 +528,14 @@ def create_next(table: Any, settings: dict[str, Any], *, created_by: str = "boar
 def create_enrich(table: Any, settings: dict[str, Any], *, created_by: str = "board_duties") -> dict[str, Any]:
     import board_catalog_import
 
+    if not board_catalog_pause.enrich_enabled(settings):
+        raise board_staff.StaffError("catalog enrich paused")
     if board_catalog_import.at_awaiting_cap(table):
-        raise board_staff.StaffError(
-            f"catalog awaiting_import cap reached ({BOARD_CATALOG_MAX_AWAITING_IMPORT})"
-        )
+        raise board_staff.StaffError(f"catalog awaiting_import cap reached ({BOARD_CATALOG_MAX_AWAITING_IMPORT})")
     parked = parked_enrich_count(table)
     if parked >= BOARD_CATALOG_MAX_AWAITING_IMPORT:
         raise board_staff.StaffError(
-            f"catalog enrich paused: {parked} needs_owner sheets "
-            f"(cap {BOARD_CATALOG_MAX_AWAITING_IMPORT})"
+            f"catalog enrich paused: {parked} needs_owner sheets (cap {BOARD_CATALOG_MAX_AWAITING_IMPORT})"
         )
     index = _index_imported_candidates(table)
     district = next_enrich_district(table, settings, imported_index=index)
