@@ -20,8 +20,9 @@ export function adminColumnPriorityClass(
  * Class for a column definition. The kebab column (`key: "ops"`) stays in the
  * body on phones; its header is omitted so the identifying header can span
  * the table (see `.admin-col-ops` in tables.css). A leading control column
- * (`key: "tick"`) keeps its body cell on phones the same way, without
- * counting as the identifying column.
+ * (`key: "tick"`) keeps its body cell without claiming the identifying slot;
+ * its header stays as a narrow spacer so the Activity label does not collapse
+ * into the tick track.
  */
 export function adminColumnClass(column: {
   readonly key: string;

@@ -27,14 +27,24 @@
   }
 
   /*
-   * Phones show one identifying column. The kebab and a leading control
-   * (tick) stay in the row, but their headers are omitted so the remaining
-   * header can span the table — clipping the last <th> left a blank band
-   * over the operations column.
+   * Phones show one identifying column. Leave table formatting so headers do
+   * not inherit column tracks from display:none cells. The kebab header is
+   * omitted so the identifying header can span; a leading control header
+   * stays as a spacer so Activity keeps the wide column (hiding it pulled
+   * that label into the tick track).
    */
+  .admin-data-table thead {
+    display: block;
+    width: 100%;
+  }
+
   .admin-data-table thead tr {
     display: flex;
     width: 100%;
+  }
+
+  .admin-data-table thead th {
+    overflow-wrap: normal;
   }
 
   .admin-data-table thead th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops):not(.admin-col-control) {
@@ -43,8 +53,15 @@
     min-width: 0;
   }
 
-  .admin-data-table thead th.admin-col-ops,
   .admin-data-table thead th.admin-col-control {
+    display: block;
+    flex: 0 0 2.5rem;
+    width: 2.5rem;
+    max-width: 2.5rem;
+    overflow: hidden;
+  }
+
+  .admin-data-table thead th.admin-col-ops {
     display: none;
   }
 }
