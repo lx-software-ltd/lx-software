@@ -21,8 +21,7 @@ export function adminColumnPriorityClass(
  * body on phones; its header is omitted so the identifying header can span
  * the table (see `.admin-col-ops` in tables.css). A leading control column
  * (`key: "tick"`) keeps its body cell without claiming the identifying slot;
- * its header stays as a narrow spacer so the Activity label does not collapse
- * into the tick track.
+ * its header is omitted on phones like ops so the identifying label can span.
  */
 export function adminColumnClass(column: {
   readonly key: string;

@@ -34,8 +34,8 @@ import {
 
 const COLUMNS = [
   { key: "tick", header: <span className="visually-hidden">Done</span> },
-  { key: "when", header: "When", priority: "secondary" as const },
   { key: "activity", header: "Activity" },
+  { key: "when", header: "When", priority: "secondary" as const },
   { key: "category", header: "Category", priority: "secondary" as const },
   { key: "added", header: "Added by", priority: "secondary" as const },
   { key: "ops", header: <span className="visually-hidden">Operations</span>, className: "text-end" },
@@ -434,13 +434,13 @@ function CalendarRow({
             <i className="bi bi-check-lg" aria-hidden="true" />
           </button>
         </AdminCell>
-        <AdminCell column="when">{formatCalendarWhen(item)}</AdminCell>
         <AdminCell column="activity">
           {item.title}
           <AdminDataTableCellMeta>
             {formatCalendarWhen(item)} · {categoryLabel(item.category)} · {formatAddedBy(item.addedBy)}
           </AdminDataTableCellMeta>
         </AdminCell>
+        <AdminCell column="when">{formatCalendarWhen(item)}</AdminCell>
         <AdminCell column="category">{categoryLabel(item.category)}</AdminCell>
         <AdminCell column="added">{formatAddedBy(item.addedBy)}</AdminCell>
         <AdminCell column="ops">

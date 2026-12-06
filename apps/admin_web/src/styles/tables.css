@@ -27,20 +27,14 @@
   }
 
   /*
-   * Phones show one identifying column. Leave table formatting so headers do
-   * not inherit column tracks from display:none cells. The kebab header is
-   * omitted so the identifying header can span; a leading control header
-   * stays as a spacer so Activity keeps the wide column (hiding it pulled
-   * that label into the tick track).
+   * Phones show one identifying column. Keep thead as table-header-group so
+   * it keeps the table width. Pin the identifying th across the row (flex /
+   * block width:100% both collapsed to content). Omit ops and control
+   * headers; the tick stays in the body.
    */
-  .admin-data-table thead {
-    display: block;
-    width: 100%;
-  }
-
   .admin-data-table thead tr {
-    display: flex;
-    width: 100%;
+    position: relative;
+    height: calc(var(--admin-row-py) * 2 + 1.2em);
   }
 
   .admin-data-table thead th {
@@ -48,20 +42,17 @@
   }
 
   .admin-data-table thead th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops):not(.admin-col-control) {
-    display: block;
-    flex: 1 1 0;
-    min-width: 0;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    width: auto;
+    box-sizing: border-box;
+    z-index: 1;
   }
 
+  .admin-data-table thead th.admin-col-ops,
   .admin-data-table thead th.admin-col-control {
-    display: block;
-    flex: 0 0 2.5rem;
-    width: 2.5rem;
-    max-width: 2.5rem;
-    overflow: hidden;
-  }
-
-  .admin-data-table thead th.admin-col-ops {
     display: none;
   }
 }
@@ -240,6 +231,24 @@ textarea.form-control + .form-text {
 .admin-content:not(:has(.admin-dashboard)) .table:not(.admin-table-compact) > :not(caption) > * > * {
   padding: var(--admin-row-py) var(--admin-cell-px);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+  /*
+   * Beat the shared cell padding rule (the :has(.admin-dashboard) selector
+   * is (0,4,1) inside .admin-content) so the tick column shrinks to the
+   * button. width:0 + nowrap is the shrink-wrap trick; max-width is ignored
+   * on table cells in auto layout.
+   */
+  .admin-content .admin-data-table.table > :not(caption) > * > td.admin-col-control {
+    width: 0;
+    padding-right: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .admin-content .admin-data-table.table > :not(caption) > * > td.admin-col-control + td {
+    padding-left: 0.35rem;
+  }
 }
 
 .admin-data-table thead th,
