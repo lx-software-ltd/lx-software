@@ -31,10 +31,11 @@ export type AdminDataTableColumn = {
    * Mobile-first visibility. `primary` always shows; `secondary` from `md`;
    * `tertiary` from `lg`. Pair hidden values with `AdminDataTableCellMeta`.
    * The operations header is omitted on phones so the remaining header can
-   * span the table; the kebab stays in the row. Later primary columns also
-   * hide unless the table opts out with `admin-table-keep-cols`. Warnings
-   * (stale badges, expiry) and the table's main metric must stay reachable
-   * on phones: repeat them in the meta line.
+   * span the table; the kebab stays in the row. A leading `tick` control
+   * column keeps its body cell the same way without claiming the identifying
+   * slot. Later primary columns also hide unless the table opts out with
+   * `admin-table-keep-cols`. Warnings (stale badges, expiry) and the table's
+   * main metric must stay reachable on phones: repeat them in the meta line.
    */
   readonly priority?: AdminTableColumnPriority;
   /** For sortable tables: maps to `<th aria-sort="…">` when set. */
@@ -233,15 +234,18 @@ function useColumnAlignmentCheck(
         if (col && span === 1) {
           const expected = adminColumnClass(col);
           const hasOps = cell.classList.contains("admin-col-ops");
+          const hasControl = cell.classList.contains("admin-col-control");
           const hasSecondary = cell.classList.contains("admin-col-secondary");
           const hasTertiary = cell.classList.contains("admin-col-tertiary");
           const actual = hasOps
             ? "admin-col-ops"
-            : hasSecondary
-              ? "admin-col-secondary"
-              : hasTertiary
-                ? "admin-col-tertiary"
-                : "";
+            : hasControl
+              ? "admin-col-control"
+              : hasSecondary
+                ? "admin-col-secondary"
+                : hasTertiary
+                  ? "admin-col-tertiary"
+                  : "";
           if (actual !== expected) {
             problems.push(
               `cell ${index} ("${col.key}") has priority class "${actual || "primary"}" but column is "${expected || "primary"}"`,

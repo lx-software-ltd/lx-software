@@ -13,7 +13,9 @@
 }
 
 .admin-data-table th.admin-col-ops,
-.admin-data-table td.admin-col-ops {
+.admin-data-table td.admin-col-ops,
+.admin-data-table th.admin-col-control,
+.admin-data-table td.admin-col-control {
   width: 1%;
   white-space: nowrap;
 }
@@ -25,22 +27,24 @@
   }
 
   /*
-   * Phones show one identifying column. The kebab stays in the row, but its
-   * header is omitted so the remaining header can span the table — clipping
-   * the last <th> left a blank band over the operations column.
+   * Phones show one identifying column. The kebab and a leading control
+   * (tick) stay in the row, but their headers are omitted so the remaining
+   * header can span the table — clipping the last <th> left a blank band
+   * over the operations column.
    */
   .admin-data-table thead tr {
     display: flex;
     width: 100%;
   }
 
-  .admin-data-table thead th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops) {
+  .admin-data-table thead th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops):not(.admin-col-control) {
     display: block;
     flex: 1 1 0;
     min-width: 0;
   }
 
-  .admin-data-table thead th.admin-col-ops {
+  .admin-data-table thead th.admin-col-ops,
+  .admin-data-table thead th.admin-col-control {
     display: none;
   }
 }
@@ -77,10 +81,12 @@
   /*
    * After secondary/tertiary are gone, only the first remaining data column
    * stays visible. Later primaries (usually the metric) hide so the table is
-   * one column plus the kebab; repeat those values with AdminDataTableCellMeta.
+   * one column plus the kebab (and an optional leading control); repeat those
+   * values with AdminDataTableCellMeta. Control and ops cells are excluded so
+   * they do not claim the identifying slot.
    */
-  .admin-data-table:not(.admin-table-keep-cols) thead th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops) ~ th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops),
-  .admin-data-table:not(.admin-table-keep-cols) tbody td:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops) ~ td:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops) {
+  .admin-data-table:not(.admin-table-keep-cols) thead th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops):not(.admin-col-control) ~ th:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops):not(.admin-col-control),
+  .admin-data-table:not(.admin-table-keep-cols) tbody td:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops):not(.admin-col-control) ~ td:not(.admin-col-secondary):not(.admin-col-tertiary):not(.admin-col-ops):not(.admin-col-control) {
     display: none;
   }
 

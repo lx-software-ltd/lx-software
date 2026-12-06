@@ -1,6 +1,7 @@
 export type AdminTableColumnPriority = "primary" | "secondary" | "tertiary";
 
 export const ADMIN_COL_OPS_CLASS = "admin-col-ops";
+export const ADMIN_COL_CONTROL_CLASS = "admin-col-control";
 
 export const ADMIN_COL_PRIORITY_CLASS: Record<AdminTableColumnPriority, string> = {
   primary: "",
@@ -18,12 +19,15 @@ export function adminColumnPriorityClass(
 /**
  * Class for a column definition. The kebab column (`key: "ops"`) stays in the
  * body on phones; its header is omitted so the identifying header can span
- * the table (see `.admin-col-ops` in tables.css).
+ * the table (see `.admin-col-ops` in tables.css). A leading control column
+ * (`key: "tick"`) keeps its body cell on phones the same way, without
+ * counting as the identifying column.
  */
 export function adminColumnClass(column: {
   readonly key: string;
   readonly priority?: AdminTableColumnPriority;
 }): string {
   if (column.key === "ops") return ADMIN_COL_OPS_CLASS;
+  if (column.key === "tick") return ADMIN_COL_CONTROL_CLASS;
   return adminColumnPriorityClass(column.priority);
 }

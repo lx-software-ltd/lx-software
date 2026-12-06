@@ -46,6 +46,28 @@ describe("AdminDataTable", () => {
     expect(screen.getByText("Menu").className).toContain("admin-col-ops");
   });
 
+  it("marks the tick column as a leading control on the header and body cells", () => {
+    render(
+      <AdminDataTable
+        columns={[
+          { key: "tick", header: <span className="visually-hidden">Done</span> },
+          { key: "name", header: "Name" },
+        ]}
+        filterValue=""
+        onFilterChange={() => undefined}
+      >
+        <tr>
+          <AdminCell column="tick">Tick</AdminCell>
+          <AdminCell column="name">Alpha</AdminCell>
+        </tr>
+      </AdminDataTable>,
+    );
+    expect(screen.getByRole("columnheader", { name: "Done" }).className).toContain(
+      "admin-col-control",
+    );
+    expect(screen.getByText("Tick").className).toContain("admin-col-control");
+  });
+
   it("does not render a phone sort control", () => {
     render(
       <AdminDataTable
