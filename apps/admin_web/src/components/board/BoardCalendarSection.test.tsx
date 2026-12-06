@@ -120,6 +120,16 @@ describe("BoardCalendarSection", () => {
     renderSection();
     expect(await screen.findByText("3 planned activities not yet added")).toBeTruthy();
     expect(screen.getByText("Approve the week's posts")).toBeTruthy();
+    expect(screen.getByText(/by Fri 4 Dec · Publish · Plan/)).toBeTruthy();
+    expect(document.querySelector("table.admin-data-table")?.className).not.toContain(
+      "admin-table-keep-cols",
+    );
+    expect(screen.getByRole("columnheader", { name: "When" }).className).toContain(
+      "admin-col-secondary",
+    );
+    expect(screen.getByRole("columnheader", { name: "Done" }).className).toContain(
+      "admin-col-control",
+    );
     fireEvent.click(screen.getByText("Delete the 41 old posts"));
     expect(await screen.findByText("CMO: The draft is ready.")).toBeTruthy();
     const title = await screen.findByLabelText("Title");

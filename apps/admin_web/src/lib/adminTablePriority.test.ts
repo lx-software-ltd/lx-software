@@ -22,6 +22,11 @@ describe("adminColumnClass", () => {
     expect(adminColumnClass({ key: "ops", priority: "secondary" })).toBe("admin-col-ops");
   });
 
+  it("marks the tick column as a leading control so Activity stays the phone identifier", () => {
+    expect(adminColumnClass({ key: "tick" })).toBe("admin-col-control");
+    expect(adminColumnClass({ key: "tick", priority: "secondary" })).toBe("admin-col-control");
+  });
+
   it("keeps priority classes for every other column", () => {
     expect(adminColumnClass({ key: "name" })).toBe("");
     expect(adminColumnClass({ key: "extra", priority: "secondary" })).toBe("admin-col-secondary");

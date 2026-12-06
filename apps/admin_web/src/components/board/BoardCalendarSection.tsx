@@ -34,8 +34,8 @@ import {
 
 const COLUMNS = [
   { key: "tick", header: <span className="visually-hidden">Done</span> },
-  { key: "when", header: "When" },
   { key: "activity", header: "Activity" },
+  { key: "when", header: "When", priority: "secondary" as const },
   { key: "category", header: "Category", priority: "secondary" as const },
   { key: "added", header: "Added by", priority: "secondary" as const },
   { key: "ops", header: <span className="visually-hidden">Operations</span>, className: "text-end" },
@@ -240,7 +240,7 @@ export function BoardCalendarSection() {
           </AdminFilterBar>
         }
       >
-        <AdminDataTable columns={COLUMNS} bare tableClassName="admin-table-keep-cols">
+        <AdminDataTable columns={COLUMNS} bare>
           {calendar.list.isLoading ? <AdminDataTableEmptyRow colSpan={6} message="Loading activities…" /> : null}
           {!calendar.list.isLoading && groups.length === 0 ? <AdminDataTableEmptyRow colSpan={6} message="Nothing due in this view." /> : null}
           {groups.map((group) => (
@@ -434,11 +434,13 @@ function CalendarRow({
             <i className="bi bi-check-lg" aria-hidden="true" />
           </button>
         </AdminCell>
-        <AdminCell column="when">{formatCalendarWhen(item)}</AdminCell>
         <AdminCell column="activity">
           {item.title}
-          <AdminDataTableCellMeta>{categoryLabel(item.category)} · {formatAddedBy(item.addedBy)}</AdminDataTableCellMeta>
+          <AdminDataTableCellMeta>
+            {formatCalendarWhen(item)} · {categoryLabel(item.category)} · {formatAddedBy(item.addedBy)}
+          </AdminDataTableCellMeta>
         </AdminCell>
+        <AdminCell column="when">{formatCalendarWhen(item)}</AdminCell>
         <AdminCell column="category">{categoryLabel(item.category)}</AdminCell>
         <AdminCell column="added">{formatAddedBy(item.addedBy)}</AdminCell>
         <AdminCell column="ops">
