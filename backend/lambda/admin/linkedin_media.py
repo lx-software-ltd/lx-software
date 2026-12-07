@@ -9,6 +9,10 @@ from __future__ import annotations
 GIF_BYTE_MAX = 3_000_000
 VIDEO_BYTE_MAX = 3_000_000
 VIDEO_BYTE_MIN = 75_000
+# LinkedIn publishes at most this many pictures, or one video on its own.
+POST_MEDIA_MAX = 20
+MIXED_MEDIA_ERROR = "LinkedIn takes up to 20 pictures, or one video on its own."
+TOO_MANY_PICTURES_ERROR = "LinkedIn allows 20 pictures on a post."
 # Major brands LinkedIn can play. QuickTime (``qt  ``) and HEVC are not in this set.
 _MP4_BRANDS = frozenset({b"isom", b"iso2", b"mp41", b"mp42", b"avc1", b"M4V "})
 

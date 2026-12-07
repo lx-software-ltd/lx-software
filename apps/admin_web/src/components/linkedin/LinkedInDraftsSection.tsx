@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { LINKEDIN_BYTES_KEY, useLinkedIn } from "../../hooks/useLinkedIn";
-import { adminFetchJson, getAdminApiErrorMessage } from "../../lib/apiAdminClient";
+import { useLinkedIn } from "../../hooks/useLinkedIn";
+import { getAdminApiErrorMessage } from "../../lib/apiAdminClient";
 import { DRAFT_RECORD_ID } from "../../lib/expandedRecord";
 import { fitLinkedInImage, linkedInUploadType } from "../../lib/fitLinkedInImage";
 import { VideoPrepareCancelled } from "../../lib/fitLinkedInVideo";
@@ -12,7 +11,6 @@ import {
   hasBlockingGuardrail,
   hookText,
   IMAGE_SCENE_MAX,
-  LINKEDIN_POST_MEDIA_ACCEPT,
   isLinkedInPostUrl,
   linkedInShareUrl,
   linkedinDraftModel,
@@ -20,6 +18,7 @@ import {
   type LinkedInPost,
   type LinkedInDraftSettings,
 } from "../../lib/linkedinModel";
+import { LinkedInAttachmentGallery, LinkedInAttachmentPicker } from "./LinkedInPostAttachments";
 import {
   AdminCell,
   AdminCreateButton,
@@ -450,6 +449,56 @@ function PostEditor({
   const writerModel = linkedinDraftModel(settings, defaultModel);
   const hook = hookText(body);
   const rest = body.trim().slice(hook.length).trim();
+  const attachFiles = (files: File[]) => {
+    if (!post || pictureBusy) return;
+    setLocalError(null);
+    prepareRef.current?.abort();
+    const controller = new AbortController();
+    prepareRef.current = controller;
+    const many = files.length > 1;
+    setFittingImage(true);
+    void (async () => {
+      try {
+        for (let index = 0; index < files.length; index += 1) {
+          if (controller.signal.aborted) return;
+          const file = files[index];
+          const videoFile = linkedInUploadType(file) === "video";
+          const suffix = many ? ` ${index + 1} of ${files.length}` : "";
+          setFittingLabel(`${videoFile ? "Preparing… 0%" : "Resizing…"}${suffix}`);
+          const fitted = await fitLinkedInImage(
+            file,
+            undefined,
+            videoFile
+              ? {
+                  signal: controller.signal,
+                  onProgress: (fraction) => {
+                    const percent = Math.min(99, Math.round(fraction * 100));
+                    setFittingLabel((current) => {
+                      const next = `Preparing… ${percent}%${suffix}`;
+                      return current === next ? current : next;
+                    });
+                  },
+                }
+              : undefined,
+          );
+          if (controller.signal.aborted) return;
+          await linkedIn.uploadImage.mutateAsync({
+            postId: post.postId,
+            contentType: fitted.contentType,
+            dataBase64: fitted.dataBase64,
+          });
+        }
+      } catch (caught: unknown) {
+        if (controller.signal.aborted || caught instanceof VideoPrepareCancelled) return;
+        setLocalError(errorText(caught) ?? "Could not attach the image.");
+      } finally {
+        if (prepareRef.current === controller) {
+          prepareRef.current = null;
+          setFittingImage(false);
+        }
+      }
+    })();
+  };
   const submitLabel = !post
     ? "Add post"
     : marking
@@ -530,19 +579,18 @@ function PostEditor({
               />
             </AdminField>
             {post ? (
-              <AdminField label="Picture or video" htmlFor={`${formId}-image`}>
+              <AdminField label="Pictures or videos" htmlFor={`${formId}-image`}>
                 {post.image?.status === "pending" ? <p className="small mb-2">Drawing…</p> : null}
                 {post.image?.status === "failed" ? (
                   <p className="small text-danger mb-2">{post.image.error || "The picture failed."}</p>
                 ) : null}
                 {post.imageNote ? <p className="small text-warning mb-2">{post.imageNote}</p> : null}
-                {post.image?.contentType ? (
-                  <PostPicture
-                    postId={post.postId}
-                    alt={post.image.caption || "Draft picture"}
-                    version={`${post.updatedAt ?? ""}:${post.image.status ?? ""}:${post.image.contentType ?? ""}`}
-                  />
-                ) : null}
+                <LinkedInAttachmentGallery
+                  post={post}
+                  onRemove={(mediaId) =>
+                    linkedIn.deleteImage.mutate(mediaId ? { postId: post.postId, mediaId } : post.postId)
+                  }
+                />
                 {settings.imagesEnabled ? (
                   <>
                 <AdminField label="Scene" htmlFor={`${formId}-scene`}>
@@ -628,80 +676,14 @@ function PostEditor({
                 </p>
                   </>
                 ) : null}
-                <input
-                  id={`${formId}-image`}
-                  className="form-control"
-                  type="file"
-                  accept={LINKEDIN_POST_MEDIA_ACCEPT}
+                <LinkedInAttachmentPicker
+                  formId={formId}
                   disabled={pictureBusy}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (!file || pictureBusy) return;
-                    setLocalError(null);
-                    prepareRef.current?.abort();
-                    const controller = new AbortController();
-                    prepareRef.current = controller;
-                    const videoFile = linkedInUploadType(file) === "video";
-                    setFittingLabel(videoFile ? "Preparing… 0%" : "Resizing…");
-                    setFittingImage(true);
-                    void fitLinkedInImage(
-                      file,
-                      undefined,
-                      videoFile
-                        ? {
-                            signal: controller.signal,
-                            onProgress: (fraction) => {
-                              const percent = Math.min(99, Math.round(fraction * 100));
-                              setFittingLabel((current) => {
-                                const next = `Preparing… ${percent}%`;
-                                return current === next ? current : next;
-                              });
-                            },
-                          }
-                        : undefined,
-                    )
-                      .then((fitted) =>
-                        linkedIn.uploadImage.mutateAsync({
-                          postId: post.postId,
-                          contentType: fitted.contentType,
-                          dataBase64: fitted.dataBase64,
-                        }),
-                      )
-                      .catch((caught: unknown) => {
-                        if (controller.signal.aborted || caught instanceof VideoPrepareCancelled) return;
-                        setLocalError(caught instanceof Error ? caught.message : "Could not attach the image.");
-                      })
-                      .finally(() => {
-                        if (prepareRef.current !== controller) return;
-                        prepareRef.current = null;
-                        setFittingImage(false);
-                      });
-                  }}
+                  busyLabel={pictureBusy ? (fittingImage ? fittingLabel : "Uploading…") : ""}
+                  showCancel={fittingImage && fittingLabel.startsWith("Preparing")}
+                  onFiles={attachFiles}
+                  onCancel={() => prepareRef.current?.abort()}
                 />
-                {pictureBusy ? (
-                  <p className="small mb-1">
-                    {fittingImage ? fittingLabel : "Uploading…"}
-                    {fittingImage && fittingLabel.startsWith("Preparing") ? (
-                      <button type="button" className="btn btn-link btn-sm px-2 py-0" onClick={() => prepareRef.current?.abort()}>
-                        Cancel
-                      </button>
-                    ) : null}
-                  </p>
-                ) : null}
-                <p className="form-text mb-0">
-                  PNG or JPEG, resized to stay under 1.5 MB. A GIF stays a GIF, up to 3 MB. An MP4 under 3 MB is stored
-                  as itself. A video from the iPad is prepared as an MP4 under 3 MB, from 3 to 90 seconds.
-                </p>
-                {post.image?.contentType ? (
-                  <button
-                    type="button"
-                    className="btn btn-link btn-sm px-0"
-                    onClick={() => void linkedIn.deleteImage.mutate(post.postId)}
-                  >
-                    {post.image.contentType.startsWith("video/") ? "Remove video" : "Remove image"}
-                  </button>
-                ) : null}
               </AdminField>
             ) : (
               <p className="text-muted small mb-0">Save the draft, then attach an image.</p>
@@ -740,6 +722,7 @@ function PostEditor({
       <div className="col-12 col-lg-5">
         <p className="admin-eyebrow mb-2">Preview</p>
         <div className="border rounded p-3" aria-label="Post preview">
+          {post ? <LinkedInAttachmentGallery post={post} /> : null}
           <p className="fw-semibold mb-2">{hook || "First line"}</p>
           <p className="small text-muted mb-0" style={{ whiteSpace: "pre-wrap" }}>{rest}</p>
           {firstComment ? <p className="small mt-3 mb-0">First comment: {firstComment}</p> : null}
@@ -747,20 +730,4 @@ function PostEditor({
       </div>
     </div>
   );
-}
-
-function PostPicture({ postId, alt, version }: { readonly postId: string; readonly alt: string; readonly version: string }) {
-  const query = useQuery({
-    queryKey: [...LINKEDIN_BYTES_KEY, "post", postId, version] as const,
-    queryFn: () =>
-      adminFetchJson<{ contentType: string; dataBase64: string }>(`/v1/admin/lx-software/linkedin/posts/${postId}/image`),
-    retry: false,
-    staleTime: Infinity,
-  });
-  if (!query.data) return null;
-  const src = `data:${query.data.contentType};base64,${query.data.dataBase64}`;
-  if (query.data.contentType.startsWith("video/")) {
-    return <video src={src} controls playsInline aria-label={alt} className="img-fluid border mb-2" />;
-  }
-  return <img src={src} alt={alt} className="img-fluid border mb-2" />;
 }

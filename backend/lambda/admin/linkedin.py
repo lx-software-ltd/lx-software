@@ -18,6 +18,7 @@ import board_store
 import linkedin_analytics
 import linkedin_api
 import linkedin_draft
+import linkedin_gallery
 import linkedin_image
 import linkedin_metrics
 import linkedin_plan
@@ -134,12 +135,8 @@ def handle_http(event: dict[str, Any], method: str, path: str, user_sub: str | N
         return _json_response(200, {"item": linkedin_store.public_post(doc)})
     if parts and parts[0] == "character":
         return _character(event, method, parts, user_sub)
-    if len(parts) == 4 and parts[0] == "posts" and parts[2] == "image" and parts[3] == "regenerate":
-        return _image_regenerate(event, method, parts[1], user_sub)
-    if len(parts) == 4 and parts[0] == "posts" and parts[2] == "image" and parts[3] == "brief":
-        return _image_brief(event, method, parts[1], user_sub)
-    if len(parts) == 3 and parts[0] == "posts" and parts[2] == "image":
-        return _image(event, method, parts[1], user_sub)
+    if len(parts) >= 3 and parts[0] == "posts" and parts[2] == "image":
+        return linkedin_gallery.handle_image(event, method, parts, user_sub)
     if len(parts) == 3 and parts[0] == "posts" and method == "POST":
         return _post_action(event, parts[1], parts[2], user_sub)
     if parts == ["ideas"] and method == "GET":
@@ -674,82 +671,6 @@ def _image_body(event: dict[str, Any]) -> tuple[str, bytes]:
     return str(body.get("contentType") or ""), data
 
 
-def _image_regenerate(event: dict[str, Any], method: str, post_id: str, user_sub: str | None) -> dict[str, Any]:
-    if method != "POST":
-        return _json_response(404, {"message": "Not found"})
-    blocked = _require_enabled()
-    if blocked:
-        return blocked
-    body = _parse_json_body(event)
-    try:
-        doc = linkedin_image.queue_for_post(
-            _table(),
-            post_id,
-            scene=str(body.get("scene") or ""),
-            caption=str(body.get("caption") or ""),
-            expression=str(body.get("expression") or ""),
-        )
-    except LinkedInError as exc:
-        status = 409 if "already being drawn" in str(exc) else 404 if str(exc) == "post not found" else 400
-        return _json_response(status, {"message": str(exc)})
-    _audit(user_sub, "LINKEDIN_IMAGE_REGENERATE", post_id, event)
-    return _json_response(202, {"item": linkedin_store.public_post(doc)})
-
-
-def _image_brief(event: dict[str, Any], method: str, post_id: str, user_sub: str | None) -> dict[str, Any]:
-    """Queue a new scene, expression, and caption from the post. The picture is not redrawn."""
-    if method != "POST":
-        return _json_response(404, {"message": "Not found"})
-    blocked = _require_enabled()
-    if blocked:
-        return blocked
-    try:
-        doc = linkedin_image.queue_brief(_table(), post_id)
-    except LinkedInError as exc:
-        text = str(exc)
-        status = 404 if text == "post not found" else 409 if text.endswith(("being drawn.", "being written.")) else 400
-        return _json_response(status, {"message": text})
-    _audit(user_sub, "LINKEDIN_IMAGE_BRIEF", post_id, event)
-    return _json_response(202, {"item": linkedin_store.public_post(doc)})
-
-
-def _image(event: dict[str, Any], method: str, post_id: str, user_sub: str | None) -> dict[str, Any]:
-    if method == "GET":
-        loaded = linkedin_store.load_post_image(post_id)
-        if not loaded:
-            return _json_response(404, {"message": "No picture stored."})
-        return _json_response(
-            200,
-            {"contentType": loaded[0], "dataBase64": base64.b64encode(loaded[1]).decode("ascii")},
-        )
-    blocked = _require_enabled()
-    if blocked:
-        return blocked
-    table = _table()
-    try:
-        if method == "DELETE":
-            doc = linkedin_store.delete_post_image(table, post_id)
-        elif method == "POST":
-            body = _parse_json_body(event)
-            try:
-                data = base64.b64decode(str(body.get("dataBase64") or ""), validate=True)
-            except (ValueError, TypeError) as exc:
-                raise LinkedInError("The image is not valid base64.") from exc
-            doc = linkedin_store.save_post_image(
-                table,
-                post_id,
-                str(body.get("contentType") or ""),
-                data,
-            )
-        else:
-            return _json_response(404, {"message": "Not found"})
-    except LinkedInError as exc:
-        status = 404 if str(exc) == "post not found" else 400
-        return _json_response(status, {"message": str(exc)})
-    _audit(user_sub, "LINKEDIN_IMAGE", post_id, event)
-    return _json_response(200, {"item": linkedin_store.public_post(doc)})
-
-
 def _token_expiry(token: dict[str, Any]) -> str:
     try:
         seconds = int(token.get("expires_in") or 0)
@@ -820,8 +741,17 @@ def publish_one(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
     urn = str(platform.get("urn") or "")
     skipped_picture = False
     if not urn:
-        image_urn, alt_text, skipped_picture = linkedin_video.attachment_for_publish(table, doc, token, author)
-        urn = linkedin_api.create_post(token, author, text, image_urn=image_urn, alt_text=alt_text)
+        image_urn, alt_text, skipped_picture, images = linkedin_gallery.attachments_for_publish(
+            table, doc, token, author
+        )
+        urn = linkedin_api.create_post(
+            token,
+            author,
+            text,
+            image_urn=image_urn,
+            alt_text=alt_text,
+            content=linkedin_gallery.multi_image_content(images),
+        )
         doc = linkedin_store.remember_publish_urn(table, str(doc["postId"]), urn)
     channel = "page" if connection.get("channel") == "page" else "profile"
     organization_id = str(connection.get("organizationId") or "") if channel == "page" else ""
