@@ -13,8 +13,10 @@ VIDEO_BYTE_MIN = 75_000
 POST_MEDIA_MAX = 20
 MIXED_MEDIA_ERROR = "LinkedIn takes up to 20 pictures, or one video on its own."
 TOO_MANY_PICTURES_ERROR = "LinkedIn allows 20 pictures on a post."
-# Major brands LinkedIn can play. QuickTime (``qt  ``) and HEVC are not in this set.
-_MP4_BRANDS = frozenset({b"isom", b"iso2", b"mp41", b"mp42", b"avc1", b"M4V "})
+# Major brands LinkedIn can play, including Safari's recorder (``iso5``).
+# The same set is ``STORED_BRANDS`` in ``fitLinkedInVideo.ts``.
+# QuickTime (``qt  ``) and the MPEG-7 brand (``mp71``) are not movies.
+_MP4_BRANDS = frozenset({b"isom", b"iso2", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"M4V "})
 
 
 def is_mp4(data: bytes) -> bool:

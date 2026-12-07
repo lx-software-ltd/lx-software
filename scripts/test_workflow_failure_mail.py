@@ -30,13 +30,13 @@ class WorkflowFailureMailTests(unittest.TestCase):
         self.mod = _load_module()
 
     def test_addresses_and_secret_are_narrow(self) -> None:
-        self.assertTrue(self.mod.single_address("ci@siutindei.com"))
-        self.assertFalse(self.mod.single_address(" ci@siutindei.com"))
-        self.assertFalse(self.mod.single_address("ci@siutindei.com, other@siutindei.com"))
-        self.assertFalse(self.mod.single_address("Name <ci@siutindei.com>"))
-        self.assertTrue(self.mod.on_sender_domain("CI@Siutindei.COM"))
+        self.assertTrue(self.mod.single_address("ci@lx-software.com"))
+        self.assertFalse(self.mod.single_address(" ci@lx-software.com"))
+        self.assertFalse(self.mod.single_address("ci@lx-software.com, other@lx-software.com"))
+        self.assertFalse(self.mod.single_address("Name <ci@lx-software.com>"))
+        self.assertTrue(self.mod.on_sender_domain("CI@Lx-software.COM"))
         self.assertFalse(self.mod.on_sender_domain("ci@example.com"))
-        self.assertEqual(self.mod.normalize_sender("CI@Siutindei.COM"), "CI@siutindei.com")
+        self.assertEqual(self.mod.normalize_sender("CI@Lx-software.COM"), "CI@lx-software.com")
         self.assertFalse(self.mod.valid_secret("short"))
         self.assertFalse(self.mod.valid_secret("webhook secret value"))
         self.assertTrue(self.mod.valid_secret("x" * 16))
@@ -44,8 +44,8 @@ class WorkflowFailureMailTests(unittest.TestCase):
     def test_validation_errors_omit_the_values(self) -> None:
         cases = (
             ("person@example.com", "owner@example.com", "x" * 16),
-            ("ci@siutindei.com", "not-an-email", "x" * 16),
-            ("ci@siutindei.com", "owner@example.com", "too short"),
+            ("ci@lx-software.com", "not-an-email", "x" * 16),
+            ("ci@lx-software.com", "owner@example.com", "too short"),
         )
         for mail_from, mail_to, secret in cases:
             with self.subTest(mail_from=mail_from, mail_to=mail_to):
@@ -58,17 +58,17 @@ class WorkflowFailureMailTests(unittest.TestCase):
 
     def test_bindings_restrict_one_sender_and_one_destination(self) -> None:
         secret = "webhook-secret-value"
-        bindings = self.mod.worker_bindings(secret, "CI@siutindei.com", "Owner@example.com", "ns-123")
+        bindings = self.mod.worker_bindings(secret, "CI@lx-software.com", "Owner@example.com", "ns-123")
         by_name = {row["name"]: row for row in bindings}
         self.assertEqual(by_name["WEBHOOK_SECRET"]["text"], secret)
-        self.assertEqual(by_name["MAIL_FROM"]["text"], "CI@siutindei.com")
+        self.assertEqual(by_name["MAIL_FROM"]["text"], "CI@lx-software.com")
         self.assertEqual(by_name["EMAIL"]["destination_address"], "Owner@example.com")
-        self.assertEqual(by_name["EMAIL"]["allowed_sender_addresses"], ["CI@siutindei.com"])
+        self.assertEqual(by_name["EMAIL"]["allowed_sender_addresses"], ["CI@lx-software.com"])
         self.assertTrue(self.mod.bindings_are_restricted(bindings))
         dumped = json.dumps(self.mod.summarize_bindings(bindings))
         self.assertNotIn(secret, dumped)
         self.assertNotIn("Owner@example.com", dumped)
-        self.assertNotIn("CI@siutindei.com", dumped)
+        self.assertNotIn("CI@lx-software.com", dumped)
         self.assertNotIn("ns-123", dumped)
         self.assertEqual(by_name["STATE"]["namespace_id"], "ns-123")
         report = "\n".join(self.mod.binding_report(bindings))
@@ -76,7 +76,7 @@ class WorkflowFailureMailTests(unittest.TestCase):
         self.assertIn("EMAIL send_email restricted", report)
 
     def test_unrestricted_binding_is_rejected(self) -> None:
-        bindings = self.mod.worker_bindings("webhook-secret-value", "ci@siutindei.com", "owner@example.com", "ns-123")
+        bindings = self.mod.worker_bindings("webhook-secret-value", "ci@lx-software.com", "owner@example.com", "ns-123")
         next(row for row in bindings if row["type"] == "send_email").pop("destination_address")
         self.assertFalse(self.mod.bindings_are_restricted(bindings))
 
@@ -108,9 +108,9 @@ class WorkflowFailureMailTests(unittest.TestCase):
         self.assertIn("[redacted]", hidden)
 
     def test_apply_refuses_a_missing_sending_domain_or_an_unconfirmed_secret(self) -> None:
-        self.assertTrue(self.mod.sending_ready([{"name": "Siutindei.COM", "enabled": True}], "siutindei.com"))
-        self.assertFalse(self.mod.sending_ready([{"name": "siutindei.com", "enabled": False}], "siutindei.com"))
-        self.assertFalse(self.mod.sending_ready([{"name": "*.siutindei.com", "enabled": True}], "siutindei.com"))
+        self.assertTrue(self.mod.sending_ready([{"name": "Lx-software.COM", "enabled": True}], "lx-software.com"))
+        self.assertFalse(self.mod.sending_ready([{"name": "lx-software.com", "enabled": False}], "lx-software.com"))
+        self.assertFalse(self.mod.sending_ready([{"name": "*.lx-software.com", "enabled": True}], "lx-software.com"))
         self.assertIn("cf-bounce", self.mod.SENDING_REQUIRED)
         self.assertNotIn("@", self.mod.SENDING_REQUIRED)
         self.assertTrue(self.mod.secret_confirmation_required(True, False))
@@ -180,7 +180,7 @@ class WorkflowFailureMailTests(unittest.TestCase):
         self.assertIsNone(MAILBOX.search(source))
         self.assertIn("env.WEBHOOK_SECRET", source)
         self.assertIn("startup_failure", source)
-        self.assertIn("siutindei.com", source)
+        self.assertIn("lx-software.com", source)
         self.assertNotIn("WEBHOOK_SECRET =", source)
 
     def test_node_suite(self) -> None:

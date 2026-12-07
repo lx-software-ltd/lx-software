@@ -135,8 +135,8 @@ export function LinkedInAttachmentPicker({
       ) : null}
       <p className="form-text mb-0">
         Add more than one. LinkedIn takes up to 20 pictures, or one video on its own. PNG or JPEG, resized to stay
-        under 1.5 MB. A GIF stays a GIF, up to 3 MB. An MP4 under 3 MB is stored as itself. A video from the iPad is
-        prepared as an MP4 under 3 MB, from 3 to 90 seconds.
+        under 1.5 MB. A GIF stays a GIF, up to 3 MB. An H.264 MP4 under 3 MB is stored as itself when its length is
+        known. A video from the iPad is prepared as an MP4 under 3 MB, from 3 to 90 seconds.
       </p>
     </>
   );

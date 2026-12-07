@@ -425,6 +425,7 @@ function PostEditor({
     expression: string;
   } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const [fittingImage, setFittingImage] = useState(false);
   const [fittingLabel, setFittingLabel] = useState("Resizing…");
   const prepareRef = useRef<AbortController | null>(null);
@@ -452,6 +453,7 @@ function PostEditor({
   const attachFiles = (files: File[]) => {
     if (!post || pictureBusy) return;
     setLocalError(null);
+    setAttachError(null);
     prepareRef.current?.abort();
     const controller = new AbortController();
     prepareRef.current = controller;
@@ -490,7 +492,7 @@ function PostEditor({
         }
       } catch (caught: unknown) {
         if (controller.signal.aborted || caught instanceof VideoPrepareCancelled) return;
-        setLocalError(errorText(caught) ?? "Could not attach the image.");
+        setAttachError(errorText(caught) ?? "Could not attach the image.");
       } finally {
         if (prepareRef.current === controller) {
           prepareRef.current = null;
@@ -684,6 +686,11 @@ function PostEditor({
                   onFiles={attachFiles}
                   onCancel={() => prepareRef.current?.abort()}
                 />
+                {attachError ? (
+                  <div className="alert alert-danger py-2 small mt-2 mb-2" role="alert">
+                    {attachError}
+                  </div>
+                ) : null}
               </AdminField>
             ) : (
               <p className="text-muted small mb-0">Save the draft, then attach an image.</p>

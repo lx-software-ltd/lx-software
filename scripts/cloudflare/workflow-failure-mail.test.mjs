@@ -69,7 +69,7 @@ function memory() {
 function env(overrides = {}) {
   return {
     WEBHOOK_SECRET: SECRET,
-    MAIL_FROM: "ci@siutindei.com",
+    MAIL_FROM: "ci@lx-software.com",
     MAIL_TO: "owner@example.com",
     STATE: memory(),
     ...overrides,
@@ -125,7 +125,7 @@ test("drops other runs", () => {
 test("mail names the run and drops a non-github link", () => {
   const message = messageFor(payload({ name: "Test\nBcc: injected", html_url: "https://evil.example/phish" }), env());
   assert.equal(message.to, "owner@example.com");
-  assert.equal(message.from, "ci@siutindei.com");
+  assert.equal(message.from, "ci@lx-software.com");
   assert.equal(message.subject.includes("\n"), false);
   assert.equal(message.subject, "failure: lx-software-ltd/example Test Bcc: injected");
   assert.equal(message.text.includes("evil.example"), false);
@@ -172,7 +172,7 @@ test("a matching run sends one plain text message", async () => {
   assert.deepEqual(await response.json(), { sent: true });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, "owner@example.com");
-  assert.equal(sent[0].from, "ci@siutindei.com");
+  assert.equal(sent[0].from, "ci@lx-software.com");
   assert.equal(sent[0].text.includes(SECRET), false);
 });
 
@@ -187,7 +187,7 @@ test("a pull request on main does not send", async () => {
   assert.equal(calls, 0);
 });
 
-test("refuses a sender outside siutindei.com", async () => {
+test("refuses a sender outside lx-software.com", async () => {
   let calls = 0;
   const response = await handle(
     await post(JSON.stringify(payload()), {}),
