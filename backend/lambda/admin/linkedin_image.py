@@ -19,6 +19,7 @@ from typing import Any, Callable
 
 import board_async
 import board_store
+import linkedin_gallery
 import linkedin_store
 import openrouter_client
 import openrouter_usage
@@ -116,17 +117,8 @@ def _data_url(content_type: str, data: bytes) -> dict[str, Any]:
 
 
 def _mark(table: Any, post_id: str, *, clear_held: bool = False, **fields: Any) -> None:
-    doc = linkedin_store.get_post(table, post_id, consistent=True)
-    if not doc:
-        return
-    image = dict(doc.get("image") or {}) if isinstance(doc.get("image"), dict) else {}
-    image.update(fields)
     # A brief written before any drawing is a picture that is not drawn yet.
-    image.setdefault("status", "none")
-    if clear_held:
-        image.pop("held", None)
-    doc["image"] = image
-    linkedin_store.put_post(table, doc)
+    linkedin_gallery.mark_image(table, post_id, clear_held=clear_held, **fields)
 
 
 def _fail_picture(table: Any, post_id: str, error: str) -> None:
@@ -150,11 +142,7 @@ def queue_for_post(
     if str(doc.get("status") or "") in ("published", "archived"):
         raise LinkedInError("That post can no longer be edited.")
     current = _g if isinstance(_g := doc.get("image"), dict) else {}
-    if (
-        not force
-        and str(current.get("status") or "") == "pending"
-        and not linkedin_store.image_pending_stale(current)
-    ):
+    if not force and str(current.get("status") or "") == "pending" and not linkedin_store.image_pending_stale(current):
         raise LinkedInError("A picture is already being drawn.")
     if not force and linkedin_store.brief_pending(current):
         raise LinkedInError("The scene is still being written.")

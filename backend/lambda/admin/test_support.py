@@ -84,6 +84,10 @@ def _condition_holds(item: dict[str, Any] | None, expr: str, values: dict[str, A
         return item is None
     if expr == "attribute_not_exists(spendToken)":
         return item is not None and "spendToken" not in item
+    if expr == "attribute_not_exists(updatedAt)":
+        return item is not None and "updatedAt" not in item
+    if expr == "attribute_not_exists(revision)":
+        return item is not None and "revision" not in item
     if expr == "spendToken = :prev":
         return item is not None and item.get("spendToken") == values.get(":prev")
     if item is None:

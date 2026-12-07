@@ -5,10 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { AdminApiError } from "../../lib/apiAdminClient";
 import { formatDateTimeHKT } from "../../lib/formatDisplay";
+import { postPictureQueryKey } from "../../lib/linkedinAttachments";
 import {
   DEFAULT_LINKEDIN_SETTINGS,
   IMAGE_SCENE_MAX,
+  LINKEDIN_MIXED_MEDIA_ERROR,
   LINKEDIN_POST_MEDIA_ACCEPT,
+  LINKEDIN_TOO_MANY_PICTURES_ERROR,
   SAMPLE_LINKEDIN_POSTS,
   type LinkedInPost,
 } from "../../lib/linkedinModel";
@@ -129,6 +132,7 @@ describe("LinkedIn draft scene", () => {
 
 describe("LinkedIn draft image upload", () => {
   beforeEach(() => {
+    draftItems.current = null;
     fitLinkedInImage.mockReset();
     fitLinkedInImage.mockResolvedValue({ contentType: "image/jpeg", dataBase64: "c2hydW5r" });
     uploadImage.mutateAsync.mockReset();
@@ -191,6 +195,7 @@ describe("LinkedIn draft image upload", () => {
   });
 
   it("shows Preparing… while an iPad video is fitted", async () => {
+    draftItems.current = [{ ...SAMPLE_LINKEDIN_POSTS[0], image: undefined }];
     const user = userEvent.setup();
     let resolveFit: (value: { contentType: "video/mp4"; dataBase64: string }) => void = () => {};
     fitLinkedInImage.mockImplementation(
@@ -218,6 +223,7 @@ describe("LinkedIn draft image upload", () => {
   });
 
   it("shows prepare progress and cancel does not surface an error", async () => {
+    draftItems.current = [{ ...SAMPLE_LINKEDIN_POSTS[0], image: undefined }];
     const user = userEvent.setup();
     fitLinkedInImage.mockImplementation((_file, _shrink, video) => {
       video?.onProgress?.(0.4);
@@ -273,6 +279,7 @@ describe("LinkedIn draft image upload", () => {
     uploadImage.mutateAsync.mockRejectedValue(
       new AdminApiError(400, JSON.stringify({ message: "That file is not an MP4 video." })),
     );
+    draftItems.current = [{ ...SAMPLE_LINKEDIN_POSTS[0], image: undefined }];
     renderDrafts("/?linkedin-post=li_hook");
     await user.upload(
       screen.getByLabelText("Pictures or videos"),
@@ -281,6 +288,70 @@ describe("LinkedIn draft image upload", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("That file is not an MP4 video.");
     expect(screen.queryByText("Could not attach the image.")).toBeNull();
     expect(screen.queryByText(/Admin API request failed/)).toBeNull();
+  });
+
+  it("refuses a video on a picture draft before uploading", async () => {
+    const user = userEvent.setup();
+    renderDrafts("/?linkedin-post=li_hook");
+    await user.upload(
+      screen.getByLabelText("Pictures or videos"),
+      new File([new Uint8Array([1])], "clip.mp4", { type: "video/mp4" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(LINKEDIN_MIXED_MEDIA_ERROR);
+    expect(fitLinkedInImage).not.toHaveBeenCalled();
+    expect(uploadImage.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("refuses a batch that would pass 20 pictures", async () => {
+    const user = userEvent.setup();
+    renderDrafts("/?linkedin-post=li_hook");
+    const files = Array.from({ length: 20 }, (_, index) => new File([new Uint8Array([1])], `p${index}.jpg`, { type: "image/jpeg" }));
+    await user.upload(screen.getByLabelText("Pictures or videos"), files);
+    expect(await screen.findByRole("alert")).toHaveTextContent(LINKEDIN_TOO_MANY_PICTURES_ERROR);
+    expect(uploadImage.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("names the files that were attached before a batch stopped", async () => {
+    const user = userEvent.setup();
+    uploadImage.mutateAsync
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new AdminApiError(400, JSON.stringify({ message: "The image is not valid base64." })));
+    renderDrafts("/?linkedin-post=li_hook");
+    await user.upload(screen.getByLabelText("Pictures or videos"), [
+      new File([new Uint8Array([1])], "one.jpg", { type: "image/jpeg" }),
+      new File([new Uint8Array([2])], "two.jpg", { type: "image/jpeg" }),
+    ]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The image is not valid base64. Attached before this: one.jpg.");
+  });
+
+  it("numbers an extra after a picture that is still drawing", async () => {
+    const user = userEvent.setup();
+    draftItems.current = [
+      {
+        ...SAMPLE_LINKEDIN_POSTS[0],
+        image: { status: "pending", scene: "A desk.", caption: "Wait.", expression: "deadpan", error: "" },
+        media: [{ mediaId: "med_000000000002", contentType: "image/jpeg", caption: "" }],
+      },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+    await user.click(screen.getByRole("button", { name: "Remove picture 2" }));
+    expect(deleteImage.mutate).toHaveBeenCalledWith({ postId: "li_hook", mediaId: "med_000000000002" });
+  });
+
+  it("keeps an extra picture's bytes key free of the post version", () => {
+    expect(postPictureQueryKey("li_hook", "med_000000000002", "2026-12-07T00:00:00Z")).toEqual([
+      "linkedin-bytes",
+      "post",
+      "li_hook",
+      "med_000000000002",
+    ]);
+    expect(postPictureQueryKey("li_hook", "", "2026-12-07T00:00:00Z")).toEqual([
+      "linkedin-bytes",
+      "post",
+      "li_hook",
+      "",
+      "2026-12-07T00:00:00Z",
+    ]);
   });
 
   it("disables the file input while the upload is in flight", () => {

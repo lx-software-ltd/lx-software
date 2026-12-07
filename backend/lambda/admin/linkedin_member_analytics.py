@@ -9,6 +9,7 @@ runs.
 
 from __future__ import annotations
 
+import urllib.parse
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -226,6 +227,44 @@ def _analytics_count(previous: dict[str, Any], query: str) -> int | None:
     if previous.get(_READ_AT[query]) or previous.get("engagementReadAt"):
         return int(previous[key])
     return None
+
+
+_MEMBER_QUERY_TYPES = frozenset({"IMPRESSION", "REACTION", "COMMENT"})
+
+
+def member_post_count(token: str, post_urn: str, query_type: str) -> int | None:
+    """Lifetime total for one profile-post metric. A non-200 raises LinkedInApiError."""
+    if query_type not in _MEMBER_QUERY_TYPES:
+        return None
+    encoded = urllib.parse.quote(post_urn, safe="")
+    kind = "ugc" if ":ugcPost:" in post_urn else "share"
+    status, _headers, payload = linkedin_api._call(
+        "GET",
+        f"{linkedin_api.REST}/memberCreatorPostAnalytics?q=entity&entity=({kind}:{encoded})"
+        f"&queryType={query_type}&aggregation=TOTAL",
+        linkedin_api._api_headers(token),
+        None,
+        timeout=linkedin_api.METRICS_TIMEOUT_SECONDS,
+    )
+    if status != 200:
+        raise LinkedInApiError(linkedin_api._error_message(payload, status), status=status)
+    elements = linkedin_api._json_body(payload).get("elements")
+    if not isinstance(elements, list) or not elements or not isinstance(elements[0], dict):
+        return None
+    try:
+        return int(elements[0]["count"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def member_impressions(token: str, post_urn: str) -> int | None:
+    """Lifetime impressions for a profile post. A non-200 leaves the count empty."""
+    try:
+        return member_post_count(token, post_urn, "IMPRESSION")
+    except LinkedInApiError as exc:
+        if exc.status is None:
+            raise
+        return None
 
 
 def _social_metrics(previous: dict[str, Any], counts: dict[str, int]) -> dict[str, Any]:

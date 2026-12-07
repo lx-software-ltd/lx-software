@@ -45,6 +45,7 @@ def check_post_media(content_type: str, data: bytes) -> None:
         check_picture(content_type, data)
         return
     if content_type == "image/gif":
+        # LinkedIn's multi-image posts accept GIF as well as JPEG and PNG.
         if not data or len(data) > GIF_BYTE_MAX:
             raise LinkedInError("That GIF must be under 3 MB.")
         if not data.startswith((b"GIF87a", b"GIF89a")):
@@ -59,3 +60,32 @@ def check_post_media(content_type: str, data: bytes) -> None:
             raise LinkedInError("That file is not an MP4 video.")
         return
     raise LinkedInError("Use a PNG, JPEG, GIF, or MP4 video.")
+
+
+_CAPTION_ENDINGS = (".", "?", "!", "…")
+
+
+def finish_caption(caption: str) -> str:
+    """The spoken line as it is drawn and read: no wrapping quotes, and it ends with a mark.
+
+    A question mark or an exclamation mark is kept; anything else gets a full stop.
+    An apostrophe inside the line stays.
+    """
+    from linkedin_store import IMAGE_CAPTION_MAX
+
+    text = str(caption or "").strip().strip("'\"“”‘’").strip()
+    if not text:
+        return ""
+    text = text[:IMAGE_CAPTION_MAX].rstrip()
+    while text and text[-1] in ",;:-—–":
+        text = text[:-1].rstrip()
+    if not text:
+        return ""
+    if text.endswith(_CAPTION_ENDINGS):
+        return text
+    return text + "."
+
+
+def caption_alt(caption: str) -> str:
+    """The caption as alt text: the same line that is drawn in the picture."""
+    return finish_caption(caption)[:300]

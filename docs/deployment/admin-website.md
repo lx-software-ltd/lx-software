@@ -798,7 +798,13 @@ and only when the slot is less than three hours old. Older approved slots
 stay for the share box. The first comment is added. One ready PNG, JPEG, or GIF
 is uploaded with the post as `content.media` (the caption, without quotes, is
 the alt text). Two to twenty pictures use LinkedIn's multi-image content, with
-the drawn picture first and each caption as that picture's alt text. A ready
+the drawn picture first and each caption as that picture's alt text. LinkedIn
+accepts JPEG, PNG, and GIF in that multi-image post. When the drawn picture
+is still drawing, or it failed and nothing from an earlier draw is held, the
+other pictures are posted and the draft says it went out without that picture.
+Removing the first picture does not put the next upload in front of the
+pictures that remain. A picture LinkedIn already accepted is not uploaded
+again if posting is retried. A ready
 MP4 is uploaded as a video, and it cannot sit on the same post as a picture.
 The video part upload
 sends no Authorization header: LinkedIn's upload URL is pre-signed, and the
