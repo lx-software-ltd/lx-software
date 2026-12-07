@@ -426,6 +426,7 @@ function PostEditor({
     expression: string;
   } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const [fittingImage, setFittingImage] = useState(false);
   const [fittingLabel, setFittingLabel] = useState("Resizing…");
   const prepareRef = useRef<AbortController | null>(null);
@@ -639,6 +640,7 @@ function PostEditor({
                     event.target.value = "";
                     if (!file || pictureBusy) return;
                     setLocalError(null);
+                    setAttachError(null);
                     prepareRef.current?.abort();
                     const controller = new AbortController();
                     prepareRef.current = controller;
@@ -670,7 +672,7 @@ function PostEditor({
                       )
                       .catch((caught: unknown) => {
                         if (controller.signal.aborted || caught instanceof VideoPrepareCancelled) return;
-                        setLocalError(errorText(caught) ?? "Could not attach the image.");
+                        setAttachError(errorText(caught) ?? "Could not attach the image.");
                       })
                       .finally(() => {
                         if (prepareRef.current !== controller) return;
@@ -679,6 +681,11 @@ function PostEditor({
                       });
                   }}
                 />
+                {attachError ? (
+                  <div className="alert alert-danger py-2 small mt-2 mb-2" role="alert">
+                    {attachError}
+                  </div>
+                ) : null}
                 {pictureBusy ? (
                   <p className="small mb-1">
                     {fittingImage ? fittingLabel : "Uploading…"}
@@ -690,8 +697,9 @@ function PostEditor({
                   </p>
                 ) : null}
                 <p className="form-text mb-0">
-                  PNG or JPEG, resized to stay under 1.5 MB. A GIF stays a GIF, up to 3 MB. An MP4 under 3 MB is stored
-                  as itself. A video from the iPad is prepared as an MP4 under 3 MB, from 3 to 90 seconds.
+                  PNG or JPEG, resized to stay under 1.5 MB. A GIF stays a GIF, up to 3 MB. An H.264 MP4 under 3 MB
+                  is stored as itself when its length is known. A video from the iPad is prepared as an MP4 under 3 MB,
+                  from 3 to 90 seconds.
                 </p>
                 {post.image?.contentType ? (
                   <button

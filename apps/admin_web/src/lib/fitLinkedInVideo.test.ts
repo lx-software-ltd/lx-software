@@ -56,6 +56,32 @@ function videoBytes(
   return data.subarray(0, Math.max(size, nested.length));
 }
 
+function mvhdUnknown(timescale = 90_000): number[] {
+  return box("mvhd", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32bytes(timescale), 0xff, 0xff, 0xff, 0xff]);
+}
+
+function mvhdVersion1(durationSeconds: number, unknown = false, timescale = 1000): number[] {
+  const ticks = Math.round(durationSeconds * timescale);
+  const duration = unknown ? [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff] : [0, 0, 0, 0, ...u32bytes(ticks)];
+  return box("mvhd", [
+    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32bytes(timescale), ...duration,
+  ]);
+}
+
+function fileWithHeader(
+  size: number,
+  brand: string,
+  movieHeader: number[],
+  codec: "avc1" | "hvc1" | "none" = "avc1",
+): File {
+  const ftyp = box("ftyp", [...fourcc(brand), 0, 0, 0, 0]);
+  const kids = [...movieHeader, ...(codec === "none" ? [] : box(codec, []))];
+  const nested = [...ftyp, ...box("moov", kids)];
+  const data = new Uint8Array(Math.max(size, nested.length));
+  data.set(nested);
+  return new File([data], "clip.mp4", { type: "video/mp4" });
+}
+
 function videoFile(
   size: number,
   brand: string,
@@ -96,11 +122,11 @@ describe("prepareLinkedInVideo", () => {
     stubObjectUrl();
     vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("no decode"));
     const transcode = vi.fn();
-    const file = videoFile(2_900_000, "mp42", "clip.mp4", "video/mp4", "avc1", 8);
+    const file = videoFile(VIDEO_BYTE_MIN, "mp42", "clip.mp4", "video/mp4", "avc1", 8);
     const result = await prepareLinkedInVideo(file, { transcode });
     expect(transcode).not.toHaveBeenCalled();
     expect(result.contentType).toBe("video/mp4");
-    expect(atob(result.dataBase64).length).toBe(2_900_000);
+    expect(atob(result.dataBase64).length).toBe(VIDEO_BYTE_MIN);
   });
 
   it("rejects a stored H.264 clip under three seconds from the file header", async () => {
@@ -110,7 +136,7 @@ describe("prepareLinkedInVideo", () => {
     await expect(prepareLinkedInVideo(file)).rejects.toThrow("at least 3 seconds");
   });
 
-  it("treats Safari iso5 H.264 as a stored MP4", async () => {
+  it("treats Safari iso5 H.264 as a stored MP4", () => {
     expect(isPassThroughMp4(videoBytes(VIDEO_BYTE_MIN, "iso5"))).toBe(true);
   });
 
@@ -219,6 +245,189 @@ describe("prepareLinkedInVideo", () => {
     const file = videoFile(32, "qt  ", "huge.mov", "video/quicktime");
     Object.defineProperty(file, "size", { value: VIDEO_SOURCE_BYTE_MAX + 1 });
     await expect(prepareLinkedInVideo(file)).rejects.toThrow("under 80 MB");
+  });
+
+  it("re-encodes an H.264 MP4 whose brand the API will not store", async () => {
+    expect(isPassThroughMp4(videoBytes(VIDEO_BYTE_MIN, "iso8"))).toBe(false);
+    expect(isPassThroughMp4(videoBytes(VIDEO_BYTE_MIN, "mp71"))).toBe(false);
+    const transcode = vi.fn(async () => new Blob([videoBytes(VIDEO_BYTE_MIN, "isom")], { type: "video/mp4" }));
+    const file = videoFile(VIDEO_BYTE_MIN, "iso8", "clip.mp4", "video/mp4", "avc1", 8);
+    await prepareLinkedInVideo(file, { transcode });
+    expect(transcode).toHaveBeenCalledOnce();
+  });
+
+  it("does not upload a re-encoded file the API would reject", async () => {
+    const transcode = vi.fn(async () => new Blob([videoBytes(VIDEO_BYTE_MIN, "dash")], { type: "video/mp4" }));
+    const file = videoFile(120_000, "qt  ", "IMG.MOV", "video/quicktime", "avc1", 8);
+    await expect(prepareLinkedInVideo(file, { durationSeconds: async () => 8, transcode })).rejects.toThrow(
+      "could not be prepared",
+    );
+  });
+
+  it("rejects a stored clip longer than 30 minutes from the file header", async () => {
+    stubObjectUrl();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("no decode"));
+    const file = videoFile(VIDEO_BYTE_MIN, "isom", "clip.mp4", "video/mp4", "avc1", 31 * 60);
+    await expect(prepareLinkedInVideo(file)).rejects.toThrow("under 30 minutes");
+  });
+
+  it("reads a player duration when the header duration is unknown", async () => {
+    stubObjectUrl();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function play(this: HTMLMediaElement) {
+      Object.defineProperty(this, "readyState", { configurable: true, value: 1 });
+      Object.defineProperty(this, "duration", { configurable: true, value: 8 });
+      return Promise.resolve();
+    });
+    const transcode = vi.fn();
+    for (const header of [mvhdUnknown(), mvhdVersion1(0, true)]) {
+      const file = fileWithHeader(VIDEO_BYTE_MIN, "isom", header);
+      const result = await prepareLinkedInVideo(file, { transcode });
+      expect(result.contentType).toBe("video/mp4");
+    }
+    expect(transcode).not.toHaveBeenCalled();
+  });
+
+  it("stores a version-1 header duration when the video element cannot play", async () => {
+    stubObjectUrl();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("no decode"));
+    const file = fileWithHeader(VIDEO_BYTE_MIN, "isom", mvhdVersion1(8));
+    const result = await prepareLinkedInVideo(file);
+    expect(result.contentType).toBe("video/mp4");
+  });
+
+  it("does not store an H.264 MP4 when the duration is unknown and the browser cannot read it", async () => {
+    stubObjectUrl();
+    const realAdd = HTMLMediaElement.prototype.addEventListener;
+    vi.spyOn(HTMLMediaElement.prototype, "addEventListener").mockImplementation(function listen(
+      this: HTMLMediaElement,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      realAdd.call(this, type, listener, options);
+      if (type === "loadedmetadata") queueMicrotask(() => this.dispatchEvent(new Event("error")));
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("no decode"));
+    const file = videoFile(VIDEO_BYTE_MIN, "isom", "clip.mp4", "video/mp4");
+    await expect(prepareLinkedInVideo(file)).rejects.toThrow("could not be read");
+  });
+
+  it("names HEVC when this browser cannot decode the clip", async () => {
+    stubObjectUrl();
+    vi.stubGlobal(
+      "MediaRecorder",
+      class {
+        static isTypeSupported() {
+          return true;
+        }
+      },
+    );
+    const realAdd = HTMLMediaElement.prototype.addEventListener;
+    vi.spyOn(HTMLMediaElement.prototype, "addEventListener").mockImplementation(function listen(
+      this: HTMLMediaElement,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      realAdd.call(this, type, listener, options);
+      if (type === "loadedmetadata") queueMicrotask(() => this.dispatchEvent(new Event("error")));
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("no decode"));
+    const file = videoFile(VIDEO_BYTE_MIN, "isom", "clip.mp4", "video/mp4", "hvc1", 8);
+    await expect(prepareLinkedInVideo(file)).rejects.toThrow("HEVC");
+  });
+
+  it("stops playback before reading a clip that will be stored unchanged", async () => {
+    stubObjectUrl();
+    const events: string[] = [];
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => {
+      events.push("play");
+      return Promise.resolve();
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {
+      events.push("pause");
+    });
+    const file = videoFile(VIDEO_BYTE_MIN, "isom", "clip.mp4", "video/mp4", "avc1", 8);
+    const original = file.arrayBuffer.bind(file);
+    file.arrayBuffer = () => {
+      events.push("read");
+      return original();
+    };
+    await prepareLinkedInVideo(file);
+    expect(events).toEqual(["play", "pause", "read"]);
+  });
+
+  it("sizes a portrait clip from the picture", async () => {
+    stubObjectUrl();
+    const created: HTMLCanvasElement[] = [];
+    const realCreate = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+      const el = realCreate(tag);
+      if (tag === "canvas") {
+        const canvas = el as HTMLCanvasElement;
+        canvas.getContext = (() => ({ drawImage() {} })) as typeof canvas.getContext;
+        canvas.captureStream = (() => ({
+          getAudioTracks: () => [],
+          getVideoTracks: () => [{ kind: "video" }],
+        })) as unknown as HTMLCanvasElement["captureStream"];
+        created.push(canvas);
+      }
+      return el;
+    }) as typeof document.createElement);
+    class FakeRecorder {
+      state = "inactive";
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onstop: (() => void) | null = null;
+      static isTypeSupported(type: string) {
+        return type === "video/mp4";
+      }
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob([videoBytes(VIDEO_BYTE_MIN, "isom")]) });
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    const realAdd = HTMLMediaElement.prototype.addEventListener;
+    vi.spyOn(HTMLMediaElement.prototype, "addEventListener").mockImplementation(function listen(
+      this: HTMLMediaElement,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      realAdd.call(this, type, listener, options);
+      if (type === "loadedmetadata") {
+        Object.defineProperty(this, "videoWidth", { configurable: true, value: 1080 });
+        Object.defineProperty(this, "videoHeight", { configurable: true, value: 1920 });
+        queueMicrotask(() => this.dispatchEvent(new Event("loadedmetadata")));
+      }
+    });
+    const clock = ["duration", "currentTime", "ended", "paused"] as const;
+    const previous = clock.map((key) => Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, key));
+    Object.defineProperty(HTMLMediaElement.prototype, "duration", { configurable: true, get: () => 8 });
+    Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+      configurable: true,
+      get: () => 8,
+      set() {},
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "ended", { configurable: true, get: () => true });
+    Object.defineProperty(HTMLMediaElement.prototype, "paused", { configurable: true, get: () => false });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    try {
+      const file = videoFile(120_000, "qt  ", "IMG.MOV", "video/quicktime", "avc1", 8);
+      await prepareLinkedInVideo(file);
+      expect(created[0]?.width).toBe(404);
+      expect(created[0]?.height).toBe(720);
+    } finally {
+      clock.forEach((key, index) => {
+        const desc = previous[index];
+        if (desc) Object.defineProperty(HTMLMediaElement.prototype, key, desc);
+      });
+    }
   });
 
   it("asks for an MP4 when this browser cannot prepare a camera video", async () => {

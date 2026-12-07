@@ -42,10 +42,16 @@ const BITRATE_TARGET = 0.7;
 const VIDEO_BITRATE_MIN = 80_000;
 const VIDEO_BITRATE_MAX = 1_200_000;
 const STALL_MS = 20_000;
-/** Brands a browser recorder writes for an H.264 MP4. Safari's is `iso5`. */
-const RECORDER_BRANDS = new Set(["isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "mp71"]);
+/**
+ * Major brands the admin Lambda stores. Keep this set in step with
+ * `_MP4_BRANDS` in `backend/lambda/admin/linkedin_media.py`.
+ * `mp71` is an MPEG-7 metadata brand, not a movie.
+ */
+const STORED_BRANDS = new Set(["isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V "]);
 const CONTAINERS = new Set(["moov", "trak", "mdia", "minf", "stbl", "edts", "mvex", "moof", "traf"]);
 const PREPARE_ERROR = "This browser cannot prepare that video. Export an MP4 under 3 MB.";
+const HEVC_DECODE_ERROR = "This browser could not decode that HEVC video. Export an H.264 MP4 under 3 MB.";
+const UNKNOWN_DURATION = 0xffffffff;
 
 export class VideoPrepareCancelled extends Error {
   constructor() {
@@ -60,11 +66,9 @@ export function mp4MajorBrand(bytes: Uint8Array): string | null {
   return ascii(bytes, 8, 12);
 }
 
-/** True when the file is already an H.264 MP4 LinkedIn can play. QuickTime and HEVC are not. */
+/** True when the file is already an H.264 MP4 the admin Lambda will store. */
 export function isPassThroughMp4(bytes: Uint8Array): boolean {
-  const facts = inspectMp4(bytes);
-  if (!facts.brand || facts.hevc || facts.brand === "qt  " || !facts.avc) return false;
-  return true;
+  return canStore(inspectMp4(bytes));
 }
 
 /**
@@ -100,8 +104,12 @@ export function mp4RecorderMime(): string | null {
 
 /**
  * Store an H.264 MP4 that already fits, or re-encode a camera clip.
- * Playback starts before the first await so an iPad gesture can begin the video.
- * The audio graph is attached first, so the clip does not play through the speakers.
+ * `play()` runs before the first await. An iPad allows playback only when it
+ * starts in the file-picker gesture, and a clip that must be re-encoded needs
+ * that playback. The header is not known until after an await, so the player
+ * starts for every clip and is released as soon as the file will be stored
+ * unchanged. The audio graph is attached first, so the clip does not play
+ * through the speakers.
  */
 export async function prepareLinkedInVideo(file: File, options?: VideoPrepare): Promise<LinkedInVideoUpload> {
   if (!file.size) throw new Error("The video is empty.");
@@ -114,34 +122,21 @@ export async function prepareLinkedInVideo(file: File, options?: VideoPrepare): 
     throwIfCancelled(options?.signal);
     const facts = await untilCancelled(inspectFile(file), options?.signal);
     throwIfCancelled(options?.signal);
-    if (file.size >= VIDEO_BYTE_MIN && file.size <= VIDEO_BYTE_MAX && canStore(facts)) {
-      const duration = options?.durationSeconds
-        ? await untilCancelled(options.durationSeconds(file), options.signal)
-        : facts.durationSeconds;
-      if (duration != null) {
-        if (!Number.isFinite(duration) || duration < VIDEO_DURATION_MIN_SECONDS) {
-          throw new Error("LinkedIn needs a video of at least 3 seconds.");
-        }
-        if (duration > VIDEO_PASS_MAX_SECONDS) throw new Error("Use a video under 30 minutes.");
-      }
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      return { contentType: "video/mp4", dataBase64: bytesToBase64(bytes) };
-    }
-    const duration = await untilCancelled(
-      options?.durationSeconds
-        ? options.durationSeconds(file)
-        : facts.durationSeconds != null
-          ? Promise.resolve(facts.durationSeconds)
-          : readDuration(playback),
-      options?.signal,
-    );
+    const failure = readFailure(facts);
+    const duration = await clipDuration(file, facts, playback, options, failure);
     if (!Number.isFinite(duration) || duration < VIDEO_DURATION_MIN_SECONDS) {
       throw new Error("LinkedIn needs a video of at least 3 seconds.");
+    }
+    if (file.size >= VIDEO_BYTE_MIN && file.size <= VIDEO_BYTE_MAX && canStore(facts)) {
+      if (duration > VIDEO_PASS_MAX_SECONDS) throw new Error("Use a video under 30 minutes.");
+      playback?.release();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return { contentType: "video/mp4", dataBase64: bytesToBase64(bytes) };
     }
     if (duration > VIDEO_DURATION_MAX_SECONDS) {
       throw new Error("Use a video under 90 seconds, or an MP4 already under 3 MB.");
     }
-    const prepared = await encodeUnderCap(file, playback, duration, options);
+    const prepared = await encodeUnderCap(file, playback, duration, failure, options);
     if (prepared.length < VIDEO_BYTE_MIN) throw new Error("LinkedIn needs a video of at least 75 KB.");
     if (!isRecorderMp4(prepared)) throw new Error("The video could not be prepared.");
     return { contentType: "video/mp4", dataBase64: bytesToBase64(prepared) };
@@ -150,28 +145,44 @@ export async function prepareLinkedInVideo(file: File, options?: VideoPrepare): 
   }
 }
 
+function readFailure(facts: Mp4Facts): Error {
+  if (facts.hevc) return new Error(HEVC_DECODE_ERROR);
+  return new Error("The video could not be read.");
+}
+
+async function clipDuration(
+  file: File,
+  facts: Mp4Facts,
+  playback: Playback | null,
+  options: VideoPrepare | undefined,
+  failure: Error,
+): Promise<number> {
+  if (options?.durationSeconds) return untilCancelled(options.durationSeconds(file), options.signal);
+  if (facts.durationSeconds != null) return facts.durationSeconds;
+  return untilCancelled(readDuration(playback, failure), options?.signal);
+}
+
 function canStore(facts: Mp4Facts): boolean {
-  return Boolean(facts.brand && facts.avc && !facts.hevc && facts.brand !== "qt  ");
+  return Boolean(facts.brand && STORED_BRANDS.has(facts.brand) && facts.avc && !facts.hevc);
 }
 
 function isRecorderMp4(bytes: Uint8Array): boolean {
   const facts = inspectMp4(bytes);
-  if (!facts.brand || facts.hevc || facts.brand === "qt  ") return false;
-  if (facts.avc) return true;
-  return RECORDER_BRANDS.has(facts.brand);
+  return Boolean(facts.brand && STORED_BRANDS.has(facts.brand) && !facts.hevc);
 }
 
 async function encodeUnderCap(
   file: File,
   playback: Playback | null,
   duration: number,
+  failure: Error,
   options?: VideoPrepare,
 ): Promise<Uint8Array> {
   let bits = videoBitsPerSecond(duration);
-  let prepared = await encodeOnce(file, playback, duration, bits, options);
+  let prepared = await encodeOnce(file, playback, duration, bits, failure, options);
   if (prepared.length > VIDEO_BYTE_MAX) {
     bits = Math.max(VIDEO_BITRATE_MIN, Math.floor(bits / 2));
-    prepared = await encodeOnce(file, playback, duration, bits, options);
+    prepared = await encodeOnce(file, playback, duration, bits, failure, options);
   }
   if (prepared.length > VIDEO_BYTE_MAX) throw new Error("The video must be under 3 MB.");
   return prepared;
@@ -182,12 +193,13 @@ async function encodeOnce(
   playback: Playback | null,
   duration: number,
   bits: number,
+  failure: Error,
   options?: VideoPrepare,
 ): Promise<Uint8Array> {
   throwIfCancelled(options?.signal);
   const blob = options?.transcode
     ? await options.transcode(file, bits)
-    : await transcodePlayback(playback, duration, bits, options);
+    : await transcodePlayback(playback, duration, bits, failure, options);
   throwIfCancelled(options?.signal);
   return new Uint8Array(await blob.arrayBuffer());
 }
@@ -229,21 +241,33 @@ function inspectMp4(bytes: Uint8Array): Mp4Facts {
 }
 
 function noteDuration(bytes: Uint8Array, payloadStart: number, facts: Mp4Facts): void {
-  if (payloadStart + 20 > bytes.length) return;
+  if (payloadStart >= bytes.length) return;
   const version = bytes[payloadStart] ?? 0;
   let timescale: number;
   let ticks: number;
   if (version === 1) {
     if (payloadStart + 32 > bytes.length) return;
+    if (allOnes(bytes, payloadStart + 24, 8)) return;
     timescale = u32(bytes, payloadStart + 20);
     ticks = u64(bytes, payloadStart + 24);
-  } else {
+  } else if (version === 0) {
+    if (payloadStart + 20 > bytes.length) return;
     timescale = u32(bytes, payloadStart + 12);
     ticks = u32(bytes, payloadStart + 16);
+    if (ticks === UNKNOWN_DURATION) return;
+  } else {
+    return;
   }
-  if (timescale > 0 && ticks > 0 && Number.isFinite(ticks)) {
+  if (timescale > 0 && ticks > 0 && Number.isSafeInteger(ticks)) {
     facts.durationSeconds = ticks / timescale;
   }
+}
+
+function allOnes(bytes: Uint8Array, offset: number, length: number): boolean {
+  for (let index = 0; index < length; index += 1) {
+    if ((bytes[offset + index] ?? 0) !== 0xff) return false;
+  }
+  return true;
 }
 
 async function inspectFile(file: File): Promise<Mp4Facts> {
@@ -362,11 +386,20 @@ function beginPlayback(file: File): Playback {
       if (retry && typeof retry.catch === "function") void retry.catch(() => undefined);
     });
   }
+  let released = false;
   return {
     video,
     routed,
     release() {
+      if (released) return;
+      released = true;
       video.pause();
+      video.removeAttribute("src");
+      try {
+        video.load();
+      } catch {
+        // Dropping the source is enough to stop a late media error.
+      }
       URL.revokeObjectURL(url);
       void routed?.close();
     },
@@ -390,28 +423,39 @@ function routeAudio(video: HTMLVideoElement): RoutedAudio | null {
   }
 }
 
-async function readDuration(playback: Playback | null): Promise<number> {
-  if (!playback) throw new Error("The video could not be read.");
+async function readDuration(playback: Playback | null, failure: Error): Promise<number> {
+  if (!playback) throw failure;
   const video = playback.video;
   if (!(video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0)) {
-    await waitFor(video, "loadedmetadata", 30_000);
+    await waitFor(video, "loadedmetadata", 30_000, failure);
   }
-  if (!Number.isFinite(video.duration) || video.duration <= 0) {
-    throw new Error("The video could not be read.");
-  }
+  if (!Number.isFinite(video.duration) || video.duration <= 0) throw failure;
   return video.duration;
+}
+
+async function readFrameSize(
+  video: HTMLVideoElement,
+  failure: Error,
+): Promise<{ width: number; height: number }> {
+  if (!(video.videoWidth > 0) || !(video.videoHeight > 0)) {
+    await waitFor(video, "loadedmetadata", 30_000, failure);
+  }
+  if (!(video.videoWidth > 0) || !(video.videoHeight > 0)) throw failure;
+  return { width: video.videoWidth, height: video.videoHeight };
 }
 
 async function transcodePlayback(
   playback: Playback | null,
   duration: number,
   bits: number,
+  failure: Error,
   options?: VideoPrepare,
 ): Promise<Blob> {
   const mime = mp4RecorderMime();
   if (!playback || !mime) throw new Error(PREPARE_ERROR);
   const video = playback.video;
-  const size = scaleToMaxEdge(video.videoWidth || 640, video.videoHeight || 360, 720);
+  const frame = await readFrameSize(video, failure);
+  const size = scaleToMaxEdge(frame.width, frame.height, 720);
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
   canvas.height = size.height;
@@ -434,7 +478,7 @@ async function transcodePlayback(
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data);
     };
-    recorder.onerror = () => reject(new Error("The video could not be read."));
+    recorder.onerror = () => reject(failure);
     recorder.onstop = () => resolve();
   });
   let started = false;
@@ -443,8 +487,14 @@ async function transcodePlayback(
     recorder.start(500);
     started = true;
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    await playFromStart(video);
-    await waitUntilPlayed(video, duration, () => context.drawImage(video, 0, 0, canvas.width, canvas.height), options);
+    await playFromStart(video, failure);
+    await waitUntilPlayed(
+      video,
+      duration,
+      () => context.drawImage(video, 0, 0, canvas.width, canvas.height),
+      failure,
+      options,
+    );
   } finally {
     if (started && recorder.state !== "inactive") recorder.stop();
     if (started) await stopped.catch(() => undefined);
@@ -466,7 +516,7 @@ function mixAudio(
   };
 }
 
-async function playFromStart(video: HTMLVideoElement): Promise<void> {
+async function playFromStart(video: HTMLVideoElement, failure: Error): Promise<void> {
   try {
     video.currentTime = 0;
   } catch {
@@ -476,7 +526,11 @@ async function playFromStart(video: HTMLVideoElement): Promise<void> {
     await video.play();
   } catch {
     video.muted = true;
-    await video.play();
+    try {
+      await video.play();
+    } catch {
+      throw failure;
+    }
   }
 }
 
@@ -484,6 +538,7 @@ function waitUntilPlayed(
   video: HTMLVideoElement,
   duration: number,
   draw: () => void,
+  failure: Error,
   options?: VideoPrepare,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -502,7 +557,7 @@ function waitUntilPlayed(
       done();
     };
     const finish = () => stop(resolve);
-    const fail = () => stop(() => reject(new Error("The video could not be read.")));
+    const fail = () => stop(() => reject(failure));
     video.addEventListener("ended", finish);
     video.addEventListener("error", fail);
     document.addEventListener("visibilitychange", resumeClock);
@@ -525,7 +580,7 @@ function waitUntilPlayed(
         lastTime = video.currentTime;
         lastAdvance = performance.now();
       } else if (stallExpired(performance.now() - lastAdvance, hidden)) {
-        stop(() => reject(new Error("The video could not be read.")));
+        stop(() => reject(failure));
         return;
       }
       if (!hidden && video.paused) void video.play?.().catch(() => undefined);
@@ -535,11 +590,11 @@ function waitUntilPlayed(
   });
 }
 
-function waitFor(video: HTMLVideoElement, event: string, ms: number): Promise<void> {
+function waitFor(video: HTMLVideoElement, event: string, ms: number, failure: Error): Promise<void> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error("The video could not be read."));
+      reject(failure);
     }, ms);
     const ok = () => {
       cleanup();
@@ -547,7 +602,7 @@ function waitFor(video: HTMLVideoElement, event: string, ms: number): Promise<vo
     };
     const bad = () => {
       cleanup();
-      reject(new Error("The video could not be read."));
+      reject(failure);
     };
     const cleanup = () => {
       clearTimeout(timer);
