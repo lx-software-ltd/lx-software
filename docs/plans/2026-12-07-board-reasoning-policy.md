@@ -1,6 +1,6 @@
 # Plan: Board calls use the draft reasoning policy
 
-**Status**: Implemented. The helper choice below is withdrawn: the board now owns the policy in `board_reasoning.py`. See [`2026-12-07-board-reasoning-self-contained.md`](2026-12-07-board-reasoning-self-contained.md).
+**Status**: Implemented
 **Zone**: yellow
 
 ## Goal
