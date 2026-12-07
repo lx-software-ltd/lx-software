@@ -39,7 +39,29 @@ test("a draft video keeps the shape of its own frame", async ({ page }, testInfo
   const textBox = await preview.getByText("A rollback is a design decision.").boundingBox();
   expect(textBox).not.toBeNull();
   expect(pictureBox.top).toBeGreaterThan((textBox?.y ?? 0) + (textBox?.height ?? 0) - 1);
-  await preview.screenshot({ path: "/opt/cursor/artifacts/draft-picture-preview.png" });
+  const capped = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 1920;
+    const host = document.createElement("div");
+    host.style.width = "640px";
+    const image = document.createElement("img");
+    image.className = "d-block linkedin-draft-media";
+    host.append(image);
+    document.body.append(host);
+    const loaded = new Promise<void>((resolve) => {
+      image.onload = () => resolve();
+    });
+    image.src = canvas.toDataURL("image/png");
+    await loaded;
+    const rect = image.getBoundingClientRect();
+    host.remove();
+    return { height: rect.height, width: rect.width, limit: window.innerHeight * 0.7 };
+  });
+  expect(capped.height).toBeLessThanOrEqual(capped.limit + 2);
+  expect(capped.height).toBeGreaterThan(200);
+  expect(Math.abs(capped.width / capped.height - 1080 / 1920)).toBeLessThan(0.05);
+  await preview.screenshot({ path: testInfo.outputPath("draft-picture-preview.png") });
 
   await page.getByRole("button", { name: "Remove picture 1" }).click();
   await expect(page.getByRole("img", { name: "I wrote the way back first." })).toHaveCount(0);
@@ -74,8 +96,6 @@ test("a draft video keeps the shape of its own frame", async ({ page }, testInfo
   expect(previewVideo).not.toBeNull();
   expect(textAgain).not.toBeNull();
   expect(previewVideo!.y).toBeGreaterThan(textAgain!.y + textAgain!.height - 1);
-  await preview.screenshot({
-    path: "/opt/cursor/artifacts/draft-video-preview.png",
-  });
-  await video.screenshot({ path: "/opt/cursor/artifacts/draft-video-frame.png" });
+  await preview.screenshot({ path: testInfo.outputPath("draft-video-preview.png") });
+  await video.screenshot({ path: testInfo.outputPath("draft-video-frame.png") });
 });

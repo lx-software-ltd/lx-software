@@ -46,34 +46,26 @@ describe("LinkedInPostPicture", () => {
     expect(revoke).toHaveBeenCalledWith("blob:clip");
   });
 
-  it("sizes a stored video to its own frame", async () => {
+  it("leaves a loaded video at the size the stylesheet gives it", async () => {
     fetchMock.mockResolvedValue({ contentType: "video/mp4", dataBase64: "YWJj" });
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:frame");
     renderPicture();
     const video = await screen.findByLabelText("Draft video");
     expect(video).toHaveClass("linkedin-draft-media");
     expect(video).not.toHaveClass("img-fluid");
-    expect(video).not.toHaveAttribute("width");
-    Object.defineProperty(video, "videoWidth", { configurable: true, value: 1080 });
-    Object.defineProperty(video, "videoHeight", { configurable: true, value: 1920 });
     video.dispatchEvent(new Event("loadedmetadata"));
-    await waitFor(() => expect(video).toHaveAttribute("width", "1080"));
-    expect(video).toHaveAttribute("height", "1920");
-    expect(video.style.aspectRatio.replace(/\s/g, "")).toBe("1080/1920");
+    expect(video).not.toHaveAttribute("width");
+    expect(video).not.toHaveAttribute("height");
   });
 
-  it("sizes a stored picture to its own frame", async () => {
+  it("leaves a loaded picture at the size the stylesheet gives it", async () => {
     fetchMock.mockResolvedValue({ contentType: "image/png", dataBase64: "YWI=" });
     renderPicture();
     const picture = await screen.findByRole("img", { name: "Draft video" });
     expect(picture).toHaveClass("linkedin-draft-media");
-    expect(picture).not.toHaveAttribute("width");
-    Object.defineProperty(picture, "naturalWidth", { configurable: true, value: 800 });
-    Object.defineProperty(picture, "naturalHeight", { configurable: true, value: 1000 });
     picture.dispatchEvent(new Event("load"));
-    await waitFor(() => expect(picture).toHaveAttribute("width", "800"));
-    expect(picture).toHaveAttribute("height", "1000");
-    expect(picture.style.aspectRatio.replace(/\s/g, "")).toBe("800/1000");
+    expect(picture).not.toHaveAttribute("width");
+    expect(picture).not.toHaveAttribute("height");
   });
 
   it("shows a stored picture from a data address on its own line", async () => {

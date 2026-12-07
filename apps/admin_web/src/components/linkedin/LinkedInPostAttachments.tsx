@@ -1,6 +1,6 @@
 import { LINKEDIN_POST_MEDIA_ACCEPT, type LinkedInPost } from "../../lib/linkedinModel";
 import { LinkedInPostPicture } from "./LinkedInPostPicture";
-import { LinkedInPreviewCarousel, type PreviewSlide } from "./LinkedInPreviewCarousel";
+import { LinkedInPreviewGallery, type PreviewSlide } from "./LinkedInPreviewGallery";
 
 function pictureNumberOffset(post: LinkedInPost): number {
   const image = post.image;
@@ -15,18 +15,18 @@ function previewSlides(post: LinkedInPost): PreviewSlide[] {
   const slides: PreviewSlide[] = [];
   if (primary) {
     slides.push({
-      key: "primary",
       mediaId: "",
       alt: primary.caption || (primaryVideo ? "Draft video" : "Draft picture"),
       version: `${post.updatedAt ?? ""}:${primary.status ?? ""}:${primary.contentType ?? ""}`,
+      contentType: primary.contentType ?? "",
     });
   }
   for (const item of post.media ?? []) {
     slides.push({
-      key: item.mediaId,
       mediaId: item.mediaId,
       alt: item.caption || "Draft picture",
       version: item.mediaId,
+      contentType: item.contentType,
     });
   }
   return slides;
@@ -54,7 +54,7 @@ export function LinkedInAttachmentGallery({
   if (preview && slides.length > 1) {
     return (
       <div className={rootClass}>
-        <LinkedInPreviewCarousel postId={post.postId} slides={slides} />
+        <LinkedInPreviewGallery postId={post.postId} slides={slides} />
       </div>
     );
   }

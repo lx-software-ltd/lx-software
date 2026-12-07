@@ -1,6 +1,6 @@
 # Plan: Preview several pictures as a carousel
 
-**Status**: Done
+**Status**: Superseded by `docs/plans/2026-12-08-linkedin-preview-review.md`
 **Zone**: yellow
 
 ## Goal

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetchJson } from "../../lib/apiAdminClient";
 import { postPictureQueryKey } from "../../lib/linkedinAttachments";
@@ -8,19 +8,23 @@ const MEDIA_CLASS = "d-block border mb-2 linkedin-draft-media";
 /**
  * A stored draft attachment. The page policy allows pictures from a `data:`
  * address and video from a `blob:` address. `d-block` puts the media under
- * the field label. The element takes the frame's own width and height so the
- * picture is not stretched into another box.
+ * the field label. Its own shape comes from the stylesheet: the box is
+ * capped by the column and the screen, and the picture is not restamped
+ * after it loads.
  */
 export function LinkedInPostPicture({
   postId,
   mediaId = "",
   alt,
   version,
+  bare = false,
 }: {
   readonly postId: string;
   readonly mediaId?: string;
   readonly alt: string;
   readonly version: string;
+  /** Fill a collage tile. The editor and the opened picture keep the frame chrome. */
+  readonly bare?: boolean;
 }) {
   const query = useQuery({
     queryKey: postPictureQueryKey(postId, mediaId, version),
@@ -34,94 +38,64 @@ export function LinkedInPostPicture({
     staleTime: Infinity,
   });
   if (!query.data) return null;
-  return <PictureBytes alt={alt} contentType={query.data.contentType} dataBase64={query.data.dataBase64} />;
+  return (
+    <PictureBytes
+      alt={alt}
+      bare={bare}
+      contentType={query.data.contentType}
+      dataBase64={query.data.dataBase64}
+    />
+  );
+}
+
+function mediaClass(bare: boolean): string {
+  return bare ? "linkedin-draft-media linkedin-draft-media-fill" : MEDIA_CLASS;
 }
 
 function PictureBytes({
   alt,
+  bare,
   contentType,
   dataBase64,
 }: {
   readonly alt: string;
+  readonly bare: boolean;
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
   if (contentType.startsWith("video/")) {
-    return <DraftVideo alt={alt} contentType={contentType} dataBase64={dataBase64} />;
+    return <DraftVideo alt={alt} bare={bare} contentType={contentType} dataBase64={dataBase64} />;
   }
-  return <DraftImage alt={alt} contentType={contentType} dataBase64={dataBase64} />;
+  return <DraftImage alt={alt} bare={bare} contentType={contentType} dataBase64={dataBase64} />;
 }
 
 function DraftVideo({
   alt,
+  bare,
   contentType,
   dataBase64,
 }: {
   readonly alt: string;
+  readonly bare: boolean;
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
   const ref = useBlobSrc(contentType, dataBase64);
-  const frame = useMediaFrame(contentType, dataBase64);
-  return (
-    <video
-      ref={ref}
-      controls
-      playsInline
-      aria-label={alt}
-      width={frame.current?.width}
-      height={frame.current?.height}
-      className={MEDIA_CLASS}
-      style={frameStyle(frame.current)}
-      onLoadedMetadata={(event) => {
-        const video = event.currentTarget;
-        frame.onFrame(video.videoWidth, video.videoHeight);
-      }}
-    />
-  );
+  return <video ref={ref} controls playsInline aria-label={alt} className={mediaClass(bare)} />;
 }
 
 function DraftImage({
   alt,
+  bare,
   contentType,
   dataBase64,
 }: {
   readonly alt: string;
+  readonly bare: boolean;
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
-  const frame = useMediaFrame(contentType, dataBase64);
-  return (
-    <img
-      src={`data:${contentType};base64,${dataBase64}`}
-      alt={alt}
-      width={frame.current?.width}
-      height={frame.current?.height}
-      className={MEDIA_CLASS}
-      style={frameStyle(frame.current)}
-      onLoad={(event) => {
-        const image = event.currentTarget;
-        frame.onFrame(image.naturalWidth, image.naturalHeight);
-      }}
-    />
-  );
-}
-
-function useMediaFrame(contentType: string, dataBase64: string) {
-  const bytesId = `${contentType}:${dataBase64.length}:${dataBase64.slice(-24)}`;
-  const [frame, setFrame] = useState<{ id: string; width: number; height: number } | null>(null);
-  const current = frame?.id === bytesId ? frame : null;
-  if (frame && !current) setFrame(null);
-  return {
-    current,
-    onFrame(width: number, height: number) {
-      if (width > 0 && height > 0) setFrame({ id: bytesId, width, height });
-    },
-  };
-}
-
-function frameStyle(frame: { width: number; height: number } | null): { aspectRatio: string } | undefined {
-  return frame ? { aspectRatio: `${frame.width} / ${frame.height}` } : undefined;
+  return <img src={`data:${contentType};base64,${dataBase64}`} alt={alt} className={mediaClass(bare)} />;
 }
 
 const blobUrls = new Map<string, { url: string; users: number }>();

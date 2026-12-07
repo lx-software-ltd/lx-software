@@ -62,22 +62,29 @@ test("several draft pictures play one at a time under the text", async ({ page }
     buffer: portraitPng(),
   });
 
-  await expect(preview.getByText("1/2")).toBeVisible({ timeout: 20_000 });
-  await expect(preview.getByRole("button", { name: "Previous picture" })).toHaveCount(0);
+  await expect(preview.getByRole("button", { name: "Picture 1" })).toBeVisible({ timeout: 20_000 });
+  await expect(preview.getByRole("button", { name: "Picture 2" })).toBeVisible();
   const text = await preview.getByText("A rollback is a design decision.").boundingBox();
-  const carousel = await preview.getByRole("region", { name: "Post pictures" }).boundingBox();
+  const collage = await preview.getByRole("group", { name: "Post pictures" }).boundingBox();
   expect(text).not.toBeNull();
-  expect(carousel).not.toBeNull();
-  expect(carousel!.y).toBeGreaterThan(text!.y + text!.height - 1);
-  await preview.screenshot({ path: "/opt/cursor/artifacts/draft-carousel-first.png" });
+  expect(collage).not.toBeNull();
+  expect(collage!.y).toBeGreaterThan(text!.y + text!.height - 1);
+  await preview.screenshot({ path: testInfo.outputPath("draft-collage.png") });
 
-  await preview.getByRole("button", { name: "Next picture" }).click();
-  await expect(preview.getByText("2/2")).toBeVisible();
-  await expect(preview.getByRole("button", { name: "Next picture" })).toHaveCount(0);
-  await preview.screenshot({ path: "/opt/cursor/artifacts/draft-carousel-second.png" });
-
-  await preview.getByRole("button", { name: "Previous picture" }).click();
+  await preview.getByRole("button", { name: "Picture 2" }).click();
+  const next = preview.getByRole("button", { name: "Next picture" });
+  const previous = preview.getByRole("button", { name: "Previous picture" });
+  await expect(next).toBeDisabled();
+  await expect(previous).toBeEnabled();
+  const nextBox = await next.boundingBox();
+  expect(nextBox!.width).toBeGreaterThanOrEqual(44);
+  expect(nextBox!.height).toBeGreaterThanOrEqual(44);
+  await previous.click();
   await expect(preview.getByText("1/2")).toBeVisible();
+  await expect(next).toBeEnabled();
+  await preview.screenshot({ path: testInfo.outputPath("draft-picture-open.png") });
+  await preview.getByRole("button", { name: "Close picture" }).click();
+  await expect(preview.getByRole("button", { name: "Picture 1" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove picture 1" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove picture 2" })).toBeVisible();
 });
