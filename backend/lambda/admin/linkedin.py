@@ -135,7 +135,7 @@ def handle_http(event: dict[str, Any], method: str, path: str, user_sub: str | N
         return _json_response(200, {"item": linkedin_store.public_post(doc)})
     if parts and parts[0] == "character":
         return _character(event, method, parts, user_sub)
-    if len(parts) >= 3 and parts[0] == "posts" and parts[2] == "image":
+    if len(parts) in (3, 4) and parts[0] == "posts" and parts[2] == "image":
         return linkedin_gallery.handle_image(event, method, parts, user_sub)
     if len(parts) == 3 and parts[0] == "posts" and method == "POST":
         return _post_action(event, parts[1], parts[2], user_sub)

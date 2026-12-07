@@ -352,11 +352,44 @@ def author_urn(connection: dict[str, Any]) -> str:
     return f"urn:li:person:{member_id}"
 
 
-def create_post(token: str, author: str, text: str, **kwargs: Any) -> str:
-    """Post commentary, one media object, or a multi-image ``content`` body."""
-    from linkedin_gallery import create_post as _create
-
-    return _create(token, author, text, **kwargs)
+def create_post(
+    token: str,
+    author: str,
+    text: str,
+    *,
+    image_urn: str = "",
+    alt_text: str = "",
+    content: dict[str, Any] | None = None,
+) -> str:
+    """Posts API document. ``content`` is a multi-image body; one file uses ``image_urn``."""
+    document: dict[str, Any] = {
+        "author": author,
+        "commentary": text,
+        "visibility": "PUBLIC",
+        "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "targetEntities": [],
+            "thirdPartyDistributionChannels": [],
+        },
+        "lifecycleState": "PUBLISHED",
+        "isReshareDisabledByAuthor": False,
+    }
+    if content:
+        document["content"] = content
+    elif image_urn:
+        alt = str(alt_text or "").strip()
+        document["content"] = {"media": {"id": image_urn, **({"altText": alt[:300]} if alt else {})}}
+    status, headers, payload = _call(
+        "POST",
+        f"{REST}/posts",
+        _api_headers(token, json_body=True),
+        json.dumps(document).encode("utf-8"),
+    )
+    _expect(status, payload, ok={201})
+    urn = str(headers.get("x-restli-id") or _json_body(payload).get("id") or "").strip()
+    if not urn:
+        raise LinkedInApiError("LinkedIn did not return a post id.")
+    return urn
 
 
 def create_comment(token: str, post_urn: str, actor: str, text: str) -> None:
@@ -440,39 +473,15 @@ def page_impressions(token: str, organization_id: str, post_urn: str) -> int | N
         return None
 
 
-_MEMBER_QUERY_TYPES = frozenset({"IMPRESSION", "REACTION", "COMMENT"})
-
-
 def member_post_count(token: str, post_urn: str, query_type: str) -> int | None:
     """Lifetime total for one profile-post metric. A non-200 raises LinkedInApiError."""
-    if query_type not in _MEMBER_QUERY_TYPES:
-        return None
-    encoded = urllib.parse.quote(post_urn, safe="")
-    kind = "ugc" if ":ugcPost:" in post_urn else "share"
-    status, _headers, payload = _call(
-        "GET",
-        f"{REST}/memberCreatorPostAnalytics?q=entity&entity=({kind}:{encoded})"
-        f"&queryType={query_type}&aggregation=TOTAL",
-        _api_headers(token),
-        None,
-        timeout=METRICS_TIMEOUT_SECONDS,
-    )
-    if status != 200:
-        raise LinkedInApiError(_error_message(payload, status), status=status)
-    elements = _json_body(payload).get("elements")
-    if not isinstance(elements, list) or not elements or not isinstance(elements[0], dict):
-        return None
-    try:
-        return int(elements[0]["count"])
-    except (KeyError, TypeError, ValueError):
-        return None
+    from linkedin_member_analytics import member_post_count as _count
+
+    return _count(token, post_urn, query_type)
 
 
 def member_impressions(token: str, post_urn: str) -> int | None:
     """Lifetime impressions for a profile post. A non-200 leaves the count empty."""
-    try:
-        return member_post_count(token, post_urn, "IMPRESSION")
-    except LinkedInApiError as exc:
-        if exc.status is None:
-            raise
-        return None
+    from linkedin_member_analytics import member_impressions as _count
+
+    return _count(token, post_urn)

@@ -1,6 +1,13 @@
 import { LINKEDIN_POST_MEDIA_ACCEPT, type LinkedInPost } from "../../lib/linkedinModel";
 import { LinkedInPostPicture } from "./LinkedInPostPicture";
 
+function pictureNumberOffset(post: LinkedInPost): number {
+  const image = post.image;
+  if (!image || image.contentType?.startsWith("video/")) return 0;
+  if (image.contentType || image.status === "pending" || image.status === "failed") return 1;
+  return 0;
+}
+
 export function LinkedInAttachmentGallery({
   post,
   onRemove,
@@ -12,7 +19,7 @@ export function LinkedInAttachmentGallery({
   const extras = post.media ?? [];
   if (!primary && extras.length === 0) return null;
   const primaryVideo = Boolean(primary?.contentType?.startsWith("video/"));
-  const pictureOffset = primary && !primaryVideo ? 1 : 0;
+  const pictureOffset = pictureNumberOffset(post);
   return (
     <div className="d-flex flex-column gap-2 mb-2">
       {primary ? (
@@ -42,7 +49,7 @@ export function LinkedInAttachmentGallery({
               postId={post.postId}
               mediaId={item.mediaId}
               alt={item.caption || "Draft picture"}
-              version={`${post.updatedAt ?? ""}:${item.mediaId}:${item.contentType}`}
+              version={item.mediaId}
             />
             {onRemove ? (
               <button

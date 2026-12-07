@@ -6,6 +6,7 @@ import { DRAFT_RECORD_ID } from "../../lib/expandedRecord";
 import { fitLinkedInImage, linkedInUploadType } from "../../lib/fitLinkedInImage";
 import { VideoPrepareCancelled } from "../../lib/fitLinkedInVideo";
 import { formatDateTimeHKT } from "../../lib/formatDisplay";
+import { linkedInBatchRefusal } from "../../lib/linkedinAttachments";
 import {
   guardrails,
   hasBlockingGuardrail,
@@ -454,10 +455,16 @@ function PostEditor({
     if (!post || pictureBusy) return;
     setLocalError(null);
     setAttachError(null);
+    const refusal = linkedInBatchRefusal(post, files);
+    if (refusal) {
+      setAttachError(refusal);
+      return;
+    }
     prepareRef.current?.abort();
     const controller = new AbortController();
     prepareRef.current = controller;
     const many = files.length > 1;
+    const landed: string[] = [];
     setFittingImage(true);
     void (async () => {
       try {
@@ -489,10 +496,12 @@ function PostEditor({
             contentType: fitted.contentType,
             dataBase64: fitted.dataBase64,
           });
+          landed.push(file.name);
         }
       } catch (caught: unknown) {
         if (controller.signal.aborted || caught instanceof VideoPrepareCancelled) return;
-        setAttachError(errorText(caught) ?? "Could not attach the image.");
+        const done = landed.length > 0 ? ` Attached before this: ${landed.join(", ")}.` : "";
+        setAttachError(`${errorText(caught) ?? "Could not attach the image."}${done}`);
       } finally {
         if (prepareRef.current === controller) {
           prepareRef.current = null;

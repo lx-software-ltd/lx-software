@@ -13,6 +13,7 @@ install_aws_stubs()
 
 import linkedin  # noqa: E402
 import linkedin_api  # noqa: E402
+import linkedin_bytes  # noqa: E402
 import linkedin_gallery  # noqa: E402
 import linkedin_media  # noqa: E402
 import linkedin_store  # noqa: E402
@@ -141,6 +142,81 @@ class LinkedInGalleryTests(unittest.TestCase):
             linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/jpeg", JPEG)
         self.assertEqual(str(caught.exception), linkedin_media.TOO_MANY_PICTURES_ERROR)
 
+    def test_a_new_picture_follows_the_ones_that_remain(self) -> None:
+        doc = self._draft()
+        linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/png", PNG)
+        linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/jpeg", JPEG)
+        linkedin_store.delete_post_image(self.table, doc["postId"])
+        saved = linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/png", PNG)
+        self.assertIsNone(saved.get("image"))
+        self.assertEqual([row["contentType"] for row in saved["media"]], ["image/jpeg", "image/png"])
+
+    def test_an_upload_does_not_hide_a_picture_that_finished_drawing(self) -> None:
+        doc = self._draft()
+        doc["image"] = {"status": "pending", "scene": "A desk.", "caption": "Wait.", "expression": "deadpan"}
+        linkedin_store.put_post(self.table, doc)
+        real = linkedin_store.get_post
+        state = {"armed": True}
+
+        def get_post(table, post_id, consistent=False):
+            if state["armed"]:
+                state["armed"] = False
+                stale = real(table, post_id, consistent=consistent)
+                linkedin_bytes.save_post_image(table, post_id, "image/png", PNG)
+                return stale
+            return real(table, post_id, consistent=consistent)
+
+        with patch.object(linkedin_store, "get_post", get_post):
+            saved = linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/jpeg", JPEG)
+        self.assertEqual(saved["image"]["status"], "ready")
+        self.assertEqual(saved["image"]["contentType"], "image/png")
+        self.assertEqual(len(saved["media"]), 1)
+        self.assertEqual(linkedin_store.load_post_image(doc["postId"]), ("image/png", PNG))
+
+    def test_a_finished_drawing_does_not_drop_an_upload(self) -> None:
+        doc = self._draft()
+        doc["image"] = {"status": "pending", "scene": "A desk.", "caption": "Wait.", "expression": "deadpan"}
+        linkedin_store.put_post(self.table, doc)
+        real = linkedin_store.get_post
+        state = {"armed": True}
+
+        def get_post(table, post_id, consistent=False):
+            if state["armed"]:
+                state["armed"] = False
+                stale = real(table, post_id, consistent=consistent)
+                linkedin_gallery.attach_post_media(table, post_id, "image/jpeg", JPEG)
+                return stale
+            return real(table, post_id, consistent=consistent)
+
+        with patch.object(linkedin_store, "get_post", get_post):
+            saved = linkedin_bytes.save_post_image(self.table, doc["postId"], "image/png", PNG)
+        self.assertEqual(saved["image"]["status"], "ready")
+        self.assertEqual(saved["image"]["contentType"], "image/png")
+        self.assertEqual(saved["media"][0]["contentType"], "image/jpeg")
+
+    def test_marking_the_picture_keeps_an_upload(self) -> None:
+        doc = self._draft()
+        doc["image"] = {"status": "pending", "scene": "A desk.", "caption": "Wait.", "expression": "deadpan"}
+        linkedin_store.put_post(self.table, doc)
+        real = linkedin_store.get_post
+        state = {"armed": True}
+
+        def get_post(table, post_id, consistent=False):
+            if state["armed"]:
+                state["armed"] = False
+                stale = real(table, post_id, consistent=consistent)
+                linkedin_gallery.attach_post_media(table, post_id, "image/jpeg", JPEG)
+                return stale
+            return real(table, post_id, consistent=consistent)
+
+        with patch.object(linkedin_store, "get_post", get_post):
+            linkedin_gallery.mark_image(self.table, doc["postId"], status="ready", model="seedream")
+        stored = linkedin_store.get_post(self.table, doc["postId"])
+        assert stored is not None
+        self.assertEqual(stored["image"]["status"], "ready")
+        self.assertEqual(stored["image"]["model"], "seedream")
+        self.assertEqual(stored["media"][0]["contentType"], "image/jpeg")
+
     def test_a_published_post_rejects_another_picture(self) -> None:
         doc = self._draft()
         doc["status"] = "published"
@@ -210,6 +286,46 @@ class LinkedInGalleryPublishTests(unittest.TestCase):
             [{"id": "urn:li:image:1", "altText": "The queue."}, {"id": "urn:li:image:2"}],
         )
         self.assertNotIn("media", content)
+
+    def test_a_drawing_picture_is_noted_when_other_pictures_are_posted(self) -> None:
+        doc = linkedin_store.create_post(self.table, {"body": "A short hook.\n\nOne concrete detail."})
+        doc["image"] = {"status": "pending", "scene": "A desk.", "caption": "Wait.", "expression": "deadpan"}
+        linkedin_store.put_post(self.table, doc)
+        linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/jpeg", JPEG)
+        posts: list[bytes] = []
+        self._transport(posts)
+        fresh = linkedin_store.get_post(self.table, doc["postId"])
+        assert fresh is not None
+        updated = linkedin.publish_one(self.table, fresh)
+        self.assertEqual(updated["imageNote"], "Posted without the picture; it was not ready.")
+        self.assertEqual(json.loads(posts[0])["content"], {"media": {"id": "urn:li:image:1"}})
+
+    def test_a_retry_does_not_upload_the_same_pictures_again(self) -> None:
+        doc = linkedin_store.create_post(self.table, {"body": "A short hook.\n\nOne concrete detail."})
+        linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/png", PNG)
+        linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/jpeg", JPEG)
+        posts: list[bytes] = []
+        seen = self._transport(posts)
+        fresh = linkedin_store.get_post(self.table, doc["postId"])
+        assert fresh is not None
+        linkedin_gallery.attachments_for_publish(self.table, fresh, "token", "urn:li:person:member1")
+        self.assertEqual(seen["n"], 2)
+        again = linkedin_store.get_post(self.table, doc["postId"])
+        assert again is not None
+        linkedin_gallery.attachments_for_publish(self.table, again, "token", "urn:li:person:member1")
+        self.assertEqual(seen["n"], 2)
+
+    def test_a_gif_is_sent_in_a_multi_image_post(self) -> None:
+        doc = linkedin_store.create_post(self.table, {"body": "A short hook.\n\nOne concrete detail."})
+        linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/png", PNG)
+        linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/gif", b"GIF89a" + b"x" * 20)
+        posts: list[bytes] = []
+        self._transport(posts)
+        fresh = linkedin_store.get_post(self.table, doc["postId"])
+        assert fresh is not None
+        linkedin.publish_one(self.table, fresh)
+        images = json.loads(posts[0])["content"]["multiImage"]["images"]
+        self.assertEqual(len(images), 2)
 
     def test_one_picture_still_uses_a_single_media_object(self) -> None:
         doc = linkedin_store.create_post(self.table, {"body": "A short hook.\n\nOne concrete detail."})
@@ -293,6 +409,15 @@ class LinkedInGalleryHttpTests(unittest.TestCase):
         second = http_call(_event(path, "POST", {"contentType": "video/mp4", "dataBase64": blob}), None)
         self.assertEqual(second["statusCode"], 400)
         self.assertEqual(_body(second)["message"], linkedin_media.MIXED_MEDIA_ERROR)
+
+    def test_a_longer_image_path_is_not_found(self) -> None:
+        response = linkedin.handle_http(
+            {},
+            "POST",
+            "/lx-software/linkedin/posts/li_1/image/regenerate/xyz",
+            None,
+        )
+        self.assertEqual(response["statusCode"], 404)
 
 
 class LinkedInGalleryPublishGuardTests(unittest.TestCase):

@@ -424,8 +424,9 @@ export function handleLinkedIn(ctx: MockCtx): Response | null {
   if (path.endsWith("/image") && method === "GET" && index >= 0) {
     const mediaId = ctx.url.searchParams.get("mediaId") ?? "";
     if (mediaId) {
-      const row = (state.linkedin.posts[index].media ?? []).find((item) => item.mediaId === mediaId);
-      if (!row) return json({ message: "That picture is not on this post." }, 400);
+      if (!/^med_[0-9a-f]{12}$/.test(mediaId)) {
+        return json({ message: "That picture is not on this post." }, 400);
+      }
       const stored = state.linkedin.images[`${id}:${mediaId}`];
       if (stored) return json(stored);
       return json({ message: "No picture stored." }, 404);
@@ -457,7 +458,7 @@ export function handleLinkedIn(ctx: MockCtx): Response | null {
     if (!incomingVideo && pictures >= LINKEDIN_POST_MEDIA_MAX) {
       return json({ message: LINKEDIN_TOO_MANY_PICTURES_ERROR }, 400);
     }
-    if (incomingVideo || kind === "") {
+    if (incomingVideo || (kind === "" && extras.length === 0)) {
       state.linkedin.images[id] = { contentType, dataBase64: String(body.dataBase64 ?? "") };
       state.linkedin.posts[index] = {
         ...post,

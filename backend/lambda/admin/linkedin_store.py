@@ -16,9 +16,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import board_store
+import linkedin_bytes
 import linkedin_voices
 from botocore.exceptions import ClientError
 from ddb_convert import _from_ddb_nested, _to_ddb_nested
+from linkedin_media import caption_alt as caption_alt
+from linkedin_media import finish_caption as finish_caption
 
 RECOMMENDED_VOICE = linkedin_voices.RECOMMENDED_VOICE
 STORY_VOICES = linkedin_voices.STORY_VOICES
@@ -842,9 +845,30 @@ def _post_item(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def put_post(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
-    doc = {**doc, "updatedAt": board_store.now_iso()}
-    _put(table, _post_item(doc))
+class PostConflict(Exception):
+    """Another writer saved this post between the read and the write."""
+
+
+def put_post(table: Any, doc: dict[str, Any], *, expected_revision: str | None = None) -> dict[str, Any]:
+    """Replace one post. ``expected_revision`` is the ``revision`` from the read, so a newer save wins."""
+    doc = {**doc, "updatedAt": board_store.now_iso(), "revision": uuid.uuid4().hex}
+    item = _to_ddb_nested(_post_item(doc))
+    if expected_revision is None:
+        table.put_item(Item=item)
+        return doc
+    kwargs: dict[str, Any] = {"Item": item}
+    if expected_revision:
+        kwargs["ConditionExpression"] = "revision = :prev"
+        kwargs["ExpressionAttributeValues"] = {":prev": expected_revision}
+    else:
+        kwargs["ConditionExpression"] = "attribute_not_exists(revision)"
+    try:
+        table.put_item(**kwargs)
+    except Exception as exc:
+        # The wire tests replace botocore.exceptions, so match the response code rather than the class.
+        if _spend_conflict(exc):
+            raise PostConflict from exc
+        raise
     return doc
 
 
@@ -1403,7 +1427,7 @@ def set_connection_target(table: Any, channel: str, organization_id: str) -> dic
     return public_connection(doc)
 
 
-_IMAGE_MEMORY: dict[str, tuple[str, bytes]] = {}
+_IMAGE_MEMORY = linkedin_bytes.IMAGE_MEMORY
 _CHARACTER_MEMORY: dict[str, tuple[str, bytes]] = {}
 
 
@@ -1494,55 +1518,24 @@ def image_pending_stale(image: dict[str, Any] | None, *, now: datetime | None = 
     return (moment - requested).total_seconds() > IMAGE_PENDING_SECONDS
 
 
-_CAPTION_ENDINGS = (".", "?", "!", "…")
-
-
-def finish_caption(caption: str) -> str:
-    """The spoken line as it is drawn and read: no wrapping quotes, and it ends with a mark.
-
-    A question mark or an exclamation mark is kept; anything else gets a full stop.
-    An apostrophe inside the line stays.
-    """
-    text = str(caption or "").strip().strip("'\"“”‘’").strip()
-    if not text:
-        return ""
-    text = text[:IMAGE_CAPTION_MAX].rstrip()
-    while text and text[-1] in ",;:-—–":
-        text = text[:-1].rstrip()
-    if not text:
-        return ""
-    if text.endswith(_CAPTION_ENDINGS):
-        return text
-    return text + "."
-
-
-def caption_alt(caption: str) -> str:
-    """The caption as alt text: the same line that is drawn in the picture."""
-    return finish_caption(caption)[:300]
-
-
 def _check_image(content_type: str, data: bytes) -> None:
     from linkedin_media import check_picture
 
     check_picture(content_type, data)
 
 
-def save_post_image(table: Any, post_id: str, content_type: str, data: bytes) -> dict[str, Any]:
-    from linkedin_gallery import save_post_image as _save
-
-    return _save(table, post_id, content_type, data)
+def save_post_image(
+    table: Any, post_id: str, content_type: str, data: bytes, *, empty_slot: bool = False
+) -> dict[str, Any]:
+    return linkedin_bytes.save_post_image(table, post_id, content_type, data, empty_slot=empty_slot)
 
 
 def delete_post_image(table: Any, post_id: str) -> dict[str, Any]:
-    from linkedin_gallery import delete_post_image as _delete
-
-    return _delete(table, post_id)
+    return linkedin_bytes.delete_post_image(table, post_id)
 
 
 def load_post_image(post_id: str) -> tuple[str, bytes] | None:
-    from linkedin_gallery import load_post_image as _load
-
-    return _load(post_id)
+    return linkedin_bytes.load_post_image(post_id)
 
 
 def _character_key(name: str) -> str:

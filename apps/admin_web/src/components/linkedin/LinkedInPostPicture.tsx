@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LINKEDIN_BYTES_KEY } from "../../hooks/useLinkedIn";
 import { adminFetchJson } from "../../lib/apiAdminClient";
+import { postPictureQueryKey } from "../../lib/linkedinAttachments";
 
 const MEDIA_CLASS = "d-block img-fluid border mb-2";
 
@@ -22,7 +22,7 @@ export function LinkedInPostPicture({
   readonly version: string;
 }) {
   const query = useQuery({
-    queryKey: [...LINKEDIN_BYTES_KEY, "post", postId, mediaId, version] as const,
+    queryKey: postPictureQueryKey(postId, mediaId, version),
     queryFn: () => {
       const suffix = mediaId ? `?mediaId=${encodeURIComponent(mediaId)}` : "";
       return adminFetchJson<{ contentType: string; dataBase64: string }>(
