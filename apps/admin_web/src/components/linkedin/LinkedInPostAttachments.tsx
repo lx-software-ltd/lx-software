@@ -1,5 +1,6 @@
 import { LINKEDIN_POST_MEDIA_ACCEPT, type LinkedInPost } from "../../lib/linkedinModel";
 import { LinkedInPostPicture } from "./LinkedInPostPicture";
+import { LinkedInPreviewGallery, type PreviewSlide } from "./LinkedInPreviewGallery";
 
 function pictureNumberOffset(post: LinkedInPost): number {
   const image = post.image;
@@ -8,20 +9,57 @@ function pictureNumberOffset(post: LinkedInPost): number {
   return 0;
 }
 
+function previewSlides(post: LinkedInPost): PreviewSlide[] {
+  const primary = post.image?.contentType ? post.image : null;
+  const primaryVideo = Boolean(primary?.contentType?.startsWith("video/"));
+  const slides: PreviewSlide[] = [];
+  if (primary) {
+    slides.push({
+      mediaId: "",
+      alt: primary.caption || (primaryVideo ? "Draft video" : "Draft picture"),
+      version: `${post.updatedAt ?? ""}:${primary.status ?? ""}:${primary.contentType ?? ""}`,
+      contentType: primary.contentType ?? "",
+    });
+  }
+  for (const item of post.media ?? []) {
+    slides.push({
+      mediaId: item.mediaId,
+      alt: item.caption || "Draft picture",
+      version: item.mediaId,
+      contentType: item.contentType,
+    });
+  }
+  return slides;
+}
+
 export function LinkedInAttachmentGallery({
   post,
   onRemove,
+  className,
+  preview = false,
 }: {
   readonly post: LinkedInPost;
   readonly onRemove?: (mediaId?: string) => void;
+  readonly className?: string;
+  /** The post preview. Several pictures play one at a time. */
+  readonly preview?: boolean;
 }) {
   const primary = post.image?.contentType ? post.image : null;
   const extras = post.media ?? [];
   if (!primary && extras.length === 0) return null;
   const primaryVideo = Boolean(primary?.contentType?.startsWith("video/"));
   const pictureOffset = pictureNumberOffset(post);
+  const rootClass = `linkedin-draft-gallery d-flex flex-column gap-2 mb-2${className ? ` ${className}` : ""}`;
+  const slides = previewSlides(post);
+  if (preview && slides.length > 1) {
+    return (
+      <div className={rootClass}>
+        <LinkedInPreviewGallery postId={post.postId} slides={slides} />
+      </div>
+    );
+  }
   return (
-    <div className="d-flex flex-column gap-2 mb-2">
+    <div className={rootClass}>
       {primary ? (
         <div>
           <LinkedInPostPicture

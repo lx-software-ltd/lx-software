@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -124,6 +124,17 @@ describe("LinkedIn draft scene", () => {
     expect(IMAGE_SCENE_MAX).toBe(1200);
   });
 
+  it("shows the picture under the post text in the preview", () => {
+    renderDrafts("/?linkedin-post=li_hook");
+    const preview = screen.getByLabelText("Post preview");
+    const text = screen.getByText("Write the path back before the path forward.");
+    const gallery = preview.querySelector(".linkedin-draft-gallery");
+    expect(preview.contains(text)).toBe(true);
+    expect(gallery).not.toBeNull();
+    expect(text.compareDocumentPosition(gallery as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0);
+    expect(within(preview).queryByRole("button", { name: "Next picture" })).toBeNull();
+  });
+
   it("names the draft model that writes the scene, expression, and caption", () => {
     renderDrafts("/?linkedin-post=li_hook");
     expect(screen.getByText(/by mistralai\/mistral-large-4-0/)).toBeInTheDocument();
@@ -138,6 +149,23 @@ describe("LinkedIn draft image upload", () => {
     uploadImage.mutateAsync.mockReset();
     uploadImage.isPending = false;
     deleteImage.mutate.mockReset();
+  });
+
+  it("puts the picture collage under the post text", () => {
+    draftItems.current = [
+      {
+        ...SAMPLE_LINKEDIN_POSTS[0],
+        media: [{ mediaId: "med_000000000002", contentType: "image/jpeg", caption: "" }],
+      },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+    const preview = screen.getByLabelText("Post preview");
+    const text = within(preview).getByText("A rollback is a design decision.");
+    const collage = within(preview).getByRole("group", { name: "Post pictures" });
+    expect(text.compareDocumentPosition(collage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0);
+    expect(within(preview).getByRole("button", { name: "Picture 2" })).toBeInTheDocument();
+    expect(within(preview).queryByRole("button", { name: /Remove/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove picture 2" })).toBeInTheDocument();
   });
 
   it("resizes a JPEG over 1.5 MB and still uploads it", async () => {

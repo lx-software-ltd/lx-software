@@ -738,10 +738,10 @@ function PostEditor({
       <div className="col-12 col-lg-5">
         <p className="admin-eyebrow mb-2">Preview</p>
         <div className="border rounded p-3" aria-label="Post preview">
-          {post ? <LinkedInAttachmentGallery post={post} /> : null}
           <p className="fw-semibold mb-2">{hook || "First line"}</p>
           <p className="small text-muted mb-0" style={{ whiteSpace: "pre-wrap" }}>{rest}</p>
           {firstComment ? <p className="small mt-3 mb-0">First comment: {firstComment}</p> : null}
+          {post ? <LinkedInAttachmentGallery post={post} className="mt-3" preview /> : null}
         </div>
       </div>
     </div>

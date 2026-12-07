@@ -3,23 +3,28 @@ import { useQuery } from "@tanstack/react-query";
 import { adminFetchJson } from "../../lib/apiAdminClient";
 import { postPictureQueryKey } from "../../lib/linkedinAttachments";
 
-const MEDIA_CLASS = "d-block img-fluid border mb-2";
+const MEDIA_CLASS = "d-block border mb-2 linkedin-draft-media";
 
 /**
  * A stored draft attachment. The page policy allows pictures from a `data:`
  * address and video from a `blob:` address. `d-block` puts the media under
- * the field label. An inline video sits beside that label.
+ * the field label. Its own shape comes from the stylesheet: the box is
+ * capped by the column and the screen, and the picture is not restamped
+ * after it loads.
  */
 export function LinkedInPostPicture({
   postId,
   mediaId = "",
   alt,
   version,
+  bare = false,
 }: {
   readonly postId: string;
   readonly mediaId?: string;
   readonly alt: string;
   readonly version: string;
+  /** Fill a collage tile. The editor and the opened picture keep the frame chrome. */
+  readonly bare?: boolean;
 }) {
   const query = useQuery({
     queryKey: postPictureQueryKey(postId, mediaId, version),
@@ -33,47 +38,64 @@ export function LinkedInPostPicture({
     staleTime: Infinity,
   });
   if (!query.data) return null;
-  return <PictureBytes alt={alt} contentType={query.data.contentType} dataBase64={query.data.dataBase64} />;
+  return (
+    <PictureBytes
+      alt={alt}
+      bare={bare}
+      contentType={query.data.contentType}
+      dataBase64={query.data.dataBase64}
+    />
+  );
+}
+
+function mediaClass(bare: boolean): string {
+  return bare ? "linkedin-draft-media linkedin-draft-media-fill" : MEDIA_CLASS;
 }
 
 function PictureBytes({
   alt,
+  bare,
   contentType,
   dataBase64,
 }: {
   readonly alt: string;
+  readonly bare: boolean;
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
   if (contentType.startsWith("video/")) {
-    return <DraftVideo alt={alt} contentType={contentType} dataBase64={dataBase64} />;
+    return <DraftVideo alt={alt} bare={bare} contentType={contentType} dataBase64={dataBase64} />;
   }
-  return <DraftImage alt={alt} contentType={contentType} dataBase64={dataBase64} />;
+  return <DraftImage alt={alt} bare={bare} contentType={contentType} dataBase64={dataBase64} />;
 }
 
 function DraftVideo({
   alt,
+  bare,
   contentType,
   dataBase64,
 }: {
   readonly alt: string;
+  readonly bare: boolean;
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
   const ref = useBlobSrc(contentType, dataBase64);
-  return <video ref={ref} controls playsInline aria-label={alt} className={MEDIA_CLASS} />;
+  return <video ref={ref} controls playsInline aria-label={alt} className={mediaClass(bare)} />;
 }
 
 function DraftImage({
   alt,
+  bare,
   contentType,
   dataBase64,
 }: {
   readonly alt: string;
+  readonly bare: boolean;
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
-  return <img src={`data:${contentType};base64,${dataBase64}`} alt={alt} className={MEDIA_CLASS} />;
+  return <img src={`data:${contentType};base64,${dataBase64}`} alt={alt} className={mediaClass(bare)} />;
 }
 
 const blobUrls = new Map<string, { url: string; users: number }>();

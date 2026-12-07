@@ -46,6 +46,28 @@ describe("LinkedInPostPicture", () => {
     expect(revoke).toHaveBeenCalledWith("blob:clip");
   });
 
+  it("leaves a loaded video at the size the stylesheet gives it", async () => {
+    fetchMock.mockResolvedValue({ contentType: "video/mp4", dataBase64: "YWJj" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:frame");
+    renderPicture();
+    const video = await screen.findByLabelText("Draft video");
+    expect(video).toHaveClass("linkedin-draft-media");
+    expect(video).not.toHaveClass("img-fluid");
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(video).not.toHaveAttribute("width");
+    expect(video).not.toHaveAttribute("height");
+  });
+
+  it("leaves a loaded picture at the size the stylesheet gives it", async () => {
+    fetchMock.mockResolvedValue({ contentType: "image/png", dataBase64: "YWI=" });
+    renderPicture();
+    const picture = await screen.findByRole("img", { name: "Draft video" });
+    expect(picture).toHaveClass("linkedin-draft-media");
+    picture.dispatchEvent(new Event("load"));
+    expect(picture).not.toHaveAttribute("width");
+    expect(picture).not.toHaveAttribute("height");
+  });
+
   it("shows a stored picture from a data address on its own line", async () => {
     fetchMock.mockResolvedValue({ contentType: "image/png", dataBase64: "YWI=" });
     const create = vi.spyOn(URL, "createObjectURL");
