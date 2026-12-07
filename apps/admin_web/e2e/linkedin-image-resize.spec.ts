@@ -135,7 +135,7 @@ test("the draft file input stores that fitted JPEG", async ({ page }, testInfo) 
   try {
     await page.goto("/lx-software?tab=linkedin&section=drafts&linkedin-post=li_hook");
     await page.locator("#linkedin-post-li_hook-image").setInputFiles(path);
-    const img = page.getByRole("img", { name: "Draft picture" });
+    const img = page.locator("#linkedin-post-li_hook").getByRole("img", { name: "Draft picture" });
     await expect(img).toBeVisible();
     const sample = await img.evaluate((element: HTMLImageElement) => {
       const payload = element.src.split(",")[1] ?? "";
