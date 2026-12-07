@@ -24,7 +24,6 @@ would block fails the smoke test.
 ## Files
 
 - `backend/infrastructure/lib/admin-content-security-policy.ts`
-- `backend/infrastructure/lib/package.json`
 - `backend/infrastructure/lib/lxsoftware-admin-web-stack.ts`
 - `backend/infrastructure/test/lxsoftware-admin-web-stack.test.ts`
 - `apps/admin_web/src/components/linkedin/LinkedInPostPicture.tsx`
