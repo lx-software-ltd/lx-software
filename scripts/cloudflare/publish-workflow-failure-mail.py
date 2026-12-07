@@ -6,7 +6,7 @@ completed run whose conclusion is failure, timed_out, or startup_failure,
 whose event is not pull_request, and whose head branch is that
 repository's default branch. It sends one plain-text email.
 
-The sender is an address on siutindei.com. That domain must be an
+The sender is an address on lx-software.com. That domain must be an
 enabled Email Sending domain before apply. Onboarding adds records under
 cf-bounce and leaves the domain's MX in place. This script does not
 change DNS.
@@ -20,9 +20,9 @@ nothing.
 Requires:
     CLOUDFLARE_API_TOKEN   Account: Workers Scripts Edit, Workers KV Storage Edit,
                            Email Routing Addresses Read, Email Sending Read.
-                           Zone siutindei.com: Zone Read, Email Routing Rules Read.
-    CLOUDFLARE_ACCOUNT_ID  account that owns siutindei.com
-    MAIL_FROM              one address at siutindei.com (apply)
+                           Zone lx-software.com: Zone Read.
+    CLOUDFLARE_ACCOUNT_ID  account that owns lx-software.com
+    MAIL_FROM              one address at lx-software.com (apply)
     MAIL_TO                one verified Email Routing destination (apply)
     WEBHOOK_SECRET         at least 16 characters, no spaces (apply, probe)
 
@@ -66,13 +66,14 @@ import hmac
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-SENDER_DOMAIN = "siutindei.com"
+SENDER_DOMAIN = "lx-software.com"
 SCRIPT_NAME = "workflow-failure-mail"
 WORKER_FILE = Path(__file__).resolve().parent / "workflow-failure-mail.mjs"
 COMPATIBILITY_DATE = "2026-10-06"
@@ -668,9 +669,6 @@ def apply(confirm_secret: bool) -> int:
     # before any write so a missing workers.dev subdomain publishes nothing.
     subdomain = workers_subdomain(token, account_id)
     zone = resolve_zone_id(token, SENDER_DOMAIN)
-    routing = _cf_request("GET", f"/zones/{zone}/email/routing", token).get("result") or {}
-    if not isinstance(routing, dict) or not routing_ready(routing):
-        raise RuntimeError(f"{SENDER_DOMAIN} Email Routing is not ready")
     if not sending_ready(list_sending_domains(token, zone), SENDER_DOMAIN):
         raise RuntimeError(SENDING_REQUIRED)
     stored = verified_email(list_destinations(token, account_id), mail_to)
@@ -688,6 +686,22 @@ def apply(confirm_secret: bool) -> int:
     return 0
 
 
+def probe_wait(url: str, secret: str, conclusion: str, wanted: tuple[dict[str, Any], ...]) -> dict[str, Any]:
+    last_status = 0
+    last_body: dict[str, Any] = {}
+    payload = probe_payload(conclusion)
+    for _attempt in range(8):
+        last_status, last_body = post_signed(url, secret, payload)
+        if last_status == 502:
+            raise RuntimeError(probe_send_failed())
+        if last_status == 200 and last_body in wanted:
+            if last_body.get("sent") is True:
+                time.sleep(5)
+            return last_body
+        time.sleep(2)
+    raise RuntimeError(f"probe {conclusion} failed: {last_status}")
+
+
 def probe() -> int:
     token, account_id = cloudflare_auth()
     secret = os.environ.get("WEBHOOK_SECRET") or ""
@@ -696,23 +710,11 @@ def probe() -> int:
             f"WEBHOOK_SECRET must be at least {MIN_SECRET_LENGTH} characters and must not contain spaces"
         )
     url = worker_url(workers_subdomain(token, account_id))
-    status, body = post_signed(url, secret, probe_payload("success"))
-    if status == 502:
-        raise RuntimeError(probe_send_failed())
-    if status != 200 or body not in ({"ignored": "ok"}, {"sent": True}):
-        raise RuntimeError(f"probe clear failed: {status}")
-    expected = (
-        ("failure", {"sent": True}),
-        ("failure", {"ignored": "repeat"}),
-        ("success", {"sent": True}),
-        ("success", {"ignored": "ok"}),
-    )
-    for conclusion, wanted in expected:
-        status, body = post_signed(url, secret, probe_payload(conclusion))
-        if status == 502:
-            raise RuntimeError(probe_send_failed())
-        if status != 200 or body != wanted:
-            raise RuntimeError(f"probe {conclusion} failed: {status}")
+    probe_wait(url, secret, "success", ({"ignored": "ok"}, {"sent": True}))
+    probe_wait(url, secret, "failure", ({"sent": True},))
+    probe_wait(url, secret, "failure", ({"ignored": "repeat"},))
+    probe_wait(url, secret, "success", ({"sent": True},))
+    probe_wait(url, secret, "success", ({"ignored": "ok"},))
     print("probe delivered a failure notice and a recovery notice")
     return 0
 

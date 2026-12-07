@@ -14,13 +14,13 @@
  * authorisation. STATE records failing or ok after a send. A redelivery
  * after that write sends nothing. A failed send leaves the record unchanged.
  *
- * The sender is an address on siutindei.com. The recipient and the secret
+ * The sender is an address on lx-software.com. The recipient and the secret
  * come from Worker bindings, not from this file.
  *
  * Publish: python3 scripts/cloudflare/publish-workflow-failure-mail.py apply
  */
 
-export const SENDER_DOMAIN = "siutindei.com";
+export const SENDER_DOMAIN = "lx-software.com";
 export const MAX_BODY_BYTES = 2000000;
 const FAILURES = new Set(["failure", "timed_out", "startup_failure"]);
 const SIGNATURE_PREFIX = "sha256=";
