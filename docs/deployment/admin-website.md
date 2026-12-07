@@ -710,11 +710,17 @@ posting queue. A star on each draft row marks a favourite (`starred` on the
 post); it does not change approval or copy. Rows use the `LINKEDIN#` prefix and stay out of `/records`.
 Drafts are written as a senior architect with the `lxsoftware:linkedin`
 key. The company name stays blocked in every draft. Draft calls turn
-reasoning off (`reasoning: {enabled: false, exclude: true}`) when the
-OpenRouter catalogue allows it. A model marked reasoning-mandatory, or
+reasoning off (`reasoning: {enabled: false, exclude: true}`) when that
+model's catalogue row allows it. The row is one `GET /api/v1/model/{author}/{slug}`,
+kept for ten minutes; a failed read is tried again after a minute, and
+concurrent callers share the read. A model marked reasoning-mandatory, or
 that answers 400 with "Reasoning is mandatory", is called at its lowest
-effort, with the trace left out of the reply and a larger token allowance
-(6000, then 8000 after a length cut-off). A reply that is still cut off
+effort (`low` when the row lists no efforts, because every effort is then
+allowed), with the trace left out of the reply. The allowance is the
+ordinary 2000 plus 1000 for that trace, then 5000 after a length cut-off.
+The disabled attempt and the retry share one timeout. A 400 that names
+`exclude` is retried without it; a 400 that names the effort steps up once.
+A learned rejection expires with the row. A reply that is still cut off
 fails the batch (`linkedin_draft_parse_failed` carries `finish_reason`). `RECOMMENDED_VOICE`
 is mirrored as `RECOMMENDED_LINKEDIN_VOICE` in `linkedinModel.ts`; keep
 both texts identical and under 1000 characters. The Image API has no

@@ -894,8 +894,8 @@ class LinkedInStoreTests(unittest.TestCase):
                     linkedin_draft.complete_json([{"role": "user", "content": "x"}])
         self.assertEqual(chat.call_count, 2)
         first, second = chat.call_args_list
-        self.assertEqual(first.kwargs["max_tokens"], linkedin_draft.DRAFT_MAX_TOKENS)
-        self.assertEqual(second.kwargs["max_tokens"], linkedin_draft.DRAFT_RETRY_MAX_TOKENS)
+        self.assertEqual(first.kwargs["max_tokens"], linkedin_reasoning.DRAFT_MAX_TOKENS)
+        self.assertEqual(second.kwargs["max_tokens"], linkedin_reasoning.DRAFT_RETRY_MAX_TOKENS)
         self.assertIn("cut off", second.kwargs["messages"][-1]["content"])
         self.assertTrue(caught.exception.stop)
         self.assertIn("qwen/qwen3.7-plus", str(caught.exception))

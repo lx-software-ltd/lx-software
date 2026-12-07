@@ -34,9 +34,6 @@ from openrouter_client import OpenRouterError, parse_json_object_text
 
 SERVICE = "linkedin"
 _BODY_KEYS = ("body", "post", "text", "content", "commentary")
-# Token budgets live in linkedin_reasoning. Re-exported for callers and tests.
-DRAFT_MAX_TOKENS = linkedin_reasoning.DRAFT_MAX_TOKENS
-DRAFT_RETRY_MAX_TOKENS = linkedin_reasoning.DRAFT_RETRY_MAX_TOKENS
 # 0.7 made four drafts from one voice and one example converge on one template.
 DRAFT_TEMPERATURE = 0.9
 
@@ -616,12 +613,12 @@ def _complete(
         raise DraftError("OPENROUTER_MODEL is not set", stop=True)
     pending = list(messages)
     spent = 0.0
-    max_tokens = DRAFT_MAX_TOKENS
+    policy = linkedin_reasoning.policy_for(model)
+    max_tokens = policy.max_tokens
     last_error: DraftError | None = None
     for attempt in range(2):
-        policy = linkedin_reasoning.policy_for(model)
-        if attempt == 0:
-            max_tokens = policy.max_tokens
+        if attempt:
+            policy = linkedin_reasoning.policy_for(model)
         result = linkedin_reasoning.chat(
             messages=pending,
             model=model,
