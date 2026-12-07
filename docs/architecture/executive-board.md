@@ -111,6 +111,13 @@ next. The SPA polls the meeting row.
 | `standup` | prepare → agenda → positions → synthesis → persist | `SiutindeiBoardMeetingModel` |
 | `deepDive` | prepare → agenda → positions → **challenge** → synthesis → persist | `SiutindeiBoardDeepDiveModel` (owner supplies the topic) |
 
+- Every completion reads that model's catalogue row. Reasoning is turned off
+  when the row allows it, so the token allowance is spent on the answer.
+  A model that requires reasoning, or a 400 that says so, is called at its
+  lowest effort with the trace left out of the reply and 1000 extra tokens
+  on that call's own ceiling. The disabled attempt and the retry share one
+  timeout. `linkedin_reasoning` holds the row for ten minutes; a failed read
+  is tried again after a minute.
 - `prepare` builds the context pack (0 LLM calls). `agenda` is one chair
   call (`{items: [{title, question, whyNow}]}`). `positions` runs every
   active member in parallel (`maxParallelPersonaCalls`), each answering
