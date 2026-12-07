@@ -200,7 +200,9 @@ class LinkedInGalleryPublishTests(unittest.TestCase):
         linkedin_store.put_post(self.table, stored)
         posts: list[bytes] = []
         seen = self._transport(posts)
-        linkedin.publish_one(self.table, linkedin_store.get_post(self.table, doc["postId"]))
+        fresh = linkedin_store.get_post(self.table, doc["postId"])
+        assert fresh is not None
+        linkedin.publish_one(self.table, fresh)
         self.assertEqual(seen["n"], 2)
         content = json.loads(posts[0])["content"]
         self.assertEqual(
@@ -214,7 +216,9 @@ class LinkedInGalleryPublishTests(unittest.TestCase):
         linkedin_gallery.attach_post_media(self.table, doc["postId"], "image/png", PNG)
         posts: list[bytes] = []
         self._transport(posts)
-        linkedin.publish_one(self.table, linkedin_store.get_post(self.table, doc["postId"]))
+        fresh = linkedin_store.get_post(self.table, doc["postId"])
+        assert fresh is not None
+        linkedin.publish_one(self.table, fresh)
         content = json.loads(posts[0])["content"]
         self.assertEqual(content, {"media": {"id": "urn:li:image:1"}})
 
