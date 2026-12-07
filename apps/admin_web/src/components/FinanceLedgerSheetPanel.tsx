@@ -380,7 +380,6 @@ export function FinanceLedgerSheetPanel({
           />
         ),
         className: "small",
-        priority: "secondary",
         thAriaSort: ariaSort("cat"),
       },
       {
@@ -394,6 +393,7 @@ export function FinanceLedgerSheetPanel({
           />
         ),
         className: "small",
+        priority: "secondary",
         thAriaSort: ariaSort("desc"),
       },
     ];
@@ -831,7 +831,7 @@ export function FinanceLedgerSheetPanel({
             <AdminExpandableRow colSpan={colSpan} expanded onToggle={editor.openCreate} editor={ledgerEditor}>
               {tableColumns.map((col) => (
                 <AdminCell key={col.key} column={col.key}>
-                  {col.key === "desc" ? "New record" : null}
+                  {col.key === "cat" ? "New record" : null}
                 </AdminCell>
               ))}
             </AdminExpandableRow>
@@ -859,11 +859,10 @@ export function FinanceLedgerSheetPanel({
                 onToggle={() => openEdit(r)}
                 editor={editable ? ledgerEditor : null}
               >
-                <AdminCell column="cat" className="small">{r.category}</AdminCell>
-                <AdminCell column="desc" className="small">
-                  {r.description}
+                <AdminCell column="cat" className="small">
+                  {r.category}
                   <AdminDataTableCellMeta>
-                    {[r.category, flagsLabel].filter(Boolean).join(" · ")}
+                    {[r.description, flagsLabel].filter(Boolean).join(" · ")}
                     {" · "}
                     <MoneyAmount
                       amount={ledgerMonthlyAmount(r)}
@@ -874,6 +873,7 @@ export function FinanceLedgerSheetPanel({
                     <AdminDataTableCellMeta until="tertiary">{houseLabel}</AdminDataTableCellMeta>
                   ) : null}
                 </AdminCell>
+                <AdminCell column="desc" className="small">{r.description}</AdminCell>
                 {showIncomeFlagsCol || showExpenseFlagsCol ? (
                   <AdminCell column="flags" className="small text-muted">
                     {flagsLabel || "—"}
@@ -921,7 +921,7 @@ export function FinanceLedgerSheetPanel({
           )}
           {tableSourceRecords.length > 0 ? (
             <AdminFxTotalRow
-              labelColumn="desc"
+              labelColumn="cat"
               sheetId={sheetId}
               pickerId={`${sheetId}-ledger-total-ccy`}
               currency={totalDisplayCurrency}
@@ -931,8 +931,8 @@ export function FinanceLedgerSheetPanel({
               fxLoading={fxLoading}
               ratesQuery={ratesQuery}
               cells={[
-                { kind: "empty", column: "cat" },
                 { kind: "label" },
+                { kind: "empty", column: "desc" },
                 ...(showIncomeFlagsCol || showExpenseFlagsCol
                   ? [{ kind: "empty" as const, column: "flags" }]
                   : []),
