@@ -1,8 +1,9 @@
-import { AdminKpi, AdminKpiAmounts } from "./ui";
+import { AdminDisclosure, AdminKpi, AdminKpiAmounts } from "./ui";
 import { useMirroredBookSummary } from "../hooks/useMirroredBookSummary";
 import { getAdminApiErrorMessage } from "../lib/apiAdminClient";
 import { formatDateTimeHKT } from "../lib/formatDisplay";
 import type { StatementBookKey } from "../lib/financeTypes";
+import { incompleteRejectBullet } from "../lib/mirroredBook";
 import { STATEMENT_BOOK_DISPLAY_LABEL } from "../lib/statementOwners";
 
 /** Outstanding invoices and the last cash mirror. Lines stay on the book tabs. */
@@ -15,6 +16,7 @@ export function MirroredBookSummaryCard({
   const { query, sync, isSyncing, waitTimedOut } = useMirroredBookSummary(bookKey);
   const summary = query.data;
   const syncError = getAdminApiErrorMessage(sync.error) || summary?.syncError || "";
+  const incompleteRows = summary?.skippedIncompleteRows ?? [];
 
   return (
     <div className="card shadow-sm">
@@ -63,10 +65,26 @@ export function MirroredBookSummaryCard({
               </p>
             ) : null}
             {summary.skippedIncomplete > 0 ? (
-              <p className="small text-muted mb-0 mt-3">
-                {summary.skippedIncomplete} payments, expenses, or invoices were missing an
-                amount, currency, or date.
-              </p>
+              <div className="small text-muted mt-3">
+                <AdminDisclosure
+                  title={`${summary.skippedIncomplete} payments, expenses, or invoices were missing an amount, currency, or date.`}
+                >
+                  {incompleteRows.length > 0 ? (
+                    <>
+                      <ul className="mb-0">
+                        {incompleteRows.map((row) => (
+                          <li key={`${row.kind}-${row.id}`}>{incompleteRejectBullet(row)}</li>
+                        ))}
+                      </ul>
+                      {incompleteRows.length >= 200 ? (
+                        <p className="mb-0 mt-2">Showing the first 200 rows.</p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="mb-0">Sync now to name each row. The last sync stored only the count.</p>
+                  )}
+                </AdminDisclosure>
+              </div>
             ) : null}
           </>
         ) : null}

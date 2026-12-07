@@ -61,6 +61,18 @@ def _rows(sql: str, _parameters: list | None) -> list[dict]:
                 "currency": "USD",
                 "succeeded_at": "2026-05-02",
             },
+            {
+                "id": "r0",
+                "amount": 0,
+                "currency": "",
+                "succeeded_at": None,
+            },
+            {
+                "id": "r2",
+                "amount": 4,
+                "currency": "HKD",
+                "succeeded_at": None,
+            },
         ]
     if "bill_to_display_name" in sql:
         return [
@@ -113,10 +125,11 @@ def _rows(sql: str, _parameters: list | None) -> list[dict]:
                 "invoice_number": "INV-1",
                 "invoice_date": None,
                 "issued_at": "",
-                "currency": "HKD",
+                "currency": "",
                 "subtotal": 3,
                 "tax_total": 0,
                 "total": 3,
+                "balance_due": 2,
                 "bill_to_display_name": "No date at all",
             },
         ]
@@ -242,7 +255,24 @@ class TestEvolveSproutsMirror(unittest.TestCase):
         self.assertEqual(result["openInvoices"], 2)
         self.assertEqual(result["outstandingByCurrency"]["HKD"], 12.5)
         self.assertEqual(result["skippedUnsupportedCurrency"], 3)
-        self.assertEqual(result["skippedIncomplete"], 5)
+        self.assertEqual(result["skippedIncomplete"], 6)
+        by_reject = {row["id"]: row for row in result["skippedIncompleteRows"]}
+        self.assertEqual(set(by_reject), {"inv-undated", "r2", "e4", "e5", "e6"})
+        self.assertEqual(by_reject["inv-undated"]["kind"], "invoice")
+        self.assertEqual(by_reject["inv-undated"]["label"], "INV-1 No date at all")
+        self.assertEqual(by_reject["inv-undated"]["missing"], ["currency", "date"])
+        self.assertTrue(by_reject["inv-undated"]["countedTwice"])
+        self.assertEqual(by_reject["r2"]["kind"], "refund")
+        self.assertEqual(by_reject["r2"]["label"], "r2")
+        self.assertEqual(by_reject["r2"]["missing"], ["date"])
+        self.assertNotIn("countedTwice", by_reject["r2"])
+        self.assertEqual(by_reject["e4"]["missing"], ["currency"])
+        self.assertEqual(by_reject["e4"]["label"], "e4")
+        self.assertEqual(by_reject["e5"]["missing"], ["amount", "date"])
+        self.assertEqual(by_reject["e6"]["missing"], ["date"])
+        self.assertNotIn("inv-jpy", by_reject)
+        self.assertNotIn("e3", by_reject)
+        self.assertNotIn("r0", by_reject)
         self.assertEqual(result["linesRemoved"], 1)
         by_id = {line["id"]: line for line in self._book_lines()}
         self.assertEqual(
@@ -303,6 +333,7 @@ class TestEvolveSproutsMirror(unittest.TestCase):
         summary = es.load_summary(self.table)
         self.assertEqual(summary["submittedExpenses"], 1)
         self.assertEqual(summary["paidExpenses"], 1)
+        self.assertEqual(summary["skippedIncompleteRows"], result["skippedIncompleteRows"])
         self.assertIsNone(summary["syncError"])
         self.assertTrue(summary["configured"])
 
@@ -316,6 +347,7 @@ class TestEvolveSproutsMirror(unittest.TestCase):
         self.assertIn("WHERE status = 'issued'", es.INVOICES_SQL)
         self.assertIn("invoice_date", es.INVOICES_SQL)
         self.assertIn("issued_at", es.INVOICES_SQL)
+        self.assertIn("balance_due", es.INVOICES_SQL)
         self.assertNotIn("created_at", es.INVOICES_SQL)
         self.assertNotIn("payment_allocations", es.INVOICES_SQL)
 
@@ -377,6 +409,14 @@ class TestEvolveSproutsMirror(unittest.TestCase):
         stored = es.load_summary(self.table)
         self.assertEqual(stored["pendingSince"], result["pendingSince"])
 
+    def test_queue_sync_keeps_named_incomplete_rows(self) -> None:
+        synced = es.sync(self.table)
+        with patch("board_async.try_invoke_event", return_value=True):
+            es.queue_sync(self.table)
+        stored = es.load_summary(self.table)
+        self.assertEqual(stored["skippedIncompleteRows"], synced["skippedIncompleteRows"])
+        self.assertTrue(stored["pendingSince"])
+
     def test_queue_sync_clears_pending_when_invoke_fails(self) -> None:
         with patch("board_async.try_invoke_event", return_value=False):
             result = es.queue_sync(self.table)
@@ -418,9 +458,7 @@ class TestEvolveSproutsRoutes(unittest.TestCase):
             "requestContext": {
                 "http": {"method": method, "path": path},
                 "requestId": "req-es-1",
-                "authorizer": {
-                    "jwt": {"claims": {"sub": "admin-sub", "cognito:groups": "[admin]"}}
-                },
+                "authorizer": {"jwt": {"claims": {"sub": "admin-sub", "cognito:groups": "[admin]"}}},
             },
             "rawQueryString": "",
         }

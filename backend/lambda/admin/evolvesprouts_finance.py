@@ -36,6 +36,12 @@ import board_async
 import board_data_api
 from contract_constants import SUPPORTED_FINANCE_CURRENCIES
 from ddb_convert import _from_ddb_nested, _to_ddb_nested
+from evolvesprouts_finance_rejects import (
+    classify_incomplete,
+    expense_description,
+    invoice_description,
+    stored_rejects,
+)
 from finance_store import MirroredBookError, mirror_state_key, upsert_mirrored_lines
 from http_common import _log_event
 
@@ -54,7 +60,7 @@ REFUNDS_SQL = (
 )
 INVOICES_SQL = (
     "SELECT id, invoice_number, invoice_date, issued_at, currency, "
-    "subtotal, tax_total, total, bill_to_display_name "
+    "subtotal, tax_total, total, balance_due, bill_to_display_name "
     "FROM customer_invoices "
     "WHERE status = 'issued' "
     "ORDER BY invoice_date, issued_at, id"
@@ -171,14 +177,6 @@ def _line(
     }
 
 
-def _invoice_description(row: dict[str, Any]) -> str:
-    number = " ".join(str(row.get("invoice_number") or "").split())
-    bill_to = " ".join(str(row.get("bill_to_display_name") or "").split())
-    parts = [part for part in (number, bill_to) if part]
-    detail = " ".join(parts) if parts else str(row.get("id") or "")
-    return detail[:8000]
-
-
 def _invoice_amounts(row: dict[str, Any]) -> tuple[float, float, float] | None:
     return _expense_amounts(
         {
@@ -187,14 +185,6 @@ def _invoice_amounts(row: dict[str, Any]) -> tuple[float, float, float] | None:
             "subtotal": row.get("subtotal"),
         }
     )
-
-
-def _expense_description(row: dict[str, Any]) -> str:
-    vendor = " ".join(str(row.get("vendor_name") or "").split())
-    number = " ".join(str(row.get("invoice_number") or "").split())
-    parts = [part for part in (vendor, number) if part]
-    detail = " ".join(parts) if parts else str(row.get("id") or "")
-    return detail[:8000]
 
 
 def _expense_amounts(row: dict[str, Any]) -> tuple[float, float, float] | None:
@@ -212,28 +202,37 @@ def _expense_amounts(row: dict[str, Any]) -> tuple[float, float, float] | None:
     return net, vat, gross
 
 
-def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int]:
-    """Lines, unsupported-currency rows, incomplete rows, submitted count, paid count.
+def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int, list[dict[str, Any]]]:
+    """Lines, unsupported-currency rows, incomplete rows, submitted, paid, rejects.
 
     Counts are rows that became book lines. Draft, voided, and amended expenses
     are not selected. An unsupported currency is skipped, not counted as
     submitted or paid. A missing amount, currency, or date is incomplete.
+    ``rejects`` names those incomplete rows for the summary list.
     """
     skipped_currency = 0
     skipped_incomplete = 0
     submitted = 0
     paid = 0
     lines: list[dict[str, Any]] = []
+    rejects: list[dict[str, Any]] = []
     for row in _q(INVOICES_SQL):
         amounts = _invoice_amounts(row)
         row_id = str(row.get("id") or "").strip()
         day = _hkt_day(row.get("invoice_date")) or _hkt_day(row.get("issued_at"))
-        if not row_id or amounts is None:
-            if row_id and amounts is None:
-                skipped_incomplete += 1
-            continue
-        if not _currency_present(row.get("currency")) or day is None:
-            skipped_incomplete += 1
+        currency_ok = _currency_present(row.get("currency"))
+        step = classify_incomplete(
+            rejects,
+            "invoice",
+            row_id,
+            invoice_description(row),
+            amounts is not None,
+            currency_ok,
+            day is not None,
+            _positive(row.get("balance_due")) is not None,
+        )
+        if step is not None:
+            skipped_incomplete += step
             continue
         currency = _currency(row.get("currency"))
         if currency is None:
@@ -244,7 +243,7 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int]:
             _line(
                 line_id=f"es-inv-{row_id}",
                 day=day,
-                description=_invoice_description(row),
+                description=invoice_description(row),
                 net=net,
                 vat=vat,
                 gross=gross,
@@ -258,8 +257,17 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int]:
         day = _hkt_day(row.get("succeeded_at"))
         if not row_id or amount is None:
             continue
-        if not _currency_present(row.get("currency")) or day is None:
-            skipped_incomplete += 1
+        step = classify_incomplete(
+            rejects,
+            "refund",
+            row_id,
+            row_id,
+            True,
+            _currency_present(row.get("currency")),
+            day is not None,
+        )
+        if step:
+            skipped_incomplete += step
             continue
         currency = _currency(row.get("currency"))
         if currency is None:
@@ -282,12 +290,17 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int]:
         row_id = str(row.get("id") or "").strip()
         status = str(row.get("status") or "")
         day = _hkt_day(row.get("invoice_date"))
-        if not row_id or amounts is None:
-            if row_id and amounts is None:
-                skipped_incomplete += 1
-            continue
-        if not _currency_present(row.get("currency")) or day is None:
-            skipped_incomplete += 1
+        step = classify_incomplete(
+            rejects,
+            "expense",
+            row_id,
+            expense_description(row),
+            amounts is not None,
+            _currency_present(row.get("currency")),
+            day is not None,
+        )
+        if step is not None:
+            skipped_incomplete += step
             continue
         currency = _currency(row.get("currency"))
         if currency is None:
@@ -302,7 +315,7 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int]:
             _line(
                 line_id=f"es-exp-{row_id}",
                 day=day,
-                description=_expense_description(row),
+                description=expense_description(row),
                 net=net,
                 vat=vat,
                 gross=gross,
@@ -310,7 +323,7 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int]:
                 line_type="expenditure",
             )
         )
-    return lines, skipped_currency, skipped_incomplete, submitted, paid
+    return lines, skipped_currency, skipped_incomplete, submitted, paid, rejects
 
 
 def _outstanding() -> tuple[dict[str, float], int, int, int]:
@@ -351,6 +364,7 @@ def empty_summary(*, configured_now: bool) -> dict[str, Any]:
         "paidExpenses": 0,
         "skippedUnsupportedCurrency": 0,
         "skippedIncomplete": 0,
+        "skippedIncompleteRows": [],
     }
 
 
@@ -381,6 +395,7 @@ def _summary_from_item(item: dict[str, Any]) -> dict[str, Any]:
         "paidExpenses": _as_int(nested.get("paidExpenses")),
         "skippedUnsupportedCurrency": _as_int(nested.get("skippedUnsupportedCurrency")),
         "skippedIncomplete": _as_int(nested.get("skippedIncomplete")),
+        "skippedIncompleteRows": stored_rejects(nested.get("skippedIncompleteRows")),
     }
 
 
@@ -421,7 +436,7 @@ def sync(table: Any) -> dict[str, Any]:
     if not configured():
         summary = empty_summary(configured_now=False)
         return {"ok": True, "skipped": "not_configured", **summary}
-    lines, skipped_currency, skipped_incomplete, submitted, paid = desired_book_lines()
+    lines, skipped_currency, skipped_incomplete, submitted, paid, rejects = desired_book_lines()
     outstanding, open_invoices, skipped_invoice_currency, skipped_invoice_incomplete = _outstanding()
     written, removed = upsert_mirrored_lines(
         table,
@@ -443,6 +458,7 @@ def sync(table: Any) -> dict[str, Any]:
         "paidExpenses": paid,
         "skippedUnsupportedCurrency": skipped_currency + skipped_invoice_currency,
         "skippedIncomplete": skipped_incomplete + skipped_invoice_incomplete,
+        "skippedIncompleteRows": rejects,
     }
     _save_summary(table, summary)
     _log_event(

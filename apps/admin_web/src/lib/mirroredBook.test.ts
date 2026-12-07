@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { mirroredSyncIsPending, mirroredSyncTimedOut, type MirroredBookSummary } from "./mirroredBook";
+import {
+  incompleteRejectBullet,
+  mirroredSyncIsPending,
+  mirroredSyncTimedOut,
+  type MirroredBookSummary,
+} from "./mirroredBook";
 
 const empty: MirroredBookSummary = {
   configured: true,
@@ -14,6 +19,33 @@ const empty: MirroredBookSummary = {
   skippedUnsupportedCurrency: 0,
   skippedIncomplete: 0,
 };
+
+describe("incompleteRejectBullet", () => {
+  it("names the record and every missing field", () => {
+    expect(
+      incompleteRejectBullet({
+        kind: "invoice",
+        id: "inv-undated",
+        label: "INV-1 Example Family",
+        missing: ["currency", "date"],
+        countedTwice: true,
+      }),
+    ).toBe(
+      "Invoice INV-1 Example Family (inv-undated): missing a currency and a date. Counted again in the outstanding total because it is unpaid and has no currency.",
+    );
+    expect(
+      incompleteRejectBullet({
+        kind: "expense",
+        id: "exp-blank",
+        label: "Example Vendor INV-9",
+        missing: ["amount"],
+      }),
+    ).toBe("Expense Example Vendor INV-9 (exp-blank): missing an amount.");
+    expect(
+      incompleteRejectBullet({ kind: "refund", id: "ref-open", label: "ref-open", missing: ["date"] }),
+    ).toBe("Refund ref-open: missing a date.");
+  });
+});
 
 describe("mirroredSyncIsPending", () => {
   it("is false when nothing is in flight", () => {

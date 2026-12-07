@@ -140,6 +140,7 @@ export function handleF5(ctx: MockCtx): Response | null {
           paidExpenses: 0,
           skippedUnsupportedCurrency: 0,
           skippedIncomplete: 0,
+          skippedIncompleteRows: [],
         },
       );
     return null;
@@ -165,6 +166,7 @@ export function handleF6(ctx: MockCtx): Response | null {
         paidExpenses: current?.paidExpenses ?? 0,
         skippedUnsupportedCurrency: current?.skippedUnsupportedCurrency ?? 0,
         skippedIncomplete: current?.skippedIncomplete ?? 0,
+        skippedIncompleteRows: current?.skippedIncompleteRows ?? [],
       };
       state.mirrorSummaries[mirrored.key] = next;
       return json(next);

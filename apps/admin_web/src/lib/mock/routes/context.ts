@@ -203,7 +203,31 @@ function initialMockState(): MockState {
       evolvesprouts: structuredClone(evolveSproutsBookFixture) as HouseFinanceData,
     },
     mirrorSummaries: {
-      evolveSprouts: structuredClone(evolveSproutsSummaryFixture),
+      evolveSprouts: {
+        ...structuredClone(evolveSproutsSummaryFixture),
+        skippedIncomplete: 3,
+        skippedIncompleteRows: [
+          {
+            kind: "invoice",
+            id: "inv-undated",
+            label: "INV-1 Example Family",
+            missing: ["currency", "date"],
+            countedTwice: true,
+          },
+          {
+            kind: "expense",
+            id: "exp-blank",
+            label: "Example Vendor INV-9",
+            missing: ["amount"],
+          },
+          {
+            kind: "refund",
+            id: "ref-open",
+            label: "ref-open",
+            missing: ["date"],
+          },
+        ],
+      },
     },
     seats: structuredClone(boardStaffFixture.seats) as BoardSeat[],
     tasks: structuredClone(boardTasksFixture),
