@@ -15,7 +15,7 @@ The first such run for a workflow sends one email. Further failures of that work
 
 ## Before apply
 
-Onboard `siutindei.com` in Email Sending. Onboarding adds records under `cf-bounce.siutindei.com` and leaves the domain MX in place. `apply` refuses to publish while that domain is not enabled for sending.
+Onboard `lx-software.com` in Email Sending. Onboarding adds records under `cf-bounce.lx-software.com` and leaves the domain MX in place. `apply` refuses to publish while that domain is not enabled for sending. Email Routing stays off on this zone so inbound mail keeps using the existing MX.
 
 The token needs these permissions, under the names in Cloudflare's API token reference:
 
@@ -25,10 +25,9 @@ The token needs these permissions, under the names in Cloudflare's API token ref
 | Account | Workers KV Storage Edit |
 | Account | Email Routing Addresses Read |
 | Account | Email Sending Read |
-| Zone `siutindei.com` | Zone Read |
-| Zone `siutindei.com` | Email Routing Rules Read |
+| Zone `lx-software.com` | Zone Read |
 
-`MAIL_TO` must already be a verified Email Routing destination. `MAIL_FROM` is one address at `siutindei.com`. `WEBHOOK_SECRET` is at least 16 characters and contains no spaces. Keep it in a password manager. None of these values go in git.
+`MAIL_TO` must already be a verified Email Routing destination. `MAIL_FROM` is one address at `lx-software.com`. `WEBHOOK_SECRET` is at least 16 characters and contains no spaces. Keep it in a password manager. None of these values go in git.
 
 ## Publish
 

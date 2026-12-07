@@ -6,7 +6,7 @@ completed run whose conclusion is failure, timed_out, or startup_failure,
 whose event is not pull_request, and whose head branch is that
 repository's default branch. It sends one plain-text email.
 
-The sender is an address on siutindei.com. That domain must be an
+The sender is an address on lx-software.com. That domain must be an
 enabled Email Sending domain before apply. Onboarding adds records under
 cf-bounce and leaves the domain's MX in place. This script does not
 change DNS.
@@ -20,9 +20,9 @@ nothing.
 Requires:
     CLOUDFLARE_API_TOKEN   Account: Workers Scripts Edit, Workers KV Storage Edit,
                            Email Routing Addresses Read, Email Sending Read.
-                           Zone siutindei.com: Zone Read, Email Routing Rules Read.
-    CLOUDFLARE_ACCOUNT_ID  account that owns siutindei.com
-    MAIL_FROM              one address at siutindei.com (apply)
+                           Zone lx-software.com: Zone Read.
+    CLOUDFLARE_ACCOUNT_ID  account that owns lx-software.com
+    MAIL_FROM              one address at lx-software.com (apply)
     MAIL_TO                one verified Email Routing destination (apply)
     WEBHOOK_SECRET         at least 16 characters, no spaces (apply, probe)
 
@@ -72,7 +72,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-SENDER_DOMAIN = "siutindei.com"
+SENDER_DOMAIN = "lx-software.com"
 SCRIPT_NAME = "workflow-failure-mail"
 WORKER_FILE = Path(__file__).resolve().parent / "workflow-failure-mail.mjs"
 COMPATIBILITY_DATE = "2026-10-06"
@@ -668,9 +668,6 @@ def apply(confirm_secret: bool) -> int:
     # before any write so a missing workers.dev subdomain publishes nothing.
     subdomain = workers_subdomain(token, account_id)
     zone = resolve_zone_id(token, SENDER_DOMAIN)
-    routing = _cf_request("GET", f"/zones/{zone}/email/routing", token).get("result") or {}
-    if not isinstance(routing, dict) or not routing_ready(routing):
-        raise RuntimeError(f"{SENDER_DOMAIN} Email Routing is not ready")
     if not sending_ready(list_sending_domains(token, zone), SENDER_DOMAIN):
         raise RuntimeError(SENDING_REQUIRED)
     stored = verified_email(list_destinations(token, account_id), mail_to)
