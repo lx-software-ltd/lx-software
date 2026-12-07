@@ -57,6 +57,29 @@ describe("LinkedInPostPicture", () => {
     expect(fetchMock).toHaveBeenCalledWith("/v1/admin/lx-software/linkedin/posts/li_clip/image");
   });
 
+  it("shares one blob address between two previews of the same video", async () => {
+    fetchMock.mockResolvedValue({ contentType: "video/mp4", dataBase64: "YWJj" });
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:shared");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <>
+          <LinkedInPostPicture postId="li_clip" alt="Draft video" version="1" />
+          <LinkedInPostPicture postId="li_clip" alt="Second video" version="1" />
+        </>
+      </QueryClientProvider>,
+    );
+    const videos = await screen.findAllByLabelText(/video/);
+    expect(videos).toHaveLength(2);
+    await waitFor(() => expect(videos[0]).toHaveAttribute("src", "blob:shared"));
+    await waitFor(() => expect(videos[1]).toHaveAttribute("src", "blob:shared"));
+    expect(create).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(revoke).toHaveBeenCalledWith("blob:shared");
+  });
+
   it("asks for an extra picture by its media id", async () => {
     fetchMock.mockResolvedValue({ contentType: "image/jpeg", dataBase64: "YWI=" });
     renderPicture("m 2");

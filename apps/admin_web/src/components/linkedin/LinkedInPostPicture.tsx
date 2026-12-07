@@ -76,6 +76,30 @@ function DraftImage({
   return <img src={`data:${contentType};base64,${dataBase64}`} alt={alt} className={MEDIA_CLASS} />;
 }
 
+const blobUrls = new Map<string, { url: string; users: number }>();
+
+function retainBlob(contentType: string, dataBase64: string): string {
+  const key = `${contentType}\0${dataBase64}`;
+  const existing = blobUrls.get(key);
+  if (existing) {
+    existing.users += 1;
+    return existing.url;
+  }
+  const url = URL.createObjectURL(base64ToBlob(dataBase64, contentType));
+  blobUrls.set(key, { url, users: 1 });
+  return url;
+}
+
+function releaseBlob(contentType: string, dataBase64: string): void {
+  const key = `${contentType}\0${dataBase64}`;
+  const existing = blobUrls.get(key);
+  if (!existing) return;
+  existing.users -= 1;
+  if (existing.users > 0) return;
+  URL.revokeObjectURL(existing.url);
+  blobUrls.delete(key);
+}
+
 function useBlobSrc(
   contentType: string,
   dataBase64: string,
@@ -84,11 +108,10 @@ function useBlobSrc(
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const url = URL.createObjectURL(base64ToBlob(dataBase64, contentType));
-    el.src = url;
+    el.src = retainBlob(contentType, dataBase64);
     return () => {
-      URL.revokeObjectURL(url);
       el.removeAttribute("src");
+      releaseBlob(contentType, dataBase64);
     };
   }, [contentType, dataBase64]);
   return ref;

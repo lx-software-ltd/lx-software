@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { mockAdminContentSecurityPolicy } from "../../../backend/infrastructure/lib/admin-content-security-policy";
 
 test("a real canvas photo stays under 1.5 MB and a transparent PNG is matted white", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "one Chromium canvas pass");
@@ -134,10 +135,7 @@ test("the draft file input stores that fitted JPEG", async ({ page }, testInfo) 
   writeFileSync(path, Buffer.from(source.base64, "base64"));
   try {
     const response = await page.goto("/lx-software?tab=linkedin&section=drafts&linkedin-post=li_hook");
-    const policy = response?.headers()["content-security-policy"] ?? "";
-    expect(policy).toContain("img-src 'self' data:");
-    expect(policy).not.toContain("img-src 'self' data: blob:");
-    expect(policy).toContain("media-src 'self' blob:");
+    expect(response?.headers()["content-security-policy"] ?? "").toBe(mockAdminContentSecurityPolicy());
     await page.locator("#linkedin-post-li_hook-image").setInputFiles(path);
     const img = page.locator("#linkedin-post-li_hook").getByRole("img", { name: "Draft picture" });
     await expect(img).toBeVisible();

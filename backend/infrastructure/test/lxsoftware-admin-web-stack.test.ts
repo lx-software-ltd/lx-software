@@ -1,5 +1,11 @@
 import * as cdk from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
+import {
+  ADMIN_CSP_AFTER_CONNECT,
+  ADMIN_CSP_BEFORE_CONNECT,
+  adminContentSecurityPolicy,
+  mockAdminContentSecurityPolicy,
+} from "../lib/admin-content-security-policy";
 import { LxsoftwareAdminWebStack } from "../lib/lxsoftware-admin-web-stack";
 
 type Statement = {
@@ -88,6 +94,7 @@ function directives(csp: string): Map<string, string[]> {
 
 describe("LxsoftwareAdminWebStack content security policy", () => {
   let csp: Map<string, string[]>;
+  let policyText: string;
 
   beforeAll(() => {
     const app = new cdk.App({
@@ -109,13 +116,43 @@ describe("LxsoftwareAdminWebStack content security policy", () => {
         };
       };
     }[];
-    csp = directives(
-      flatten(policy.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy),
+    policyText = flatten(
+      policy.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy,
     );
+    csp = directives(policyText);
   });
 
   test("pictures stay on data addresses and a draft video may use a blob address", () => {
+    const origins = [
+      "https://auth.example",
+      "https://example.execute-api.ap-southeast-1.amazonaws.com",
+      "https://bucket.s3.amazonaws.com",
+    ];
+    expect(ADMIN_CSP_BEFORE_CONNECT + origins.join(" ") + ADMIN_CSP_AFTER_CONNECT).toBe(
+      adminContentSecurityPolicy(origins),
+    );
+    expect(policyText.startsWith(ADMIN_CSP_BEFORE_CONNECT)).toBe(true);
+    expect(policyText.endsWith(ADMIN_CSP_AFTER_CONNECT)).toBe(true);
+    expect(csp.get("default-src")).toEqual(["'self'"]);
+    expect(csp.get("script-src")).toEqual(["'self'", "https://connect.facebook.net"]);
     expect(csp.get("img-src")).toEqual(["'self'", "data:"]);
     expect(csp.get("media-src")).toEqual(["'self'", "blob:"]);
+    expect(csp.get("style-src")).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(csp.get("frame-src")).toEqual(["https://www.facebook.com"]);
+    expect(csp.get("frame-ancestors")).toEqual(["'none'"]);
+    const flat = [
+      csp.get("default-src"),
+      csp.get("script-src"),
+      csp.get("connect-src"),
+      csp.get("img-src"),
+      csp.get("media-src"),
+      csp.get("style-src"),
+      csp.get("frame-src"),
+      csp.get("frame-ancestors"),
+    ];
+    expect(flat.every((values) => values && values.length > 0)).toBe(true);
+    expect(mockAdminContentSecurityPolicy()).toContain("media-src 'self' blob:");
+    expect(mockAdminContentSecurityPolicy()).toContain("script-src 'self' 'unsafe-inline'");
+    expect(mockAdminContentSecurityPolicy()).not.toContain("execute-api");
   });
 });
