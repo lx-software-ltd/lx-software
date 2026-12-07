@@ -46,25 +46,45 @@ describe("LinkedInPostPicture", () => {
     expect(revoke).toHaveBeenCalledWith("blob:clip");
   });
 
-  it("shows a stored picture from a blob address on its own line", async () => {
+  it("shows a stored picture from a data address on its own line", async () => {
     fetchMock.mockResolvedValue({ contentType: "image/png", dataBase64: "YWI=" });
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:still");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const create = vi.spyOn(URL, "createObjectURL");
     renderPicture();
     const picture = await screen.findByRole("img", { name: "Draft video" });
-    expect(picture).toHaveAttribute("src", "blob:still");
+    expect(picture).toHaveAttribute("src", "data:image/png;base64,YWI=");
     expect(picture).toHaveClass("d-block");
-    await waitFor(() => expect(picture.getAttribute("src")).not.toContain("data:"));
+    expect(create).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith("/v1/admin/lx-software/linkedin/posts/li_clip/image");
+  });
+
+  it("shares one blob address between two previews of the same video", async () => {
+    fetchMock.mockResolvedValue({ contentType: "video/mp4", dataBase64: "YWJj" });
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:shared");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <>
+          <LinkedInPostPicture postId="li_clip" alt="Draft video" version="1" />
+          <LinkedInPostPicture postId="li_clip" alt="Second video" version="1" />
+        </>
+      </QueryClientProvider>,
+    );
+    const videos = await screen.findAllByLabelText(/video/);
+    expect(videos).toHaveLength(2);
+    await waitFor(() => expect(videos[0]).toHaveAttribute("src", "blob:shared"));
+    await waitFor(() => expect(videos[1]).toHaveAttribute("src", "blob:shared"));
+    expect(create).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(revoke).toHaveBeenCalledWith("blob:shared");
   });
 
   it("asks for an extra picture by its media id", async () => {
     fetchMock.mockResolvedValue({ contentType: "image/jpeg", dataBase64: "YWI=" });
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:extra");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     renderPicture("m 2");
     const picture = await screen.findByRole("img", { name: "Draft video" });
-    expect(picture).toHaveAttribute("src", "blob:extra");
+    expect(picture).toHaveAttribute("src", "data:image/jpeg;base64,YWI=");
     expect(fetchMock).toHaveBeenCalledWith("/v1/admin/lx-software/linkedin/posts/li_clip/image?mediaId=m%202");
   });
 });

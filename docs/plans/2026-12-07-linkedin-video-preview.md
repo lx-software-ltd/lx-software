@@ -1,6 +1,6 @@
 # Plan: Play a stored LinkedIn video under its label
 
-**Status**: Active
+**Status**: Done. The blob picture address was blocked by the page policy. Follow-up: `docs/plans/2026-12-08-admin-media-csp.md`.
 **Zone**: yellow
 
 ## Goal

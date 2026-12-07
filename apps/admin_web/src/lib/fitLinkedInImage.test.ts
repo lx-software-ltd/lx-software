@@ -204,15 +204,9 @@ describe("shrinkLinkedInImage", () => {
     expect(atob(result.dataBase64).length).toBe(400_000);
   });
 
-  it("keeps the object URL until encoding has finished", async () => {
+  it("loads the fallback picture from a data address before encoding", async () => {
     const events: string[] = [];
-    const create = vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
-      events.push("create");
-      return "blob:photo";
-    });
-    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {
-      events.push("revoke");
-    });
+    const create = vi.spyOn(URL, "createObjectURL");
     const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => {
       events.push("encode");
       return null;
@@ -224,8 +218,8 @@ describe("shrinkLinkedInImage", () => {
       naturalHeight = 600;
       width = 800;
       height = 600;
-      set src(_value: string) {
-        events.push("src");
+      set src(value: string) {
+        events.push(value.startsWith("data:image/") ? "data" : "other");
         this.onload?.();
       }
     }
@@ -234,10 +228,10 @@ describe("shrinkLinkedInImage", () => {
       await expect(shrinkLinkedInImage(jpegFile(IMAGE_BYTE_MAX + 1))).rejects.toThrow(
         "The picture could not be read.",
       );
-      expect(events).toEqual(["create", "src", "encode", "revoke"]);
+      expect(events).toEqual(["data", "encode"]);
+      expect(create).not.toHaveBeenCalled();
     } finally {
       create.mockRestore();
-      revoke.mockRestore();
       getContext.mockRestore();
       vi.unstubAllGlobals();
     }

@@ -4,6 +4,7 @@ import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import type { Construct } from "constructs";
+import { ADMIN_CSP_AFTER_CONNECT, ADMIN_CSP_BEFORE_CONNECT } from "./admin-content-security-policy";
 import { ADMIN_WEB_HOSTNAME } from "./shared-contracts";
 
 export interface LxsoftwareAdminWebStackProps extends cdk.StackProps {
@@ -133,13 +134,13 @@ export class LxsoftwareAdminWebStack extends cdk.Stack {
     });
 
     const cspValue = cdk.Fn.join("", [
-      "default-src 'self'; script-src 'self' https://connect.facebook.net; connect-src 'self' ",
+      ADMIN_CSP_BEFORE_CONNECT,
       cspCognitoConnectOrigin.valueAsString,
       " ",
       props.cspApiConnectOrigin,
       " ",
       props.cspAssetsConnectOrigins,
-      "; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src https://www.facebook.com; frame-ancestors 'none'",
+      ADMIN_CSP_AFTER_CONNECT,
     ]);
 
     const securityHeadersPolicy = new cloudfront.ResponseHeadersPolicy(

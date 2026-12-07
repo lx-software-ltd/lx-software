@@ -118,13 +118,24 @@ statements straight to S3 with presigned POST; boto3 currently signs the
 global virtual-hosted form and a future SDK may switch to the regional one,
 so both are allow-listed (Safari reports a blocked upload as `Load failed`,
 Chrome as `Failed to fetch`). When any of those URLs changes, redeploy
-`lxsoftware-admin-web` and invalidate the distribution.
+`lxsoftware-admin-web` and invalidate the distribution. A change to this
+response-headers policy applies to the next response and does not need an
+invalidation. A push to `main` that changes `backend/infrastructure/**` runs
+Deploy Backend, which deploys `lxsoftware-public-www`, `lxsoftware`, and
+`lxsoftware-admin-web` when `CDK_STACKS` is unset. A push that changes
+`apps/admin_web/**` runs Deploy Admin Web, and that workflow runs again
+after Deploy Backend succeeds.
 `script-src` also allows `https://connect.facebook.net` and `frame-src`
 allows `https://www.facebook.com`, so the Messages tab can load Meta's
 SDK for Embedded Signup. The SDK is loaded only after the owner types a
 Meta app id on that tab. `img-src` stays `'self' data:`, so a message photo
 opens in a new tab from a short-lived signed link and is never embedded in
-the console.
+the console. A draft picture uses a `data:` address for the same reason, and
+so does the fallback that fits a picture when `createImageBitmap` cannot.
+`media-src` is `'self' blob:`, so a draft video plays from a blob address.
+The same address is how the prepare step reads a clip whose length is not
+in the file header. A video from a `data:` address is refused. The editor
+and the post preview share one blob address for one video.
 
 ## Uploads
 

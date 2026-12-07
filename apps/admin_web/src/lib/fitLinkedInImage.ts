@@ -298,25 +298,30 @@ async function imageFrame(blob: Blob): Promise<{ frame: JpegFrame; release: () =
 }
 
 async function openImage(blob: Blob): Promise<{ image: HTMLImageElement; release: () => void }> {
-  const url = URL.createObjectURL(blob);
-  let released = false;
-  const release = () => {
-    if (released) return;
-    released = true;
-    URL.revokeObjectURL(url);
-  };
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("The picture could not be read."));
-      img.src = url;
-    });
-    return { image, release };
-  } catch (error) {
-    release();
-    throw error;
-  }
+  const url = await readBlobAsDataUrl(blob);
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("The picture could not be read."));
+    img.src = url;
+  });
+  return { image, release() {} };
+}
+
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result ?? "");
+      if (!url.startsWith("data:image/")) {
+        reject(new Error("The picture could not be read."));
+        return;
+      }
+      resolve(url);
+    };
+    reader.onerror = () => reject(new Error("The picture could not be read."));
+    reader.readAsDataURL(blob);
+  });
 }
 
 async function encodeSource(

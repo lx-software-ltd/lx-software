@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { mockAdminContentSecurityPolicy } from "../../../backend/infrastructure/lib/admin-content-security-policy";
 
 test("a real canvas photo stays under 1.5 MB and a transparent PNG is matted white", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "one Chromium canvas pass");
@@ -133,13 +134,14 @@ test("the draft file input stores that fitted JPEG", async ({ page }, testInfo) 
   const path = join(dir, "edge.png");
   writeFileSync(path, Buffer.from(source.base64, "base64"));
   try {
-    await page.goto("/lx-software?tab=linkedin&section=drafts&linkedin-post=li_hook");
+    const response = await page.goto("/lx-software?tab=linkedin&section=drafts&linkedin-post=li_hook");
+    expect(response?.headers()["content-security-policy"] ?? "").toBe(mockAdminContentSecurityPolicy());
     await page.locator("#linkedin-post-li_hook-image").setInputFiles(path);
     const img = page.locator("#linkedin-post-li_hook").getByRole("img", { name: "Draft picture" });
     await expect(img).toBeVisible();
-    await expect(img).toHaveAttribute("src", /^blob:/);
-    const sample = await img.evaluate(async (element: HTMLImageElement) => {
-      const bytes = new Uint8Array(await (await fetch(element.src)).arrayBuffer());
+    await expect(img).toHaveAttribute("src", /^data:image\/jpeg/);
+    const sample = await img.evaluate((element: HTMLImageElement) => {
+      const payload = element.src.split(",")[1] ?? "";
       const canvas = document.createElement("canvas");
       canvas.width = element.naturalWidth;
       canvas.height = element.naturalHeight;
@@ -148,8 +150,8 @@ test("the draft file input stores that fitted JPEG", async ({ page }, testInfo) 
       context.drawImage(element, 0, 0);
       const pixel = context.getImageData(0, 0, 1, 1).data;
       return {
-        bytes: bytes.length,
-        jpeg: bytes[0] === 0xff && bytes[1] === 0xd8,
+        bytes: atob(payload).length,
+        jpeg: element.src.startsWith("data:image/jpeg"),
         corner: [pixel[0], pixel[1], pixel[2]],
       };
     });

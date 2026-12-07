@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function selectBoardSection(page: Page, id: string): Promise<void> {
+  const select = page.locator("#board-section-select");
+  await expect(async () => {
+    await select.selectOption(id);
+    await expect(select).toHaveValue(id, { timeout: 500 });
+  }).toPass();
+}
+
 async function pageHasHorizontalOverflow(page: Page): Promise<boolean> {
   return page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
@@ -284,7 +292,7 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByRole("button", { name: "Promote" })).toBeVisible();
     await expect(page.getByText(/board: #42 add booking/i)).toBeVisible();
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("progress");
+      await selectBoardSection(page, "progress");
     } else {
       await page.getByRole("tab", { name: /Progress/ }).click();
     }
@@ -299,7 +307,7 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByText(/Listing gap in Tai Po/i)).toBeVisible();
     if (testInfo.project.name === "phone") {
       await expect(page.locator("#board-section-select")).toBeVisible();
-      await page.locator("#board-section-select").selectOption("market");
+      await selectBoardSection(page, "market");
     } else {
       await expect(page.getByRole("tab", { name: /Next actions/ })).toBeVisible();
       await page.getByRole("tab", { name: /Market/ }).click();
@@ -314,21 +322,21 @@ test.describe("admin viewport smoke", () => {
       page.getByRole("listitem").getByRole("link", { name: "https://kiztopia.example/pricing" }),
     ).toBeVisible();
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("pipeline");
+      await selectBoardSection(page, "pipeline");
     } else {
       await page.getByRole("tab", { name: /Pipeline/ }).click();
     }
     await expect(page.getByRole("heading", { name: "Pipeline" })).toHaveCount(0);
     await expect(page.getByRole("cell", { name: /Sha Tin Playhouse/ })).toBeVisible();
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("content");
+      await selectBoardSection(page, "content");
     } else {
       await page.getByRole("tab", { name: /Content/ }).click();
     }
     await expect(page.getByRole("heading", { name: "Content" })).toHaveCount(0);
     await expect(page.getByRole("row", { name: /facebook Saturday play in Sha Tin/i })).toBeVisible();
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("calendar");
+      await selectBoardSection(page, "calendar");
     } else {
       await page.getByRole("tab", { name: /Calendar/ }).click();
     }
@@ -336,7 +344,7 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByText("Approve the week's posts")).toBeVisible();
     await expect(page.getByText(/planned activities not yet added/)).toBeVisible();
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("staff");
+      await selectBoardSection(page, "staff");
     } else {
       await page.getByRole("tab", { name: /Staff/ }).click();
     }
@@ -345,14 +353,14 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByText(/Up to 6 tasks can run at once/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("tasks");
+      await selectBoardSection(page, "tasks");
     } else {
       await page.getByRole("tab", { name: /Tasks/ }).click();
     }
     await expect(page.getByText("New task")).toBeVisible();
     await expect(page.getByText(/List our three biggest monthly costs/i)).toBeVisible();
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("approvals");
+      await selectBoardSection(page, "approvals");
     } else {
       await page.getByRole("tab", { name: /Approvals/ }).click();
     }
@@ -362,7 +370,7 @@ test.describe("admin viewport smoke", () => {
     await expect(page.getByText("Send launch confirmation to a newly onboarded provider")).toBeVisible();
     expect(await pageHasHorizontalOverflow(page)).toBe(false);
     if (testInfo.project.name === "phone") {
-      await page.locator("#board-section-select").selectOption("settings");
+      await selectBoardSection(page, "settings");
     } else {
       const tablist = page.getByRole("tablist", { name: "Board sections" });
       const lastTab = page.getByRole("tab", { name: /Settings/ });
