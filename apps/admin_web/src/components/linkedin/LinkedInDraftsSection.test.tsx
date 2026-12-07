@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import { AdminApiError } from "../../lib/apiAdminClient";
 import { formatDateTimeHKT } from "../../lib/formatDisplay";
 import {
   DEFAULT_LINKEDIN_SETTINGS,
@@ -173,6 +174,7 @@ describe("LinkedIn draft image upload", () => {
     expect(LINKEDIN_POST_MEDIA_ACCEPT).toContain("video/quicktime");
     expect(LINKEDIN_POST_MEDIA_ACCEPT).toContain("video/*");
     expect(screen.getByText(/A GIF stays a GIF/)).toBeInTheDocument();
+    expect(screen.getByText(/An H.264 MP4 under 3 MB/)).toBeInTheDocument();
     await user.upload(input, new File([new Uint8Array([1])], "large.jpg", { type: "image/jpeg" }));
 
     expect(await screen.findByText("Resizing…")).toBeInTheDocument();
@@ -232,6 +234,22 @@ describe("LinkedIn draft image upload", () => {
     await waitFor(() => expect(screen.queryByText(/Preparing…/)).toBeNull());
     expect(screen.queryByText(/Could not attach/)).toBeNull();
     expect(uploadImage.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("shows the API message when the upload is refused", async () => {
+    const user = userEvent.setup();
+    fitLinkedInImage.mockResolvedValue({ contentType: "video/mp4", dataBase64: "c2hydW5r" });
+    uploadImage.mutateAsync.mockRejectedValue(
+      new AdminApiError(400, JSON.stringify({ message: "That file is not an MP4 video." })),
+    );
+    renderDrafts("/?linkedin-post=li_hook");
+    await user.upload(
+      screen.getByLabelText("Picture or video"),
+      new File([new Uint8Array([1])], "clip.mp4", { type: "video/mp4" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("That file is not an MP4 video.");
+    expect(screen.queryByText("Could not attach the image.")).toBeNull();
+    expect(screen.queryByText(/Admin API request failed/)).toBeNull();
   });
 
   it("disables the file input while the upload is in flight", () => {
