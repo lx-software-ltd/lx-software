@@ -14,7 +14,7 @@ import openrouter_usage
 from admin_runtime import _get_secretsmanager_client
 from contract_constants import BOARD_MAX_DAILY_BUDGET_USD
 from http_common import _log_event
-from openrouter_message import OpenRouterError
+from openrouter_message import OpenRouterError, strip_code_fences
 
 _now = time.monotonic
 
@@ -96,16 +96,53 @@ def check_budget(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     return usage
 
 
-# The chair compares positions here. Every other board call stays on the catalogue policy.
-_DEEP_THINK_TAGS = frozenset({"board_meeting_challenge", "board_meeting_deep_synthesis"})
-_DEEP_THINK_TOKENS = 800
-_DEEP_THINK = {"enabled": True, "max_tokens": _DEEP_THINK_TOKENS, "exclude": True}
+# Low effort is a level every reasoning catalogue accepts or rejects cleanly.
+# A token cap on the trace is not: several models turn it into an effort, or ignore it.
+_LOW_EFFORT = {"effort": "low", "exclude": True}
+_CUT_OFF_RETRY_TOKENS = 6000
 
 
-def completion_limit(tag: str, answer_tokens: int) -> int:
-    """Answer budget, plus the trace when this call is allowed to think."""
-    extra = _DEEP_THINK_TOKENS if tag in _DEEP_THINK_TAGS else 0
+def phase_thinks(mode: str, phase: str) -> bool:
+    """The chair's challenge, and the minutes of a deep dive. Nothing else."""
+    if phase == "challenge":
+        return True
+    return phase == "synthesis" and str(mode or "") == "deepDive"
+
+
+def completion_limit(think: bool, answer_tokens: int) -> int:
+    """Answer budget, plus one trace headroom when this call is allowed to think."""
+    extra = linkedin_reasoning.REASONING_HEADROOM if think else 0
     return int(answer_tokens) + extra
+
+
+def phase_budget(mode: str, phase: str, answer_tokens: int) -> dict[str, Any]:
+    """`max_tokens` and `think` for one meeting phase. The log tag is not involved."""
+    think = phase_thinks(mode, phase)
+    return {"max_tokens": completion_limit(think, answer_tokens), "think": think}
+
+
+def _reasoning_unsupported(exc: OpenRouterError) -> bool:
+    """True when the provider rejected the reasoning field itself."""
+    if exc.status != 400:
+        return False
+    text = f"{exc} {exc.body}".lower()
+    return any(
+        needle in text
+        for needle in (
+            "does not support reasoning",
+            "reasoning is not supported",
+            "not support reasoning",
+            "unknown parameter",
+            "unrecognized parameter",
+            "unsupported parameter",
+        )
+    )
+
+
+def _json_object_text(text: str) -> str:
+    """The JSON object, or empty when the text is a thought."""
+    cleaned = strip_code_fences(text)
+    return cleaned if cleaned.startswith("{") else ""
 
 
 def _allowance(max_tokens: int | None, *, mandatory: bool) -> int | None:
@@ -164,6 +201,7 @@ def board_completion(
     fallback_models: list[str] | None = None,
     settings: dict[str, Any] | None = None,
     wall_clock_seconds: float | None = None,
+    think: bool = False,
 ) -> openrouter_client.ChatCompletion:
     """One board LLM call with usage recorded against today's budget.
 
@@ -178,11 +216,22 @@ def board_completion(
         limit = min(limit, float(wall_clock_seconds))
     deadline = started + max(1.0, limit)
     policy = linkedin_reasoning.policy_for(model)
-    think = tag in _DEEP_THINK_TAGS and not policy.mandatory
-    reasoning = dict(_DEEP_THINK if think else policy.reasoning)
-    tokens = max_tokens if think else _allowance(max_tokens, mandatory=policy.mandatory)
+    # A mandatory model already thinks at its lowest effort. Adding the headroom
+    # again would stack it on the caller's allowance.
+    optional = bool(think) and not policy.mandatory
+    if think:
+        reasoning = dict(_LOW_EFFORT if optional else policy.reasoning)
+        tokens = max_tokens
+    else:
+        reasoning = dict(policy.reasoning)
+        tokens = _allowance(max_tokens, mandatory=policy.mandatory)
+    last_payload = reasoning
+    last_tokens = tokens
 
     def send(payload: dict[str, Any], call_tokens: int | None, *, first: bool) -> openrouter_client.ChatCompletion:
+        nonlocal last_payload, last_tokens
+        last_payload = payload
+        last_tokens = call_tokens
         left = max(1.0, deadline - _now())
         return openrouter_client.chat_completion(
             messages=messages,
@@ -207,7 +256,7 @@ def board_completion(
     try:
         completion = send(reasoning, tokens, first=True)
     except OpenRouterError as exc:
-        if think and exc.status == 400:
+        if optional and _reasoning_unsupported(exc):
             _log_event("warning", tag="board_reasoning_unavailable", model=model)
             try:
                 completion = send(dict(linkedin_reasoning.REASONING_OFF), max_tokens, first=False)
@@ -217,6 +266,16 @@ def board_completion(
                 )
         else:
             completion = _retry_reasoning(model, reasoning, tokens, max_tokens, policy.mandatory, exc, send)
+    if (
+        think
+        and str(completion.finish_reason or "") == "length"
+        and (last_tokens is None or int(last_tokens) < _CUT_OFF_RETRY_TOKENS)
+    ):
+        retry = send(last_payload, _CUT_OFF_RETRY_TOKENS, first=False)
+        retry.usage = openrouter_client.add_usage(completion.usage, retry.usage)
+        completion = retry
+    if think and json_mode:
+        completion.text = _json_object_text(completion.text)
     try:
         board_store.add_usage_day(table, completion.usage)
     except Exception as exc:  # pragma: no cover - accounting must not break the call

@@ -118,14 +118,18 @@ next. The SPA polls the meeting row.
   on that call's own ceiling. The disabled attempt and the retry share one
   timeout. `linkedin_reasoning` holds the row for ten minutes; a failed read
   is tried again after a minute.
-- Two deep-dive calls think on purpose: the chair's challenge
-  (`board_meeting_challenge`, 900 tokens of answer) and the minutes
-  (`board_meeting_deep_synthesis`, 2200). Each gets an 800-token trace,
-  `exclude: true`, and that 800 added to its own ceiling. A model that
-  rejects the trace is called again with reasoning off. Stand-up synthesis
-  stays `board_meeting_synthesis` at 2200 with reasoning off. Agendas,
-  positions, rebuttals and manager reviews stay off too. A prose trace is
-  not read as the reply; a JSON object left in the reasoning field still is.
+- Two deep-dive chair calls pass `think=True`: the challenge (900 tokens of
+  answer) and the minutes (2200). Each sends `effort: low` with the trace
+  excluded, and adds the same 1000-token headroom once. A model that requires
+  reasoning keeps its catalogue effort and does not get that 1000 a second
+  time. A reply cut off at the ceiling is retried once at 6000 tokens inside
+  the same deadline, and both calls count toward the daily budget. A 400 is
+  sent again with reasoning off only when the provider says reasoning is
+  unsupported. On these JSON calls a prose trace is dropped; a fenced JSON
+  object is kept. Stand-up minutes stay at 2200 with reasoning off. Agendas,
+  positions, rebuttals and manager reviews stay off too. The shared reply
+  reader is unchanged, so chat and the statement parser still see a reasoning
+  field when the content is empty.
 - `prepare` builds the context pack (0 LLM calls). `agenda` is one chair
   call (`{items: [{title, question, whyNow}]}`). `positions` runs every
   active member in parallel (`maxParallelPersonaCalls`), each answering

@@ -427,7 +427,7 @@ def _call(
     json_mode: bool,
     max_tokens: int,
     temperature: float = 0.4,
-    tag: str,
+    tag: str, think: bool = False,
 ) -> Any:
     return board_budget.board_completion(
         table=table,
@@ -438,8 +438,7 @@ def _call(
         temperature=temperature,
         max_tokens=max_tokens,
         max_retries=1,
-        tag=tag,
-        settings=board_store.load_settings(table),
+        tag=tag, think=think, settings=board_store.load_settings(table),
     )
 
 
@@ -880,7 +879,7 @@ def _phase_challenge(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             ),
         },
     ]
-    completion = _call(table, doc, messages=messages, json_mode=True, max_tokens=board_budget.completion_limit("board_meeting_challenge", 900), temperature=0.3, tag="board_meeting_challenge")
+    completion = _call(table, doc, messages=messages, json_mode=True, temperature=0.3, tag="board_meeting_challenge", **board_budget.phase_budget(str(doc.get("mode") or ""), "challenge", 900))
     raw = parse_json_object_text(completion.text)
     conflicts = normalize_conflicts(raw.get("conflicts"), persona_ids=set(profiles))
     lines = ["**Points of contention**"]
@@ -1017,7 +1016,7 @@ def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             ),
         },
     ]
-    completion = _call(table, doc, messages=messages, json_mode=True, max_tokens=board_budget.completion_limit("board_meeting_deep_synthesis" if str(doc.get("mode") or "") == "deepDive" else "board_meeting_synthesis", 2200), temperature=0.3, tag="board_meeting_deep_synthesis" if str(doc.get("mode") or "") == "deepDive" else "board_meeting_synthesis")
+    completion = _call(table, doc, messages=messages, json_mode=True, temperature=0.3, tag="board_meeting_synthesis", **board_budget.phase_budget(str(doc.get("mode") or ""), "synthesis", 2200))
     raw = parse_json_object_text(completion.text)
     minutes = normalize_minutes(
         raw,
