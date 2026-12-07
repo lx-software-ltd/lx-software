@@ -1041,7 +1041,11 @@ on that book returns 403. LX Software, Siu Tin Dei, and Finding Alpha stay edita
    Refunds use `succeeded_at`. Calendar days are Asia/Hong_Kong,
    stored as that day at 00:00 UTC. Codes outside GBP, HKD, USD, EUR, CNY,
    SGD, AED are skipped and counted separately from rows missing an
-   amount, currency, or date. Expense descriptions are the vendor name and
+   amount, currency, or date. That incomplete count opens a list of the
+   rows (kind, label, id, and each missing field) saved with the snapshot.
+   A snapshot that has the count and no list asks for Sync now. An unpaid
+   issued invoice with no currency is counted twice, and its bullet says
+   so. The list keeps the first 200 rows. Expense descriptions are the vendor name and
    invoice number. Gain descriptions are the invoice number and bill-to
    name. Refund descriptions use the row id only. Previous `es-pay-*`
    payment income is removed on the next sync. A book that exceeds the
