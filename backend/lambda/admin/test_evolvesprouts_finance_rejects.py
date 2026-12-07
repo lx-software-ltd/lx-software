@@ -10,7 +10,10 @@ import evolvesprouts_finance_rejects as rejects
 class TestClassifyIncomplete(unittest.TestCase):
     def test_complete_row_is_not_recorded(self) -> None:
         rows: list[dict] = []
-        self.assertIsNone(rejects.classify_incomplete(rows, "expense", "e1", "Example Vendor", True, True, True))
+        self.assertEqual(
+            rejects.classify_incomplete(rows, "expense", "e1", "Example Vendor", True, True, True),
+            0,
+        )
         self.assertEqual(rows, [])
 
     def test_missing_id_is_ignored(self) -> None:

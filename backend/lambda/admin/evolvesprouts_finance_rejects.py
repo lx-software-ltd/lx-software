@@ -38,12 +38,11 @@ def classify_incomplete(
     currency_present: bool,
     day_ok: bool,
     balance_due_open: bool = False,
-) -> int | None:
-    """``None`` when the row can become a book line.
+) -> int:
+    """``0`` when the row is complete or has no id. ``1`` when it is incomplete.
 
-    ``0`` when the row has no id and is ignored. ``1`` when it is incomplete:
-    the row is appended until ``ROW_LIMIT``, and the caller adds that 1 to
-    ``skippedIncomplete`` even after the list is full.
+    An incomplete row is appended until ``ROW_LIMIT``. The caller adds the
+    returned 1 to ``skippedIncomplete`` even after the list is full.
     """
     if kind not in _KINDS or not str(row_id or "").strip():
         return 0
@@ -57,7 +56,7 @@ def classify_incomplete(
         if not ok
     ]
     if not missing:
-        return None
+        return 0
     if len(rejects) < ROW_LIMIT:
         item: dict[str, Any] = {
             "kind": kind,

@@ -221,18 +221,17 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int, list
         row_id = str(row.get("id") or "").strip()
         day = _hkt_day(row.get("invoice_date")) or _hkt_day(row.get("issued_at"))
         currency_ok = _currency_present(row.get("currency"))
-        step = classify_incomplete(
-            rejects,
-            "invoice",
-            row_id,
-            invoice_description(row),
-            amounts is not None,
-            currency_ok,
-            day is not None,
-            _positive(row.get("balance_due")) is not None,
-        )
-        if step is not None:
-            skipped_incomplete += step
+        if amounts is None or not currency_ok or day is None or not row_id:
+            skipped_incomplete += classify_incomplete(
+                rejects,
+                "invoice",
+                row_id,
+                invoice_description(row),
+                amounts is not None,
+                currency_ok,
+                day is not None,
+                _positive(row.get("balance_due")) is not None,
+            )
             continue
         currency = _currency(row.get("currency"))
         if currency is None:
@@ -257,17 +256,17 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int, list
         day = _hkt_day(row.get("succeeded_at"))
         if not row_id or amount is None:
             continue
-        step = classify_incomplete(
-            rejects,
-            "refund",
-            row_id,
-            row_id,
-            True,
-            _currency_present(row.get("currency")),
-            day is not None,
-        )
-        if step:
-            skipped_incomplete += step
+        currency_ok = _currency_present(row.get("currency"))
+        if day is None or not currency_ok:
+            skipped_incomplete += classify_incomplete(
+                rejects,
+                "refund",
+                row_id,
+                row_id,
+                True,
+                currency_ok,
+                day is not None,
+            )
             continue
         currency = _currency(row.get("currency"))
         if currency is None:
@@ -290,17 +289,17 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int, list
         row_id = str(row.get("id") or "").strip()
         status = str(row.get("status") or "")
         day = _hkt_day(row.get("invoice_date"))
-        step = classify_incomplete(
-            rejects,
-            "expense",
-            row_id,
-            expense_description(row),
-            amounts is not None,
-            _currency_present(row.get("currency")),
-            day is not None,
-        )
-        if step is not None:
-            skipped_incomplete += step
+        currency_ok = _currency_present(row.get("currency"))
+        if amounts is None or not currency_ok or day is None or not row_id:
+            skipped_incomplete += classify_incomplete(
+                rejects,
+                "expense",
+                row_id,
+                expense_description(row),
+                amounts is not None,
+                currency_ok,
+                day is not None,
+            )
             continue
         currency = _currency(row.get("currency"))
         if currency is None:
