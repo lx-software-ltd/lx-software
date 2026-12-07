@@ -10,10 +10,35 @@ import {
   RECOMMENDED_LINKEDIN_VOICE,
   STYLE_EXAMPLE_MAX,
   isLinkedInPostUrl,
+  LINKEDIN_MIXED_MEDIA_ERROR,
+  LINKEDIN_POST_MEDIA_MAX,
+  LINKEDIN_TOO_MANY_PICTURES_ERROR,
   nextSlots,
   type LinkedInConnection,
+  type LinkedInImage,
+  type LinkedInMedia,
   type LinkedInPost,
 } from "../../linkedinModel";
+
+let mediaSeq = 0;
+
+function newMediaId(): string {
+  mediaSeq += 1;
+  return `med_${mediaSeq.toString(16).padStart(12, "0")}`;
+}
+
+function primaryKind(image: LinkedInImage | null | undefined): string {
+  const content = image?.contentType ?? "";
+  if (content === "video/mp4") return "video";
+  if (content) return "image";
+  if (image?.status === "pending") return "drawing";
+  return "";
+}
+
+function pictureCount(kind: string, extras: LinkedInMedia[]): number {
+  const primary = kind === "image" || kind === "drawing" ? 1 : 0;
+  return primary + extras.filter((row) => row.contentType !== "" && row.contentType !== "video/mp4").length;
+}
 
 const DISCONNECTED: LinkedInConnection = {
   status: "not_connected",
@@ -397,6 +422,14 @@ export function handleLinkedIn(ctx: MockCtx): Response | null {
     return json({ item: state.linkedin.posts[index] }, 202);
   }
   if (path.endsWith("/image") && method === "GET" && index >= 0) {
+    const mediaId = ctx.url.searchParams.get("mediaId") ?? "";
+    if (mediaId) {
+      const row = (state.linkedin.posts[index].media ?? []).find((item) => item.mediaId === mediaId);
+      if (!row) return json({ message: "That picture is not on this post." }, 400);
+      const stored = state.linkedin.images[`${id}:${mediaId}`];
+      if (stored) return json(stored);
+      return json({ message: "No picture stored." }, 404);
+    }
     const stored = state.linkedin.images[id];
     if (stored) return json(stored);
     const image = state.linkedin.posts[index].image;
@@ -409,17 +442,53 @@ export function handleLinkedIn(ctx: MockCtx): Response | null {
     if (!["image/png", "image/jpeg", "image/gif", "video/mp4"].includes(contentType)) {
       return json({ message: "Use a PNG, JPEG, GIF, or MP4 video." }, 400);
     }
-    state.linkedin.images[id] = { contentType, dataBase64: String(body.dataBase64 ?? "") };
+    const post = state.linkedin.posts[index];
+    if (post.status === "published" || post.status === "archived") {
+      return json({ message: "That post can no longer be edited." }, 400);
+    }
+    const kind = primaryKind(post.image);
+    const extras = post.media ?? [];
+    const incomingVideo = contentType === "video/mp4";
+    const pictures = pictureCount(kind, extras);
+    const videos = (kind === "video" ? 1 : 0) + extras.filter((row) => row.contentType === "video/mp4").length;
+    if ((incomingVideo && (pictures || videos)) || (!incomingVideo && videos)) {
+      return json({ message: LINKEDIN_MIXED_MEDIA_ERROR }, 400);
+    }
+    if (!incomingVideo && pictures >= LINKEDIN_POST_MEDIA_MAX) {
+      return json({ message: LINKEDIN_TOO_MANY_PICTURES_ERROR }, 400);
+    }
+    if (incomingVideo || kind === "") {
+      state.linkedin.images[id] = { contentType, dataBase64: String(body.dataBase64 ?? "") };
+      state.linkedin.posts[index] = {
+        ...post,
+        updatedAt: new Date().toISOString(),
+        image: { ...post.image, contentType, status: "ready", error: "" },
+      };
+      return json({ item: state.linkedin.posts[index] });
+    }
+    const mediaId = newMediaId();
+    state.linkedin.images[`${id}:${mediaId}`] = { contentType, dataBase64: String(body.dataBase64 ?? "") };
     state.linkedin.posts[index] = {
-      ...state.linkedin.posts[index],
+      ...post,
       updatedAt: new Date().toISOString(),
-      image: { contentType, status: "ready", scene: "", caption: "", expression: "", error: "", model: "" },
+      media: [...extras, { mediaId, contentType, caption: "" }],
     };
     return json({ item: state.linkedin.posts[index] });
   }
   if (path.endsWith("/image") && method === "DELETE" && index >= 0) {
+    const mediaId = ctx.url.searchParams.get("mediaId") ?? "";
+    const post = state.linkedin.posts[index];
+    if (mediaId) {
+      const media = post.media ?? [];
+      if (!media.some((item) => item.mediaId === mediaId)) {
+        return json({ message: "That picture is not on this post." }, 400);
+      }
+      delete state.linkedin.images[`${id}:${mediaId}`];
+      state.linkedin.posts[index] = { ...post, media: media.filter((item) => item.mediaId !== mediaId) };
+      return json({ item: state.linkedin.posts[index] });
+    }
     delete state.linkedin.images[id];
-    state.linkedin.posts[index] = { ...state.linkedin.posts[index], image: null };
+    state.linkedin.posts[index] = { ...post, image: null };
     return json({ item: state.linkedin.posts[index] });
   }
   if (index < 0 && path.includes("/posts/")) return json({ message: "post not found" }, 404);

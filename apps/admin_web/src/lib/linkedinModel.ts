@@ -162,6 +162,12 @@ export function linkedInAccessState(iso: string, now = Date.now()): "ok" | "soon
   return "ok";
 }
 
+export type LinkedInMedia = {
+  mediaId: string;
+  contentType: string;
+  caption?: string;
+};
+
 export type LinkedInImage = {
   contentType?: string;
   status?: string;
@@ -196,6 +202,8 @@ export type LinkedInPost = {
   platform?: { url?: string; publishedAt?: string; urn?: string } | null;
   manual?: { url?: string; postedAt?: string } | null;
   image?: LinkedInImage | null;
+  /** Extra pictures. The drawn picture stays on `image`. Mirrors `public_media` in `linkedin_store.py`. */
+  media?: LinkedInMedia[];
   imageNote?: string;
   metrics?: LinkedInMetrics | null;
   publishError?: string;
@@ -342,6 +350,12 @@ export const VIDEO_DURATION_MAX_SECONDS = 90;
 export const VIDEO_PASS_MAX_SECONDS = 30 * 60;
 /** Picker filter for a character photo. `image/jpg` and HEIC still go through `fitLinkedInImage`. */
 export const LINKEDIN_IMAGE_ACCEPT = "image/png,image/jpeg,image/heic,image/heif";
+/** Mirrors `POST_MEDIA_MAX` in `linkedin_media.py`. */
+export const LINKEDIN_POST_MEDIA_MAX = 20;
+/** Mirrors `MIXED_MEDIA_ERROR` in `linkedin_media.py`. */
+export const LINKEDIN_MIXED_MEDIA_ERROR = "LinkedIn takes up to 20 pictures, or one video on its own.";
+/** Mirrors `TOO_MANY_PICTURES_ERROR` in `linkedin_media.py`. */
+export const LINKEDIN_TOO_MANY_PICTURES_ERROR = "LinkedIn allows 20 pictures on a post.";
 /** Draft attachment. `video/*` and `.mov` are what an iPad photo library offers. */
 export const LINKEDIN_POST_MEDIA_ACCEPT =
   "image/png,image/jpeg,image/heic,image/heif,image/gif,.gif,video/mp4,video/quicktime,video/*,.mp4,.mov,.m4v";

@@ -223,11 +223,17 @@ export function useLinkedIn() {
     },
   });
   const deleteImage = useMutation({
-    mutationFn: (postId: string) =>
-      adminFetchJson<{ item: LinkedInPost }>(`/v1/admin/lx-software/linkedin/posts/${postId}/image`, { method: "DELETE" }),
-    onSuccess: (_data, postId) => {
+    mutationFn: (target: string | { postId: string; mediaId?: string }) => {
+      const postId = typeof target === "string" ? target : target.postId;
+      const mediaId = typeof target === "string" ? "" : (target.mediaId ?? "");
+      const suffix = mediaId ? `?mediaId=${encodeURIComponent(mediaId)}` : "";
+      return adminFetchJson<{ item: LinkedInPost }>(`/v1/admin/lx-software/linkedin/posts/${postId}/image${suffix}`, {
+        method: "DELETE",
+      });
+    },
+    onSuccess: (_data, target) => {
       refresh();
-      refreshPostBytes(postId);
+      refreshPostBytes(typeof target === "string" ? target : target.postId);
     },
   });
   const redrawImage = useMutation({

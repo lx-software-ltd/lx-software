@@ -795,9 +795,12 @@ standard app has no refresh token, so connect again before that time.
 When `LxSoftwareLinkedinPublishEnabled` is also `true` and a member is
 connected, one due approved draft is posted per tick through the Posts API,
 and only when the slot is less than three hours old. Older approved slots
-stay for the share box. The first comment is added, and a ready PNG, JPEG, or GIF
-attached on the draft is uploaded with it (the caption, without quotes, is
-the alt text). A ready MP4 is uploaded as a video. The video part upload
+stay for the share box. The first comment is added. One ready PNG, JPEG, or GIF
+is uploaded with the post as `content.media` (the caption, without quotes, is
+the alt text). Two to twenty pictures use LinkedIn's multi-image content, with
+the drawn picture first and each caption as that picture's alt text. A ready
+MP4 is uploaded as a video, and it cannot sit on the same post as a picture.
+The video part upload
 sends no Authorization header: LinkedIn's upload URL is pre-signed, and the
 image upload is the call that still sends the token. LinkedIn processes that
 video before the post can go out. While the status is still processing, or
@@ -813,7 +816,7 @@ the slot: the post goes out as text. A redraw that is still pending or that
 failed publishes the previous ready picture or video instead. A comment failure leaves the post
 published. An image upload or API failure counts as a failed attempt (three tries,
 then a second email that posting has stopped). A missing connection or an
-expired token does not use up those tries. The browser stores an H.264 MP4 already between 75 KB and 3 MB when the major brand is one the admin Lambda accepts and the file header gives a duration from 3 seconds to 30 minutes. It does not play that clip to measure it. Any other brand, including QuickTime, and any HEVC clip, is re-encoded. An unknown duration (no `mvhd`, or an all-ones duration) is read from the player; the file is not stored without one. Re-encode waits for the picture size, so a portrait clip stays portrait. If this browser cannot decode HEVC, the draft asks for an H.264 MP4. The player still starts in the file-picker gesture, which is what an iPad requires before a clip can be re-encoded, and it is stopped as soon as the file will be stored unchanged. An iPad movie is prepared as an H.264 MP4 under 3 MB, with the audio track counted inside that budget, and shows progress. Cancel stops the prepare. A hidden tab pauses the prepare instead of cutting the clip short. Deploy the admin site and the admin Lambda together: the site contains the prepare change, and `iso4`, `iso5`, and `iso6` are accepted only after the Lambda deploy. The draft shows that picture or video under the Picture or video label. The player is given a blob address, because Safari on iPad will not play a video from a data address. The same 15-minute worker refreshes
+expired token does not use up those tries. The browser stores an H.264 MP4 already between 75 KB and 3 MB when the major brand is one the admin Lambda accepts and the file header gives a duration from 3 seconds to 30 minutes. It does not play that clip to measure it. Any other brand, including QuickTime, and any HEVC clip, is re-encoded. An unknown duration (no `mvhd`, or an all-ones duration) is read from the player; the file is not stored without one. Re-encode waits for the picture size, so a portrait clip stays portrait. If this browser cannot decode HEVC, the draft asks for an H.264 MP4. The player still starts in the file-picker gesture, which is what an iPad requires before a clip can be re-encoded, and it is stopped as soon as the file will be stored unchanged. An iPad movie is prepared as an H.264 MP4 under 3 MB, with the audio track counted inside that budget, and shows progress. Cancel stops the prepare. A hidden tab pauses the prepare instead of cutting the clip short. Deploy the admin site and the admin Lambda together: the site contains the prepare change, and `iso4`, `iso5`, and `iso6` are accepted only after the Lambda deploy. The draft shows each picture or the video under the Pictures or videos label, and again in the post preview. Each one is given a blob address, because Safari on iPad will not play a video from a data address. The same 15-minute worker refreshes
 page reactions and comments from the last 30 days, at most
 every six hours, including while automatic posting is off. Profile impressions,
 reactions, and comments are read when the analytics app is connected. That pass

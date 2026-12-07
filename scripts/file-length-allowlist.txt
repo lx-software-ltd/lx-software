@@ -40,9 +40,9 @@ backend/lambda/admin/board_stores.py 1002
 backend/lambda/admin/board_tools.py 1808
 backend/lambda/admin/dispatch.py 1119
 backend/lambda/admin/finance_store.py 2426
-backend/lambda/admin/linkedin.py 941
+backend/lambda/admin/linkedin.py 871
 backend/lambda/admin/linkedin_draft.py 971
 backend/lambda/admin/linkedin_image.py 691
-backend/lambda/admin/linkedin_store.py 1808
+backend/lambda/admin/linkedin_store.py 1770
 backend/lambda/admin/openrouter_client.py 923
 backend/lambda/admin/openrouter_usage_pull.py 586

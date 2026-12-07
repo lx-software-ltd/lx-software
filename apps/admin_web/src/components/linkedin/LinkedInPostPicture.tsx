@@ -12,19 +12,23 @@ const MEDIA_CLASS = "d-block img-fluid border mb-2";
  */
 export function LinkedInPostPicture({
   postId,
+  mediaId = "",
   alt,
   version,
 }: {
   readonly postId: string;
+  readonly mediaId?: string;
   readonly alt: string;
   readonly version: string;
 }) {
   const query = useQuery({
-    queryKey: [...LINKEDIN_BYTES_KEY, "post", postId, version] as const,
-    queryFn: () =>
-      adminFetchJson<{ contentType: string; dataBase64: string }>(
-        `/v1/admin/lx-software/linkedin/posts/${postId}/image`,
-      ),
+    queryKey: [...LINKEDIN_BYTES_KEY, "post", postId, mediaId, version] as const,
+    queryFn: () => {
+      const suffix = mediaId ? `?mediaId=${encodeURIComponent(mediaId)}` : "";
+      return adminFetchJson<{ contentType: string; dataBase64: string }>(
+        `/v1/admin/lx-software/linkedin/posts/${postId}/image${suffix}`,
+      );
+    },
     retry: false,
     staleTime: Infinity,
   });

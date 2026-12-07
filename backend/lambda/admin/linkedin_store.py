@@ -1086,6 +1086,22 @@ def mark_posted(table: Any, post_id: str, url: str) -> dict[str, Any]:
     return put_post(table, doc)
 
 
+def public_media(rows: Any) -> list[dict[str, str]]:
+    """Extra pictures on a draft. The drawn picture stays on ``image``."""
+    if not isinstance(rows, list):
+        return []
+    out: list[dict[str, str]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        media_id = str(row.get("mediaId") or "")
+        content = str(row.get("contentType") or "")
+        if not media_id or not content:
+            continue
+        out.append({"mediaId": media_id, "contentType": content, "caption": str(row.get("caption") or "")})
+    return out
+
+
 def public_post(doc: dict[str, Any]) -> dict[str, Any]:
     image = _g if isinstance(_g := doc.get("image"), dict) else None
     return {
@@ -1105,6 +1121,7 @@ def public_post(doc: dict[str, Any]) -> dict[str, Any]:
         "platform": doc.get("platform") or None,
         "manual": doc.get("manual") or None,
         "image": public_image(image),
+        "media": public_media(doc.get("media")),
         "imageNote": doc.get("imageNote") or "",
         "metrics": doc.get("metrics") or None,
         "publishError": doc.get("publishError") or "",
@@ -1504,10 +1521,6 @@ def caption_alt(caption: str) -> str:
     return finish_caption(caption)[:300]
 
 
-def _image_key(post_id: str) -> str:
-    return f"linkedin/posts/{post_id}/image"
-
-
 def _check_image(content_type: str, data: bytes) -> None:
     from linkedin_media import check_picture
 
@@ -1515,72 +1528,21 @@ def _check_image(content_type: str, data: bytes) -> None:
 
 
 def save_post_image(table: Any, post_id: str, content_type: str, data: bytes) -> dict[str, Any]:
-    doc = get_post(table, post_id, consistent=True)
-    if not doc:
-        raise LinkedInError("post not found")
-    if str(doc.get("status") or "") in ("published", "archived"):
-        raise LinkedInError("That post can no longer be edited.")
-    from linkedin_media import check_post_media
+    from linkedin_gallery import save_post_image as _save
 
-    check_post_media(content_type, data)
-    bucket = (os.environ.get("ASSETS_BUCKET_NAME") or "").strip()
-    if bucket:
-        import boto3
-
-        boto3.client("s3").put_object(
-            Bucket=bucket,
-            Key=_image_key(post_id),
-            Body=data,
-            ContentType=content_type,
-        )
-    else:
-        _IMAGE_MEMORY[post_id] = (content_type, data)
-    previous = _g if isinstance(_g := doc.get("image"), dict) else {}
-    doc["image"] = {
-        **previous,
-        "contentType": content_type,
-        "bytes": len(data),
-        "status": "ready",
-        "error": "",
-        "mediaUrn": "",
-    }
-    return put_post(table, doc)
+    return _save(table, post_id, content_type, data)
 
 
 def delete_post_image(table: Any, post_id: str) -> dict[str, Any]:
-    doc = get_post(table, post_id)
-    if not doc:
-        raise LinkedInError("post not found")
-    if str(doc.get("status") or "") in ("published", "archived"):
-        raise LinkedInError("That post can no longer be edited.")
-    bucket = (os.environ.get("ASSETS_BUCKET_NAME") or "").strip()
-    if bucket:
-        import boto3
+    from linkedin_gallery import delete_post_image as _delete
 
-        boto3.client("s3").delete_object(Bucket=bucket, Key=_image_key(post_id))
-    _IMAGE_MEMORY.pop(post_id, None)
-    doc["image"] = None
-    return put_post(table, doc)
+    return _delete(table, post_id)
 
 
 def load_post_image(post_id: str) -> tuple[str, bytes] | None:
-    bucket = (os.environ.get("ASSETS_BUCKET_NAME") or "").strip()
-    if not bucket:
-        return _IMAGE_MEMORY.get(post_id)
-    import boto3
+    from linkedin_gallery import load_post_image as _load
 
-    try:
-        response = boto3.client("s3").get_object(Bucket=bucket, Key=_image_key(post_id))
-    except Exception as exc:  # noqa: BLE001 — NoSuchKey is a missing image, anything else propagates
-        response_payload = getattr(exc, "response", None)
-        code = ""
-        if isinstance(response_payload, dict):
-            code = str(response_payload.get("Error", {}).get("Code") or "")
-        if code in {"NoSuchKey", "404", "NotFound"}:
-            return None
-        raise
-    body = response["Body"].read()
-    return str(response.get("ContentType") or "image/png"), body
+    return _load(post_id)
 
 
 def _character_key(name: str) -> str:

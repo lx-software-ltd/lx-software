@@ -11,11 +11,11 @@ vi.mock("../../lib/apiAdminClient", async (importOriginal) => {
 
 const fetchMock = vi.mocked(adminFetchJson);
 
-function renderPicture() {
+function renderPicture(mediaId?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <LinkedInPostPicture postId="li_clip" alt="Draft video" version="1" />
+      <LinkedInPostPicture postId="li_clip" mediaId={mediaId} alt="Draft video" version="1" />
     </QueryClientProvider>,
   );
 }
@@ -55,5 +55,16 @@ describe("LinkedInPostPicture", () => {
     expect(picture).toHaveAttribute("src", "blob:still");
     expect(picture).toHaveClass("d-block");
     await waitFor(() => expect(picture.getAttribute("src")).not.toContain("data:"));
+    expect(fetchMock).toHaveBeenCalledWith("/v1/admin/lx-software/linkedin/posts/li_clip/image");
+  });
+
+  it("asks for an extra picture by its media id", async () => {
+    fetchMock.mockResolvedValue({ contentType: "image/jpeg", dataBase64: "YWI=" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:extra");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    renderPicture("m 2");
+    const picture = await screen.findByRole("img", { name: "Draft video" });
+    expect(picture).toHaveAttribute("src", "blob:extra");
+    expect(fetchMock).toHaveBeenCalledWith("/v1/admin/lx-software/linkedin/posts/li_clip/image?mediaId=m%202");
   });
 });

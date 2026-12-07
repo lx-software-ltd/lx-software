@@ -14,9 +14,10 @@ import {
 } from "../../lib/linkedinModel";
 import { LinkedInDraftsSection } from "./LinkedInDraftsSection";
 
-const { fitLinkedInImage, uploadImage, draftItems } = vi.hoisted(() => ({
+const { fitLinkedInImage, uploadImage, deleteImage, draftItems } = vi.hoisted(() => ({
   fitLinkedInImage: vi.fn(async () => ({ contentType: "image/jpeg" as const, dataBase64: "c2hydW5r" })),
   uploadImage: { isPending: false, mutateAsync: vi.fn() },
+  deleteImage: { mutate: vi.fn() },
   draftItems: { current: null as LinkedInPost[] | null },
 }));
 
@@ -41,7 +42,7 @@ vi.mock("../../hooks/useLinkedIn", () => ({
     redrawImage: { isPending: false, mutate: vi.fn(), mutateAsync: vi.fn() },
     rewriteBrief: { isPending: false, mutateAsync: vi.fn() },
     uploadImage,
-    deleteImage: { mutate: vi.fn() },
+    deleteImage,
   }),
 }));
 
@@ -132,6 +133,7 @@ describe("LinkedIn draft image upload", () => {
     fitLinkedInImage.mockResolvedValue({ contentType: "image/jpeg", dataBase64: "c2hydW5r" });
     uploadImage.mutateAsync.mockReset();
     uploadImage.isPending = false;
+    deleteImage.mutate.mockReset();
   });
 
   it("resizes a JPEG over 1.5 MB and still uploads it", async () => {
@@ -144,7 +146,7 @@ describe("LinkedIn draft image upload", () => {
     bytes[1] = 0xd8;
     bytes[2] = 0xff;
     const file = new File([bytes], "large.jpg", { type: "image/jpeg" });
-    await user.upload(screen.getByLabelText("Picture or video"), file);
+    await user.upload(screen.getByLabelText("Pictures or videos"), file);
 
     expect(screen.queryByText("The image must be under 1.5 MB.")).toBeNull();
     await waitFor(() =>
@@ -168,7 +170,8 @@ describe("LinkedIn draft image upload", () => {
     uploadImage.mutateAsync.mockResolvedValue({});
     renderDrafts("/?linkedin-post=li_hook");
 
-    const input = screen.getByLabelText("Picture or video");
+    const input = screen.getByLabelText("Pictures or videos");
+    expect(input).toHaveAttribute("multiple");
     expect(input).toHaveAttribute("accept", LINKEDIN_POST_MEDIA_ACCEPT);
     expect(LINKEDIN_POST_MEDIA_ACCEPT).toContain("image/gif");
     expect(LINKEDIN_POST_MEDIA_ACCEPT).toContain("video/quicktime");
@@ -199,7 +202,7 @@ describe("LinkedIn draft image upload", () => {
     uploadImage.mutateAsync.mockResolvedValue({});
     renderDrafts("/?linkedin-post=li_hook");
 
-    const input = screen.getByLabelText("Picture or video");
+    const input = screen.getByLabelText("Pictures or videos");
     await user.upload(input, new File([new Uint8Array([1])], "IMG_1234.MOV", { type: "" }));
 
     expect(await screen.findByText(/Preparing…/)).toBeInTheDocument();
@@ -226,7 +229,7 @@ describe("LinkedIn draft image upload", () => {
     });
     renderDrafts("/?linkedin-post=li_hook");
     await user.upload(
-      screen.getByLabelText("Picture or video"),
+      screen.getByLabelText("Pictures or videos"),
       new File([new Uint8Array([1])], "IMG_1234.MOV", { type: "" }),
     );
     expect(await screen.findByText("Preparing… 40%")).toBeInTheDocument();
@@ -234,6 +237,34 @@ describe("LinkedIn draft image upload", () => {
     await waitFor(() => expect(screen.queryByText(/Preparing…/)).toBeNull());
     expect(screen.queryByText(/Could not attach/)).toBeNull();
     expect(uploadImage.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("uploads two pictures in the order they were picked", async () => {
+    const user = userEvent.setup();
+    uploadImage.mutateAsync.mockResolvedValue({});
+    renderDrafts("/?linkedin-post=li_hook");
+
+    const first = new File([new Uint8Array([1])], "one.jpg", { type: "image/jpeg" });
+    const second = new File([new Uint8Array([2])], "two.jpg", { type: "image/jpeg" });
+    await user.upload(screen.getByLabelText("Pictures or videos"), [first, second]);
+
+    await waitFor(() => expect(uploadImage.mutateAsync).toHaveBeenCalledTimes(2));
+    expect(fitLinkedInImage.mock.calls.map((call) => (call[0] as File).name)).toEqual(["one.jpg", "two.jpg"]);
+  });
+
+  it("removes one extra picture and leaves the drawn picture", async () => {
+    const user = userEvent.setup();
+    draftItems.current = [
+      {
+        ...SAMPLE_LINKEDIN_POSTS[0],
+        media: [{ mediaId: "med_000000000002", contentType: "image/jpeg", caption: "" }],
+      },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+
+    await user.click(screen.getByRole("button", { name: "Remove picture 2" }));
+
+    expect(deleteImage.mutate).toHaveBeenCalledWith({ postId: "li_hook", mediaId: "med_000000000002" });
   });
 
   it("shows the API message when the upload is refused", async () => {
@@ -244,7 +275,7 @@ describe("LinkedIn draft image upload", () => {
     );
     renderDrafts("/?linkedin-post=li_hook");
     await user.upload(
-      screen.getByLabelText("Picture or video"),
+      screen.getByLabelText("Pictures or videos"),
       new File([new Uint8Array([1])], "clip.mp4", { type: "video/mp4" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("That file is not an MP4 video.");
@@ -255,7 +286,7 @@ describe("LinkedIn draft image upload", () => {
   it("disables the file input while the upload is in flight", () => {
     uploadImage.isPending = true;
     renderDrafts("/?linkedin-post=li_hook");
-    expect(screen.getByLabelText("Picture or video")).toBeDisabled();
+    expect(screen.getByLabelText("Pictures or videos")).toBeDisabled();
     expect(screen.getByText("Uploading…")).toBeInTheDocument();
   });
 });
