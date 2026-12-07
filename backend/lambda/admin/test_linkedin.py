@@ -23,6 +23,7 @@ import linkedin_image  # noqa: E402
 import linkedin_metrics  # noqa: E402
 import linkedin_plan  # noqa: E402
 import linkedin_reach  # noqa: E402
+import linkedin_reasoning  # noqa: E402
 import linkedin_seeds  # noqa: E402
 import linkedin_store  # noqa: E402
 import runtime  # noqa: E402
@@ -66,6 +67,14 @@ def _body(response: dict) -> dict:
 class LinkedInStoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.table = FakeTable()
+        # Draft tests assert the reasoning-off budget. The catalogue lookup
+        # stays out of this process so a live model list cannot change them.
+        self._reasoning = patch(
+            "linkedin_reasoning.policy_for",
+            return_value=linkedin_reasoning.off_policy(),
+        )
+        self._reasoning.start()
+        self.addCleanup(self._reasoning.stop)
 
     def test_pillars_include_personal(self) -> None:
         self.assertIn("personal", linkedin_store.pillar_ids())

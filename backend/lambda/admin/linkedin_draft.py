@@ -24,6 +24,7 @@ from typing import Any, Callable
 
 import linkedin_image
 import linkedin_reach
+import linkedin_reasoning
 import linkedin_seeds
 import linkedin_store
 import openrouter_usage
@@ -33,13 +34,9 @@ from openrouter_client import OpenRouterError, parse_json_object_text
 
 SERVICE = "linkedin"
 _BODY_KEYS = ("body", "post", "text", "content", "commentary")
-# A post is a few hundred tokens. The first call leaves room for a verbose
-# model; the retry after a cut-off answer doubles it.
-DRAFT_MAX_TOKENS = 2000
-DRAFT_RETRY_MAX_TOKENS = 4000
-# Drafts never need chain-of-thought. Hybrid reasoning models otherwise spend
-# the whole token budget thinking and the reply is cut before the JSON.
-DRAFT_REASONING = {"enabled": False, "exclude": True}
+# Token budgets live in linkedin_reasoning. Re-exported for callers and tests.
+DRAFT_MAX_TOKENS = linkedin_reasoning.DRAFT_MAX_TOKENS
+DRAFT_RETRY_MAX_TOKENS = linkedin_reasoning.DRAFT_RETRY_MAX_TOKENS
 # 0.7 made four drafts from one voice and one example converge on one template.
 DRAFT_TEMPERATURE = 0.9
 
@@ -613,7 +610,6 @@ def _complete(
     timeout: int | None = None,
 ) -> tuple[dict[str, Any], float]:
     import boto3
-    import openrouter_client
 
     model = draft_model(settings)
     if not model:
@@ -623,17 +619,19 @@ def _complete(
     max_tokens = DRAFT_MAX_TOKENS
     last_error: DraftError | None = None
     for attempt in range(2):
-        result = openrouter_client.chat_completion(
+        policy = linkedin_reasoning.policy_for(model)
+        if attempt == 0:
+            max_tokens = policy.max_tokens
+        result = linkedin_reasoning.chat(
             messages=pending,
             model=model,
             secrets_client=boto3.client("secretsmanager"),
             timeout=timeout or int(os.environ.get("LINKEDIN_DRAFT_TIMEOUT_SECONDS") or "60"),
-            json_mode=True,
             max_tokens=max_tokens,
+            reasoning=policy.reasoning,
             temperature=DRAFT_TEMPERATURE,
             service=SERVICE,
             owner="draft",
-            reasoning=DRAFT_REASONING,
         )
         spent += float(result.cost_usd or 0)
         if table is not None:
@@ -656,7 +654,7 @@ def _complete(
             last_error = _describe_failure(exc, model=model, cut_off=cut_off)
             if attempt == 0:
                 if cut_off:
-                    max_tokens = DRAFT_RETRY_MAX_TOKENS
+                    max_tokens = linkedin_reasoning.policy_for(model).retry_max_tokens
                     nudge = (
                         "Your previous reply was cut off before the JSON. Do not think out "
                         "loud or explain. Reply with only the JSON object."

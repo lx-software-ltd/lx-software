@@ -45,3 +45,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-05-stop-unwanted-board-tasks.md`](2026-12-05-stop-unwanted-board-tasks.md) | Stop catalog, review, inbound and qualify tasks the founder has to cancel |
 | [`2026-12-05-stop-unwanted-board-tasks-review.md`](2026-12-05-stop-unwanted-board-tasks-review.md) | Fix the review of those stops: digest order, qualify pause, and the ignore box |
 | [`2026-12-07-ledger-total-in-category.md`](2026-12-07-ledger-total-in-category.md) | House Finance Income and Expenses total sits in Category |
+| [`2026-12-07-linkedin-mandatory-reasoning.md`](2026-12-07-linkedin-mandatory-reasoning.md) | LinkedIn drafts use a low reasoning effort when the model requires it |

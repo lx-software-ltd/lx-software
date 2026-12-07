@@ -709,9 +709,13 @@ LX Software → **LinkedIn** (`/lx-software?tab=linkedin`) stores a personal
 posting queue. A star on each draft row marks a favourite (`starred` on the
 post); it does not change approval or copy. Rows use the `LINKEDIN#` prefix and stay out of `/records`.
 Drafts are written as a senior architect with the `lxsoftware:linkedin`
-key. The company name stays blocked in every draft. Draft calls send
-`reasoning: {enabled: false}`. A model that still thinks fails the batch
-(`linkedin_draft_parse_failed` carries `finish_reason`). `RECOMMENDED_VOICE`
+key. The company name stays blocked in every draft. Draft calls turn
+reasoning off (`reasoning: {enabled: false, exclude: true}`) when the
+OpenRouter catalogue allows it. A model marked reasoning-mandatory, or
+that answers 400 with "Reasoning is mandatory", is called at its lowest
+effort, with the trace left out of the reply and a larger token allowance
+(6000, then 8000 after a length cut-off). A reply that is still cut off
+fails the batch (`linkedin_draft_parse_failed` carries `finish_reason`). `RECOMMENDED_VOICE`
 is mirrored as `RECOMMENDED_LINKEDIN_VOICE` in `linkedinModel.ts`; keep
 both texts identical and under 1000 characters. The Image API has no
 `data_collection: deny`. Character headshots are the `linkedin_character`
