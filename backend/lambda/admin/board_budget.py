@@ -96,6 +96,18 @@ def check_budget(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     return usage
 
 
+# The chair compares positions here. Every other board call stays on the catalogue policy.
+_DEEP_THINK_TAGS = frozenset({"board_meeting_challenge", "board_meeting_deep_synthesis"})
+_DEEP_THINK_TOKENS = 800
+_DEEP_THINK = {"enabled": True, "max_tokens": _DEEP_THINK_TOKENS, "exclude": True}
+
+
+def completion_limit(tag: str, answer_tokens: int) -> int:
+    """Answer budget, plus the trace when this call is allowed to think."""
+    extra = _DEEP_THINK_TOKENS if tag in _DEEP_THINK_TAGS else 0
+    return int(answer_tokens) + extra
+
+
 def _allowance(max_tokens: int | None, *, mandatory: bool) -> int | None:
     """The caller's ceiling, plus a short trace when the model must think."""
     if max_tokens is None or not mandatory:
@@ -166,8 +178,9 @@ def board_completion(
         limit = min(limit, float(wall_clock_seconds))
     deadline = started + max(1.0, limit)
     policy = linkedin_reasoning.policy_for(model)
-    reasoning = dict(policy.reasoning)
-    tokens = _allowance(max_tokens, mandatory=policy.mandatory)
+    think = tag in _DEEP_THINK_TAGS and not policy.mandatory
+    reasoning = dict(_DEEP_THINK if think else policy.reasoning)
+    tokens = max_tokens if think else _allowance(max_tokens, mandatory=policy.mandatory)
 
     def send(payload: dict[str, Any], call_tokens: int | None, *, first: bool) -> openrouter_client.ChatCompletion:
         left = max(1.0, deadline - _now())
@@ -194,7 +207,16 @@ def board_completion(
     try:
         completion = send(reasoning, tokens, first=True)
     except OpenRouterError as exc:
-        completion = _retry_reasoning(model, reasoning, tokens, max_tokens, policy.mandatory, exc, send)
+        if think and exc.status == 400:
+            _log_event("warning", tag="board_reasoning_unavailable", model=model)
+            try:
+                completion = send(dict(linkedin_reasoning.REASONING_OFF), max_tokens, first=False)
+            except OpenRouterError as off_exc:
+                completion = _retry_reasoning(
+                    model, dict(linkedin_reasoning.REASONING_OFF), max_tokens, max_tokens, False, off_exc, send
+                )
+        else:
+            completion = _retry_reasoning(model, reasoning, tokens, max_tokens, policy.mandatory, exc, send)
     try:
         board_store.add_usage_day(table, completion.usage)
     except Exception as exc:  # pragma: no cover - accounting must not break the call

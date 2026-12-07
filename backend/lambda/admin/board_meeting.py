@@ -880,7 +880,7 @@ def _phase_challenge(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             ),
         },
     ]
-    completion = _call(table, doc, messages=messages, json_mode=True, max_tokens=900, temperature=0.3, tag="board_meeting_challenge")
+    completion = _call(table, doc, messages=messages, json_mode=True, max_tokens=board_budget.completion_limit("board_meeting_challenge", 900), temperature=0.3, tag="board_meeting_challenge")
     raw = parse_json_object_text(completion.text)
     conflicts = normalize_conflicts(raw.get("conflicts"), persona_ids=set(profiles))
     lines = ["**Points of contention**"]
@@ -1017,7 +1017,7 @@ def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             ),
         },
     ]
-    completion = _call(table, doc, messages=messages, json_mode=True, max_tokens=2200, temperature=0.3, tag="board_meeting_synthesis")
+    completion = _call(table, doc, messages=messages, json_mode=True, max_tokens=board_budget.completion_limit("board_meeting_deep_synthesis" if str(doc.get("mode") or "") == "deepDive" else "board_meeting_synthesis", 2200), temperature=0.3, tag="board_meeting_deep_synthesis" if str(doc.get("mode") or "") == "deepDive" else "board_meeting_synthesis")
     raw = parse_json_object_text(completion.text)
     minutes = normalize_minutes(
         raw,

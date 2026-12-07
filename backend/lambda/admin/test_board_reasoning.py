@@ -134,3 +134,58 @@ class BoardReasoningTests(unittest.TestCase):
             with self.assertRaises(OpenRouterError):
                 self._call(other)
         self.assertEqual(self.mocked.call_count, 1)
+
+    def test_a_deep_dive_weighs_the_room_inside_an_800_token_trace(self) -> None:
+        row = {"data": {"id": "qwen/qwen4-max", "reasoning": {"mandatory": False, "default_enabled": True}}}
+        with patch.object(linkedin_reasoning, "_fetch_model", return_value=row):
+            self._call(
+                lambda **_kwargs: _done("qwen/qwen4-max"),
+                model="qwen/qwen4-max",
+                tag="board_meeting_deep_synthesis",
+                max_tokens=board_budget.completion_limit("board_meeting_deep_synthesis", 2200),
+            )
+        sent = self.mocked.call_args.kwargs
+        self.assertEqual(sent["reasoning"], {"enabled": True, "max_tokens": 800, "exclude": True})
+        self.assertEqual(sent["max_tokens"], 3000)
+        self.assertEqual(board_budget.completion_limit("board_meeting_challenge", 900), 1700)
+        self.assertEqual(board_budget.completion_limit("board_meeting_synthesis", 2200), 2200)
+
+    def test_a_model_that_rejects_a_trace_still_answers_with_reasoning_off(self) -> None:
+        refused = OpenRouterError("reasoning is not supported", status=400, body="reasoning is not supported")
+
+        def complete(**kwargs: object) -> openrouter_client.ChatCompletion:
+            if kwargs["reasoning"].get("enabled") is True:  # type: ignore[union-attr]
+                raise refused
+            return _done("qwen/qwen3-235b-a22b-2507")
+
+        row = {"data": {"id": "qwen/qwen3-235b-a22b-2507", "reasoning": {"mandatory": False}}}
+        with patch.object(linkedin_reasoning, "_fetch_model", return_value=row):
+            done = self._call(
+                complete,
+                model="qwen/qwen3-235b-a22b-2507",
+                tag="board_meeting_challenge",
+                max_tokens=1700,
+            )
+        self.assertEqual(done.text, "{}")
+        self.assertEqual(self.mocked.call_count, 2)
+        self.assertEqual(self.mocked.call_args.kwargs["reasoning"], {"enabled": False, "exclude": True})
+
+    def test_a_prose_trace_is_not_the_reply(self) -> None:
+        self.assertEqual(
+            openrouter_client.extract_message_text(
+                {"choices": [{"message": {"content": "", "reasoning": "weighing the split"}}]}
+            ),
+            "",
+        )
+        self.assertEqual(
+            openrouter_client.extract_message_text(
+                {"choices": [{"message": {"content": '<think>plan</think>{"items":[]}', "reasoning": "plan"}}]}
+            ),
+            '{"items":[]}',
+        )
+        self.assertEqual(
+            openrouter_client.extract_message_text(
+                {"choices": [{"message": {"content": "", "reasoning": '{"items":[]}'}}]}
+            ),
+            '{"items":[]}',
+        )

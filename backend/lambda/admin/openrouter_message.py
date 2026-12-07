@@ -34,14 +34,13 @@ def extract_message_text(payload: dict[str, Any]) -> str:
     message = first_choice.get("message")
     if not isinstance(message, dict):
         raise OpenRouterError("OpenRouter response message is missing")
-    text = _content_to_text(message.get("content"))
+    text = strip_reasoning_blocks(_content_to_text(message.get("content")))
     if text.strip():
         return text
-    # Reasoning models sometimes leave ``content`` empty and put the answer
-    # in ``reasoning`` / ``reasoning_content``.
+    # A thought is not the reply. Use the field only when it is the JSON answer.
     for key in ("reasoning", "reasoning_content"):
-        extra = _content_to_text(message.get(key))
-        if extra.strip():
+        extra = strip_reasoning_blocks(_content_to_text(message.get(key)))
+        if extra.lstrip().startswith("{"):
             return extra
     return text
 
