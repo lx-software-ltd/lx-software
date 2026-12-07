@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -118,6 +118,10 @@ describe("LinkedIn new post", () => {
 });
 
 describe("LinkedIn draft scene", () => {
+  afterEach(() => {
+    draftItems.current = null;
+  });
+
   it("allows a scene three times the old 400-character cap", () => {
     renderDrafts("/?linkedin-post=li_hook");
     expect(screen.getByLabelText("Scene")).toHaveAttribute("maxLength", String(IMAGE_SCENE_MAX));
@@ -132,6 +136,40 @@ describe("LinkedIn draft scene", () => {
     expect(preview.contains(text)).toBe(true);
     expect(gallery).not.toBeNull();
     expect(text.compareDocumentPosition(gallery as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0);
+    expect(within(preview).queryByRole("button", { name: "Next picture" })).toBeNull();
+  });
+
+  it("shows several pictures one at a time under the post text", async () => {
+    const user = userEvent.setup();
+    draftItems.current = [
+      {
+        ...SAMPLE_LINKEDIN_POSTS[0],
+        media: [
+          { mediaId: "med_000000000002", contentType: "image/jpeg", caption: "" },
+          { mediaId: "med_000000000003", contentType: "image/png", caption: "" },
+        ],
+      },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+    const preview = screen.getByLabelText("Post preview");
+    const text = within(preview).getByText("A rollback is a design decision.");
+    const carousel = within(preview).getByRole("region", { name: "Post pictures" });
+    expect(text.compareDocumentPosition(carousel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0);
+    expect(within(preview).getByText("1/3")).toBeInTheDocument();
+    expect(within(preview).queryByRole("button", { name: "Previous picture" })).toBeNull();
+    expect(within(preview).queryByRole("button", { name: /Remove/ })).toBeNull();
+
+    await user.click(within(preview).getByRole("button", { name: "Next picture" }));
+    expect(within(preview).getByText("2/3")).toBeInTheDocument();
+    await user.click(within(preview).getByRole("button", { name: "Next picture" }));
+    expect(within(preview).getByText("3/3")).toBeInTheDocument();
+    expect(within(preview).queryByRole("button", { name: "Next picture" })).toBeNull();
+    await user.click(within(preview).getByRole("button", { name: "Previous picture" }));
+    expect(within(preview).getByText("2/3")).toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: "Remove picture 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove picture 2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove picture 3" })).toBeInTheDocument();
   });
 
   it("names the draft model that writes the scene, expression, and caption", () => {
