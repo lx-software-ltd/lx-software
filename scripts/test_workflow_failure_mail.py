@@ -58,7 +58,7 @@ class WorkflowFailureMailTests(unittest.TestCase):
 
     def test_bindings_restrict_one_sender_and_one_destination(self) -> None:
         secret = "webhook-secret-value"
-        bindings = self.mod.worker_bindings(secret, "CI@siutindei.com", "Owner@example.com")
+        bindings = self.mod.worker_bindings(secret, "CI@siutindei.com", "Owner@example.com", "ns-123")
         by_name = {row["name"]: row for row in bindings}
         self.assertEqual(by_name["WEBHOOK_SECRET"]["text"], secret)
         self.assertEqual(by_name["MAIL_FROM"]["text"], "CI@siutindei.com")
@@ -69,13 +69,15 @@ class WorkflowFailureMailTests(unittest.TestCase):
         self.assertNotIn(secret, dumped)
         self.assertNotIn("Owner@example.com", dumped)
         self.assertNotIn("CI@siutindei.com", dumped)
+        self.assertNotIn("ns-123", dumped)
+        self.assertEqual(by_name["STATE"]["namespace_id"], "ns-123")
         report = "\n".join(self.mod.binding_report(bindings))
         self.assertNotIn(secret, report)
         self.assertIn("EMAIL send_email restricted", report)
 
     def test_unrestricted_binding_is_rejected(self) -> None:
-        bindings = self.mod.worker_bindings("webhook-secret-value", "ci@siutindei.com", "owner@example.com")
-        bindings[-1].pop("destination_address")
+        bindings = self.mod.worker_bindings("webhook-secret-value", "ci@siutindei.com", "owner@example.com", "ns-123")
+        next(row for row in bindings if row["type"] == "send_email").pop("destination_address")
         self.assertFalse(self.mod.bindings_are_restricted(bindings))
 
     def test_routing_and_verified_destination(self) -> None:
@@ -104,6 +106,40 @@ class WorkflowFailureMailTests(unittest.TestCase):
         self.assertNotIn(secret, hidden)
         self.assertNotIn("owner@example.com", hidden)
         self.assertIn("[redacted]", hidden)
+
+    def test_apply_refuses_a_missing_sending_domain_or_an_unconfirmed_secret(self) -> None:
+        self.assertTrue(self.mod.sending_ready([{"name": "Siutindei.COM", "enabled": True}], "siutindei.com"))
+        self.assertFalse(self.mod.sending_ready([{"name": "siutindei.com", "enabled": False}], "siutindei.com"))
+        self.assertFalse(self.mod.sending_ready([{"name": "*.siutindei.com", "enabled": True}], "siutindei.com"))
+        self.assertIn("cf-bounce", self.mod.SENDING_REQUIRED)
+        self.assertNotIn("@", self.mod.SENDING_REQUIRED)
+        self.assertTrue(self.mod.secret_confirmation_required(True, False))
+        self.assertFalse(self.mod.secret_confirmation_required(False, False))
+        self.assertFalse(self.mod.secret_confirmation_required(True, True))
+        self.assertIn("--confirm-secret", self.mod.SECRET_CONFIRM)
+        self.assertIsNone(self.mod.namespace_id([{"title": "other", "id": "nope"}], self.mod.KV_TITLE))
+        self.assertEqual(
+            self.mod.namespace_id([{"title": self.mod.KV_TITLE, "id": "ns-123"}], self.mod.KV_TITLE),
+            "ns-123",
+        )
+
+    def test_published_module_and_probe_payload(self) -> None:
+        source = b"export const ready = true\n"
+        raw, content_type = self.mod._multipart(
+            [
+                ("metadata", "", b"{}", "application/json"),
+                ("workflow-failure-mail.mjs", "workflow-failure-mail.mjs", source, "application/javascript+module"),
+            ]
+        )
+        self.assertEqual(
+            self.mod.module_bytes(raw, content_type, "workflow-failure-mail.mjs"),
+            source,
+        )
+        self.assertIsNone(self.mod.module_bytes(b'{"result":{}}', "application/json", "workflow-failure-mail.mjs"))
+        failure = self.mod.probe_payload("failure")
+        self.assertEqual(failure["workflow_run"]["head_repository"]["id"], failure["repository"]["id"])
+        self.assertEqual(failure["workflow_run"]["head_repository"]["full_name"], self.mod.PROBE_REPOSITORY)
+        self.assertNotIn("webhook-secret-value", json.dumps(failure))
 
     def test_workers_dev_previews_stay_off(self) -> None:
         self.assertEqual(self.mod.SUBDOMAIN_BODY, {"enabled": True, "previews_enabled": False})

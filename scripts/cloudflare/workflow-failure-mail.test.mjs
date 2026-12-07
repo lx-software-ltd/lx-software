@@ -6,6 +6,7 @@ import worker, {
   handle,
   ignoreReason,
   messageFor,
+  outcome,
   verifySignature,
 } from "./workflow-failure-mail.mjs";
 
@@ -40,12 +41,27 @@ function payload(runOverrides = {}, repoOverrides = {}) {
       html_url: "https://github.com/lx-software-ltd/example/actions/runs/15",
       run_attempt: 2,
       actor: { login: "octocat" },
+      workflow_id: 42,
+      head_repository: { id: 7, full_name: "lx-software-ltd/example" },
       ...runOverrides,
     },
     repository: {
+      id: 7,
       full_name: "lx-software-ltd/example",
       default_branch: "main",
       ...repoOverrides,
+    },
+  };
+}
+
+function memory() {
+  const store = new Map();
+  return {
+    async get(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    async put(key, value) {
+      store.set(key, value);
     },
   };
 }
@@ -55,6 +71,7 @@ function env(overrides = {}) {
     WEBHOOK_SECRET: SECRET,
     MAIL_FROM: "ci@siutindei.com",
     MAIL_TO: "owner@example.com",
+    STATE: memory(),
     ...overrides,
   };
 }
@@ -85,21 +102,20 @@ test("signature accepts the raw body and rejects a different body", async () => 
   assert.equal(await verifySignature(SECRET, body, "sha256=abcd"), false);
 });
 
-test("keeps a failed run on the default branch", () => {
-  assert.equal(ignoreReason(payload()), "");
-  assert.equal(ignoreReason(payload({ conclusion: "timed_out" })), "");
-  assert.equal(ignoreReason(payload({ conclusion: "startup_failure" })), "");
-  assert.equal(
-    ignoreReason(payload({ head_branch: "trunk" }, { default_branch: "trunk" })),
-    "",
-  );
+test("keeps a failed run on the default branch of the same repository", () => {
+  assert.equal(outcome(payload()), "");
+  assert.equal(outcome(payload({ conclusion: "timed_out" })), "");
+  assert.equal(outcome(payload({ conclusion: "startup_failure" })), "");
+  assert.equal(outcome(payload({ head_branch: "trunk" }, { default_branch: "trunk" })), "");
 });
 
 test("drops other runs", () => {
-  assert.equal(ignoreReason(payload({ conclusion: "success" })), "conclusion");
-  assert.equal(ignoreReason(payload({ conclusion: "cancelled" })), "conclusion");
+  assert.equal(outcome(payload({ conclusion: "success" })), "success");
+  assert.equal(outcome(payload({ conclusion: "cancelled" })), "conclusion");
   assert.equal(ignoreReason({ ...payload(), action: "in_progress" }), "action");
   assert.equal(ignoreReason(payload({ event: "pull_request", head_branch: "main" })), "pull_request");
+  assert.equal(outcome(payload({ head_repository: { id: 9, full_name: "fork/example" } })), "repository");
+  assert.equal(outcome(payload({ head_repository: null })), "repository");
   assert.equal(ignoreReason(payload({ head_branch: "feature" })), "branch");
   assert.equal(ignoreReason(payload({ head_branch: "main" }, { default_branch: "trunk" })), "branch");
   assert.equal(ignoreReason(payload({}, { default_branch: "" })), "branch");
@@ -204,6 +220,56 @@ test("an oversized body is refused before send", async () => {
   });
   assert.equal(response.status, 413);
   assert.equal(calls, 0);
+});
+
+test("a repeated failure sends once and a success sends a recovery", async () => {
+  const sent = [];
+  const box = env();
+  const send = async (message) => {
+    sent.push(message.subject);
+  };
+  const failure = JSON.stringify(payload());
+  const again = await handle(await post(failure, {}), box, send);
+  const repeat = await handle(await post(failure, {}), box, send);
+  const other = await handle(await post(JSON.stringify(payload({ workflow_id: 43 })), {}), box, send);
+  const recovered = await handle(await post(JSON.stringify(payload({ conclusion: "success" })), {}), box, send);
+  const quiet = await handle(await post(JSON.stringify(payload({ conclusion: "success" })), {}), box, send);
+  assert.equal(again.status, 200);
+  assert.deepEqual(await repeat.json(), { ignored: "repeat" });
+  assert.equal(other.status, 200);
+  assert.deepEqual(await recovered.json(), { sent: true });
+  assert.deepEqual(await quiet.json(), { ignored: "ok" });
+  assert.deepEqual(sent, [
+    "failure: lx-software-ltd/example Test",
+    "failure: lx-software-ltd/example Test",
+    "recovered: lx-software-ltd/example Test",
+  ]);
+});
+
+test("a failed send leaves the workflow eligible to mail again", async () => {
+  const box = env();
+  const failing = await handle(await post(JSON.stringify(payload()), {}), box, () => {
+    throw new Error("rejected");
+  });
+  assert.equal(failing.status, 502);
+  const sent = [];
+  const retry = await handle(await post(JSON.stringify(payload()), {}), box, async (message) => {
+    sent.push(message.subject);
+  });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(sent, ["failure: lx-software-ltd/example Test"]);
+});
+
+test("a fork run does not send or record state", async () => {
+  let calls = 0;
+  const box = env();
+  const body = JSON.stringify(payload({ head_repository: { id: 9, full_name: "fork/example" } }));
+  const response = await handle(await post(body, {}), box, () => {
+    calls += 1;
+  });
+  assert.deepEqual(await response.json(), { ignored: "repository" });
+  assert.equal(calls, 0);
+  assert.equal(await box.STATE.get("lx-software-ltd/example/42"), null);
 });
 
 test("the default fetch uses the email binding", async () => {

@@ -5,10 +5,14 @@
  * GitHub cannot filter an organisation webhook by branch. This Worker
  * checks the HMAC signature, then keeps a completed run whose conclusion
  * is failure, timed_out, or startup_failure, whose event is not
- * pull_request, and whose head branch equals repository.default_branch.
+ * pull_request, whose head repository is that repository, and whose head
+ * branch equals repository.default_branch. A later failure of the same
+ * workflow sends nothing until a success has cleared it. That success
+ * sends one recovery. The record is the STATE binding.
  *
  * The workers.dev URL is public. The webhook secret is the only
- * authorisation. A GitHub redelivery sends another email; nothing is stored.
+ * authorisation. STATE records failing or ok after a send. A redelivery
+ * after that write sends nothing. A failed send leaves the record unchanged.
  *
  * The sender is an address on siutindei.com. The recipient and the secret
  * come from Worker bindings, not from this file.
@@ -21,17 +25,49 @@ export const MAX_BODY_BYTES = 2000000;
 const FAILURES = new Set(["failure", "timed_out", "startup_failure"]);
 const SIGNATURE_PREFIX = "sha256=";
 
+function sameRepository(payload) {
+  const repository = payload.repository;
+  const head = payload.workflow_run && payload.workflow_run.head_repository;
+  if (!repository || !head || typeof head !== "object" || Array.isArray(head)) return false;
+  if (repository.id != null && head.id != null) return String(repository.id) === String(head.id);
+  return (
+    typeof repository.full_name === "string" &&
+    repository.full_name.length > 0 &&
+    repository.full_name === head.full_name
+  );
+}
+
 export function ignoreReason(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "body";
   if (payload.action !== "completed") return "action";
   const run = payload.workflow_run;
   if (!run || typeof run !== "object" || Array.isArray(run)) return "run";
-  if (!FAILURES.has(run.conclusion)) return "conclusion";
   if (run.event === "pull_request") return "pull_request";
+  if (!sameRepository(payload)) return "repository";
   const repository = payload.repository;
   const branch = repository && !Array.isArray(repository) ? repository.default_branch : "";
   if (typeof branch !== "string" || branch.length === 0 || run.head_branch !== branch) return "branch";
   return "";
+}
+
+export function outcome(payload) {
+  const reason = ignoreReason(payload);
+  if (reason) return reason;
+  const conclusion = payload.workflow_run.conclusion;
+  if (FAILURES.has(conclusion)) return "";
+  if (conclusion === "success") return "success";
+  return "conclusion";
+}
+
+function workflowKey(run) {
+  const id = run.workflow_id;
+  if (typeof id === "number" && Number.isInteger(id) && id > 0) return String(id);
+  if (typeof id === "string" && /^[1-9][0-9]{0,18}$/.test(id)) return id;
+  return oneLine(run.name, "workflow");
+}
+
+function stateKey(payload) {
+  return `${repositoryName(payload)}/${workflowKey(payload.workflow_run)}`.slice(0, 512);
 }
 
 export async function verifySignature(secret, body, header) {
@@ -105,7 +141,7 @@ function runUrl(href) {
   }
 }
 
-export function messageFor(payload, env) {
+export function messageFor(payload, env, kind = "failure") {
   const run = payload.workflow_run;
   const repo = repositoryName(payload);
   const workflow = oneLine(run.name, "workflow");
@@ -119,9 +155,11 @@ export function messageFor(payload, env) {
     `Actor: ${oneLine(login(run), "unknown")}`,
     `Attempt: ${attempt(run.run_attempt)}`,
   ];
+  if (kind === "success") lines.push("Status: recovered");
   const href = runUrl(run.html_url);
   if (href) lines.push(`Run: ${href}`);
-  const subject = `${run.conclusion}: ${repo} ${workflow}`.replace(/[\r\n]+/g, " ").slice(0, 180);
+  const label = kind === "success" ? "recovered" : run.conclusion;
+  const subject = `${label}: ${repo} ${workflow}`.replace(/[\r\n]+/g, " ").slice(0, 180);
   return {
     to: env.MAIL_TO,
     from: env.MAIL_FROM,
@@ -172,14 +210,31 @@ export async function handle(request, env, send) {
   } catch {
     return json(400, { error: "json" });
   }
-  const reason = ignoreReason(payload);
-  if (reason) return json(200, { ignored: reason });
-  if (!mailConfigured(env)) return json(500, { error: "mail" });
+  const decision = outcome(payload);
+  if (decision !== "" && decision !== "success") return json(200, { ignored: decision });
+  if (!mailConfigured(env) || !env.STATE) return json(500, { error: "mail" });
+  const key = stateKey(payload);
+  let current = "";
   try {
-    await send(messageFor(payload, env));
+    current = (await env.STATE.get(key)) || "";
+  } catch (error) {
+    console.log(JSON.stringify({ state: sendErrorCode(error) }));
+    return json(502, { error: "state" });
+  }
+  const failing = current === "failing";
+  if (decision === "" && failing) return json(200, { ignored: "repeat" });
+  if (decision === "success" && !failing) return json(200, { ignored: "ok" });
+  try {
+    await send(messageFor(payload, env, decision === "success" ? "success" : "failure"));
   } catch (error) {
     console.log(JSON.stringify({ send: sendErrorCode(error) }));
     return json(502, { error: "send" });
+  }
+  try {
+    await env.STATE.put(key, decision === "success" ? "ok" : "failing");
+  } catch (error) {
+    console.log(JSON.stringify({ state: sendErrorCode(error) }));
+    return json(502, { error: "state" });
   }
   return json(200, { sent: true });
 }

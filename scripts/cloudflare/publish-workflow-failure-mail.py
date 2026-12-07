@@ -6,26 +6,40 @@ completed run whose conclusion is failure, timed_out, or startup_failure,
 whose event is not pull_request, and whose head branch is that
 repository's default branch. It sends one plain-text email.
 
-The sender is an address on siutindei.com, which already has Email
-Routing. Sending to the verified destination uses that routing setup.
-This script does not onboard Email Sending and does not change DNS.
+The sender is an address on siutindei.com. That domain must be an
+enabled Email Sending domain before apply. Onboarding adds records under
+cf-bounce and leaves the domain's MX in place. This script does not
+change DNS.
 
 The workers.dev URL is public. Preview URLs stay off. The webhook secret
-is the authorisation. A GitHub redelivery sends another email.
+is the authorisation. A repeated failure of the same workflow sends
+nothing until a success clears it, and that success sends one recovery.
+A GitHub redelivery of a delivery that already updated that record sends
+nothing.
 
 Requires:
-    CLOUDFLARE_API_TOKEN   Workers Scripts Write, Zone Read,
-                           Email Routing Read, Email Routing Addresses Read
+    CLOUDFLARE_API_TOKEN   Account: Workers Scripts Edit, Workers KV Storage Edit,
+                           Email Routing Addresses Read, Email Sending Read.
+                           Zone siutindei.com: Zone Read, Email Routing Rules Read.
     CLOUDFLARE_ACCOUNT_ID  account that owns siutindei.com
     MAIL_FROM              one address at siutindei.com (apply)
     MAIL_TO                one verified Email Routing destination (apply)
-    WEBHOOK_SECRET         at least 16 characters, no spaces (apply)
+    WEBHOOK_SECRET         at least 16 characters, no spaces (apply, probe)
 
-None of those values are written to git.
+None of those values are written to git. The names above are the
+permission names in Cloudflare's API token reference.
 
 Usage:
   python3 scripts/cloudflare/publish-workflow-failure-mail.py check
   python3 scripts/cloudflare/publish-workflow-failure-mail.py apply
+  python3 scripts/cloudflare/publish-workflow-failure-mail.py apply --confirm-secret
+  python3 scripts/cloudflare/publish-workflow-failure-mail.py probe
+
+The first apply publishes the Worker. A later apply replaces
+WEBHOOK_SECRET, so it requires --confirm-secret. Pass the current secret
+to keep it, or a new one and then set the organisation webhook to that
+same value. probe sends one failure notice and one recovery to MAIL_TO.
+Details are in docs/deployment/workflow-failure-mail.md.
 
 ``check`` reads the Worker. ``apply`` publishes it and enables its
 workers.dev route. Then, in the organisation's Settings, Webhooks:
@@ -47,6 +61,8 @@ after that is optional.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -62,11 +78,26 @@ WORKER_FILE = Path(__file__).resolve().parent / "workflow-failure-mail.mjs"
 COMPATIBILITY_DATE = "2026-10-06"
 SUBDOMAIN_BODY = {"enabled": True, "previews_enabled": False}
 MIN_SECRET_LENGTH = 16
+KV_TITLE = "workflow-failure-mail"
+PROBE_REPOSITORY = "lx-software-ltd/workflow-failure-mail-probe"
+PROBE_REPOSITORY_ID = 1
+PROBE_WORKFLOW_ID = 900000001
+SENDING_REQUIRED = (
+    f"{SENDER_DOMAIN} is not an enabled Email Sending domain. "
+    "Onboard it in Email Sending before apply. "
+    "Onboarding adds records under cf-bounce and leaves the domain MX in place."
+)
+SECRET_CONFIRM = (
+    "This worker is already published, so apply replaces WEBHOOK_SECRET. "
+    "Pass --confirm-secret with the current secret to keep it, or with the new secret "
+    "and then set the organisation webhook to that same value."
+)
 BINDING_TYPES = {
     "WEBHOOK_SECRET": "secret_text",
     "MAIL_FROM": "plain_text",
     "MAIL_TO": "plain_text",
     "EMAIL": "send_email",
+    "STATE": "kv_namespace",
 }
 
 
@@ -112,7 +143,7 @@ def validate_config(mail_from: str, mail_to: str, secret: str) -> None:
         )
 
 
-def worker_bindings(secret: str, mail_from: str, mail_to: str) -> list[dict[str, Any]]:
+def worker_bindings(secret: str, mail_from: str, mail_to: str, namespace_id: str) -> list[dict[str, Any]]:
     return [
         {"type": "secret_text", "name": "WEBHOOK_SECRET", "text": secret},
         {"type": "plain_text", "name": "MAIL_FROM", "text": mail_from},
@@ -123,6 +154,7 @@ def worker_bindings(secret: str, mail_from: str, mail_to: str) -> list[dict[str,
             "destination_address": mail_to,
             "allowed_sender_addresses": [mail_from],
         },
+        {"type": "kv_namespace", "name": "STATE", "namespace_id": namespace_id},
     ]
 
 
@@ -151,6 +183,9 @@ def bindings_are_restricted(bindings: list[dict[str, Any]]) -> bool:
     if not isinstance(destination, str) or not single_address(destination):
         return False
     if not isinstance(senders, list) or len(senders) != 1:
+        return False
+    namespace_id = by_name["STATE"].get("namespace_id")
+    if not isinstance(namespace_id, str) or not namespace_id:
         return False
     return isinstance(senders[0], str) and on_sender_domain(senders[0])
 
@@ -218,6 +253,87 @@ def verified_email(rows: list[dict[str, Any]], mail_to: str) -> str | None:
     return None
 
 
+def sending_ready(rows: list[dict[str, Any]], domain: str) -> bool:
+    wanted = domain.casefold()
+    return any(str(row.get("name") or "").casefold() == wanted and row.get("enabled") is True for row in rows)
+
+
+def secret_confirmation_required(existing: bool, confirm_secret: bool) -> bool:
+    return existing and not confirm_secret
+
+
+def namespace_id(rows: list[dict[str, Any]], title: str) -> str | None:
+    for row in rows:
+        if isinstance(row, dict) and str(row.get("title") or "") == title and row.get("id"):
+            return str(row["id"])
+    return None
+
+
+def _boundary(content_type: str) -> str:
+    for part in content_type.split(";"):
+        item = part.strip()
+        if item.lower().startswith("boundary="):
+            return item.split("=", 1)[1].strip().strip('"')
+    return ""
+
+
+def module_bytes(body: bytes, content_type: str, filename: str) -> bytes | None:
+    if "multipart/" not in content_type.lower():
+        if body.startswith((b"{", b"[")):
+            return None
+        return body
+    boundary = _boundary(content_type)
+    if not boundary:
+        return None
+    marker = f"--{boundary}".encode()
+    for chunk in body.split(marker):
+        if b"\r\n\r\n" not in chunk:
+            continue
+        header, content = chunk.split(b"\r\n\r\n", 1)
+        if filename.encode() not in header:
+            continue
+        if content.endswith(b"\r\n"):
+            content = content[:-2]
+        return content
+    return None
+
+
+def probe_payload(conclusion: str) -> dict[str, Any]:
+    repository = {
+        "id": PROBE_REPOSITORY_ID,
+        "full_name": PROBE_REPOSITORY,
+        "default_branch": "main",
+    }
+    return {
+        "action": "completed",
+        "workflow_run": {
+            "conclusion": conclusion,
+            "event": "push",
+            "head_branch": "main",
+            "head_sha": "0123456789abcdef0123456789abcdef01234567",
+            "name": "probe",
+            "workflow_id": PROBE_WORKFLOW_ID,
+            "html_url": "https://github.com/lx-software-ltd/lx-software",
+            "run_attempt": 1,
+            "actor": {"login": "probe"},
+            "head_repository": {"id": PROBE_REPOSITORY_ID, "full_name": PROBE_REPOSITORY},
+        },
+        "repository": repository,
+    }
+
+
+def probe_send_failed() -> str:
+    return (
+        "probe send failed. The Worker logs the Email Sending error code. "
+        f"Onboard {SENDER_DOMAIN} if it is not an enabled sending domain, then run apply again."
+    )
+
+
+def signature(secret: str, body: bytes) -> str:
+    digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+
 def worker_url(subdomain: str) -> str:
     return f"https://{SCRIPT_NAME}.{subdomain}.workers.dev"
 
@@ -232,7 +348,11 @@ def operator_steps(url: str) -> str:
             "SSL verification stays enabled. Events: Workflow runs only.",
             "Personal notifications: enable Actions email, and notify only for failed workflows.",
             "That setting has no branch filter. This webhook is the filter.",
+            "A repeated failure sends nothing until the workflow succeeds. That success sends one recovery.",
+            "A later apply needs --confirm-secret, because it replaces WEBHOOK_SECRET.",
+            "Run probe with the same WEBHOOK_SECRET. It sends one failure notice and one recovery.",
             "Disable the organisation webhook to stop the mail.",
+            "Setup: docs/deployment/workflow-failure-mail.md",
         ]
     )
 
@@ -246,6 +366,21 @@ def redact(text: str, values: list[str]) -> str:
 def secret_values() -> list[str]:
     names = ("CLOUDFLARE_API_TOKEN", "WEBHOOK_SECRET", "MAIL_FROM", "MAIL_TO")
     return [os.environ[name] for name in names if os.environ.get(name)]
+
+
+def _cf_bytes(method: str, path: str, token: str) -> tuple[bytes, str]:
+    request = urllib.request.Request(
+        f"https://api.cloudflare.com/client/v4{path}",
+        method=method,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    try:
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
+            return response.read(), response.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode()[:800]
+        raise RuntimeError(f"Cloudflare {method} {path} failed: {exc.code} {body}") from exc
 
 
 def _cf_request(
@@ -323,6 +458,61 @@ def list_destinations(token: str, account_id: str) -> list[dict[str, Any]]:
         if page >= total_pages or not batch:
             return rows
     return rows
+
+
+def list_sending_domains(token: str, zone: str) -> list[dict[str, Any]]:
+    try:
+        data = _cf_request("GET", f"/zones/{zone}/email/sending/subdomains", token)
+    except RuntimeError as exc:
+        if "failed: 404" in str(exc):
+            return []
+        raise
+    return [row for row in (data.get("result") or []) if isinstance(row, dict)]
+
+
+def ensure_namespace(token: str, account_id: str) -> str:
+    for page in range(1, 21):
+        query = urllib.parse.urlencode({"per_page": "100", "page": str(page)})
+        data = _cf_request("GET", f"/accounts/{account_id}/storage/kv/namespaces?{query}", token)
+        batch = [row for row in (data.get("result") or []) if isinstance(row, dict)]
+        found = namespace_id(batch, KV_TITLE)
+        if found:
+            return found
+        info = data.get("result_info") or {}
+        total_pages = int(info.get("total_pages") or 1)
+        if page >= total_pages or not batch:
+            break
+    try:
+        created = _cf_request(
+            "POST",
+            f"/accounts/{account_id}/storage/kv/namespaces",
+            token,
+            {"title": KV_TITLE},
+        )
+    except RuntimeError as exc:
+        if "failed: 400" not in str(exc):
+            raise
+        created = {}
+    result = created.get("result") or {}
+    ident = str(result.get("id") or "")
+    if ident:
+        return ident
+    data = _cf_request("GET", f"/accounts/{account_id}/storage/kv/namespaces?per_page=100", token)
+    found = namespace_id([row for row in (data.get("result") or []) if isinstance(row, dict)], KV_TITLE)
+    if not found:
+        raise RuntimeError("Workers KV namespace was not created")
+    return found
+
+
+def published_module(token: str, account_id: str) -> bytes | None:
+    path = f"/accounts/{account_id}/workers/scripts/{SCRIPT_NAME}/content/v2"
+    try:
+        body, content_type = _cf_bytes("GET", path, token)
+    except RuntimeError as exc:
+        if "failed: 404" in str(exc):
+            return None
+        raise
+    return module_bytes(body, content_type, WORKER_FILE.name)
 
 
 def read_settings(token: str, account_id: str) -> list[dict[str, Any]]:
@@ -426,37 +616,118 @@ def check() -> int:
     if previews is True:
         print("workers.dev previews are enabled")
         problems += 1
+    live = published_module(token, account_id)
+    local = WORKER_FILE.read_bytes()
+    if live is None:
+        print("script content unread")
+        problems += 1
+    elif live != local:
+        print("script differs from this checkout")
+        problems += 1
+    else:
+        print("script matches this checkout")
     print(f"url {worker_url(workers_subdomain(token, account_id))}")
     return 1 if problems else 0
 
 
-def apply() -> int:
+def post_signed(url: str, secret: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    body = json.dumps(payload, separators=(",", ":")).encode()
+    request = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "workflow-failure-mail-probe",
+            "X-GitHub-Event": "workflow_run",
+            "X-Hub-Signature-256": signature(secret, body),
+        },
+    )
+    try:
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
+            raw = response.read().decode()
+            status = response.status
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode()[:800]
+        status = exc.code
+    try:
+        parsed = json.loads(raw) if raw else {}
+    except json.JSONDecodeError:
+        parsed = {}
+    return status, parsed if isinstance(parsed, dict) else {}
+
+
+def apply(confirm_secret: bool) -> int:
     token, account_id = cloudflare_auth()
     mail_from = os.environ.get("MAIL_FROM") or ""
     mail_to = os.environ.get("MAIL_TO") or ""
     secret = os.environ.get("WEBHOOK_SECRET") or ""
     validate_config(mail_from, mail_to, secret)
+    # The account subdomain is required for the webhook URL. Resolve it
+    # before any write so a missing workers.dev subdomain publishes nothing.
+    subdomain = workers_subdomain(token, account_id)
     zone = resolve_zone_id(token, SENDER_DOMAIN)
     routing = _cf_request("GET", f"/zones/{zone}/email/routing", token).get("result") or {}
     if not isinstance(routing, dict) or not routing_ready(routing):
         raise RuntimeError(f"{SENDER_DOMAIN} Email Routing is not ready")
+    if not sending_ready(list_sending_domains(token, zone), SENDER_DOMAIN):
+        raise RuntimeError(SENDING_REQUIRED)
     stored = verified_email(list_destinations(token, account_id), mail_to)
     if not stored:
         raise RuntimeError("MAIL_TO is not a verified Email Routing destination")
-    put_worker(token, account_id, worker_bindings(secret, normalize_sender(mail_from), stored))
+    existing = bool(read_settings(token, account_id))
+    if secret_confirmation_required(existing, confirm_secret):
+        raise RuntimeError(SECRET_CONFIRM)
+    namespace = ensure_namespace(token, account_id)
+    put_worker(token, account_id, worker_bindings(secret, normalize_sender(mail_from), stored, namespace))
     enable_subdomain(token, account_id)
-    print(operator_steps(worker_url(workers_subdomain(token, account_id))))
+    print(operator_steps(worker_url(subdomain)))
+    if existing:
+        print("WEBHOOK_SECRET is now the live secret. The organisation webhook must use this same value.")
+    return 0
+
+
+def probe() -> int:
+    token, account_id = cloudflare_auth()
+    secret = os.environ.get("WEBHOOK_SECRET") or ""
+    if not valid_secret(secret):
+        raise RuntimeError(
+            f"WEBHOOK_SECRET must be at least {MIN_SECRET_LENGTH} characters and must not contain spaces"
+        )
+    url = worker_url(workers_subdomain(token, account_id))
+    status, body = post_signed(url, secret, probe_payload("success"))
+    if status == 502:
+        raise RuntimeError(probe_send_failed())
+    if status != 200 or body not in ({"ignored": "ok"}, {"sent": True}):
+        raise RuntimeError(f"probe clear failed: {status}")
+    expected = (
+        ("failure", {"sent": True}),
+        ("failure", {"ignored": "repeat"}),
+        ("success", {"sent": True}),
+        ("success", {"ignored": "ok"}),
+    )
+    for conclusion, wanted in expected:
+        status, body = post_signed(url, secret, probe_payload(conclusion))
+        if status == 502:
+            raise RuntimeError(probe_send_failed())
+        if status != 200 or body != wanted:
+            raise RuntimeError(f"probe {conclusion} failed: {status}")
+    print("probe delivered a failure notice and a recovery notice")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("check", "apply"))
+    parser.add_argument("command", choices=("check", "apply", "probe"))
+    parser.add_argument("--confirm-secret", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
             return check()
-        return apply()
+        if args.command == "probe":
+            return probe()
+        return apply(args.confirm_secret)
     except RuntimeError as exc:
         print(redact(str(exc), secret_values()), file=sys.stderr)
         return 1
