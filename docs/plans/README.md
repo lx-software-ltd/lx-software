@@ -48,3 +48,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-07-linkedin-mandatory-reasoning.md`](2026-12-07-linkedin-mandatory-reasoning.md) | LinkedIn drafts use a low reasoning effort when the model requires it |
 | [`2026-12-07-linkedin-reasoning-review.md`](2026-12-07-linkedin-reasoning-review.md) | One model row, a small token headroom, and a shared timeout |
 | [`2026-12-07-board-reasoning-policy.md`](2026-12-07-board-reasoning-policy.md) | Board calls turn reasoning off when the model allows it |
+| [`2026-12-07-deep-dive-thinking.md`](2026-12-07-deep-dive-thinking.md) | Deep-dive challenge and minutes think inside an 800-token cap |
