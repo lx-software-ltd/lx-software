@@ -116,7 +116,7 @@ next. The SPA polls the meeting row.
   A model that requires reasoning, or a 400 that says so, is called at its
   lowest effort with the trace left out of the reply and 1000 extra tokens
   on that call's own ceiling. The disabled attempt and the retry share one
-  timeout. `linkedin_reasoning` holds the row for ten minutes; a failed read
+  timeout. `board_reasoning` holds its own row for ten minutes; a failed read
   is tried again after a minute.
 - `prepare` builds the context pack (0 LLM calls). `agenda` is one chair
   call (`{items: [{title, question, whyNow}]}`). `positions` runs every
@@ -1625,7 +1625,7 @@ actions: no TTL.
 **Backend (`backend/lambda/admin/`).** Core: `board_store.py` (all
 DynamoDB access, settings normalisation), `board_personas.py`,
 `board_context.py`, `board_chat.py`, `board_meeting.py`,
-`board_actions.py`, `board_budget.py`, `board_async.py`,
+`board_actions.py`, `board_budget.py`, `board_reasoning.py`, `board_async.py`,
 `board_deadline.py`, `board_hk.py` (HKT helpers, districts),
 `board_pii.py`, `board_routes.py` (all `/v1/admin/siutindei/board/*` handlers),
 `board_calendar.py`, `board_calendar_http.py`, `board_calendar_seed.py`,

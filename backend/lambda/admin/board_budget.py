@@ -7,8 +7,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+import board_reasoning
 import board_store
-import linkedin_reasoning
 import openrouter_client
 import openrouter_usage
 from admin_runtime import _get_secretsmanager_client
@@ -100,7 +100,7 @@ def _allowance(max_tokens: int | None, *, mandatory: bool) -> int | None:
     """The caller's ceiling, plus a short trace when the model must think."""
     if max_tokens is None or not mandatory:
         return max_tokens
-    return int(max_tokens) + linkedin_reasoning.REASONING_HEADROOM
+    return int(max_tokens) + board_reasoning.REASONING_HEADROOM
 
 
 def _retry_reasoning(
@@ -113,10 +113,10 @@ def _retry_reasoning(
     send: Callable[..., openrouter_client.ChatCompletion],
 ) -> openrouter_client.ChatCompletion:
     """One lowest-effort retry, then one adjustment, inside the caller's deadline."""
-    nxt = linkedin_reasoning.policy_after_rejection(model, reasoning, exc)
+    nxt = board_reasoning.policy_after_rejection(model, reasoning, exc)
     if nxt is None:
         raise exc
-    required = reasoning.get("enabled") is False and linkedin_reasoning.disabled_was_rejected(exc)
+    required = reasoning.get("enabled") is False and board_reasoning.disabled_was_rejected(exc)
     _log_event(
         "warning",
         tag="board_reasoning_required" if required else "board_reasoning_adjusted",
@@ -128,7 +128,7 @@ def _retry_reasoning(
     try:
         return send(payload, tokens, first=False)
     except OpenRouterError as retry_exc:
-        adjusted = linkedin_reasoning.policy_after_rejection(model, payload, retry_exc)
+        adjusted = board_reasoning.policy_after_rejection(model, payload, retry_exc)
         if adjusted is None:
             raise retry_exc
         _log_event("warning", tag="board_reasoning_adjusted", model=model)
@@ -165,7 +165,7 @@ def board_completion(
     if wall_clock_seconds is not None:
         limit = min(limit, float(wall_clock_seconds))
     deadline = started + max(1.0, limit)
-    policy = linkedin_reasoning.policy_for(model)
+    policy = board_reasoning.policy_for(model)
     reasoning = dict(policy.reasoning)
     tokens = _allowance(max_tokens, mandatory=policy.mandatory)
 
