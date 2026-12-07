@@ -132,6 +132,28 @@ def _rows(sql: str, _parameters: list | None) -> list[dict]:
                 "balance_due": 2,
                 "bill_to_display_name": "No date at all",
             },
+            {
+                "id": "inv-zero",
+                "invoice_number": "INV-Z",
+                "invoice_date": "2026-06-01",
+                "issued_at": "2026-06-01T00:00:00Z",
+                "currency": "HKD",
+                "subtotal": 0,
+                "tax_total": 0,
+                "total": 0,
+                "bill_to_display_name": "Example Family",
+            },
+            {
+                "id": "inv-negative",
+                "invoice_number": "INV-N",
+                "invoice_date": "2026-06-02",
+                "issued_at": "2026-06-02T00:00:00Z",
+                "currency": "HKD",
+                "subtotal": -1,
+                "tax_total": 0,
+                "total": -1,
+                "bill_to_display_name": "Example Family",
+            },
         ]
     if "FROM expenses" in sql:
         return [
@@ -184,6 +206,17 @@ def _rows(sql: str, _parameters: list | None) -> list[dict]:
                 "total": 9,
                 "currency": "HKD",
                 "paid_at": "2026-04-06",
+            },
+            {
+                "id": "e0",
+                "status": "submitted",
+                "total": 0,
+                "subtotal": 0,
+                "tax": 0,
+                "currency": "HKD",
+                "invoice_date": "2026-06-03",
+                "vendor_name": "Example Vendor",
+                "invoice_number": "INV-0",
             },
         ]
     if "customer_invoices" in sql:
@@ -255,9 +288,12 @@ class TestEvolveSproutsMirror(unittest.TestCase):
         self.assertEqual(result["openInvoices"], 2)
         self.assertEqual(result["outstandingByCurrency"]["HKD"], 12.5)
         self.assertEqual(result["skippedUnsupportedCurrency"], 3)
-        self.assertEqual(result["skippedIncomplete"], 6)
+        self.assertEqual(result["skippedIncomplete"], 8)
         by_reject = {row["id"]: row for row in result["skippedIncompleteRows"]}
-        self.assertEqual(set(by_reject), {"inv-undated", "r2", "e4", "e5", "e6"})
+        self.assertEqual(set(by_reject), {"inv-undated", "inv-negative", "r2", "e0", "e4", "e5", "e6"})
+        self.assertEqual(by_reject["inv-negative"]["missing"], ["amount"])
+        self.assertEqual(by_reject["e0"]["missing"], ["amount"])
+        self.assertNotIn("inv-zero", by_reject)
         self.assertEqual(by_reject["inv-undated"]["kind"], "invoice")
         self.assertEqual(by_reject["inv-undated"]["label"], "INV-1 No date at all")
         self.assertEqual(by_reject["inv-undated"]["missing"], ["currency", "date"])
@@ -282,6 +318,7 @@ class TestEvolveSproutsMirror(unittest.TestCase):
                 "es-inv-inv-backdated",
                 "es-inv-inv-recent",
                 "es-inv-inv-nodate",
+                "es-inv-inv-zero",
                 "es-ref-r1",
                 "es-exp-e1",
                 "es-exp-e2",
@@ -297,6 +334,12 @@ class TestEvolveSproutsMirror(unittest.TestCase):
         self.assertEqual(by_id["es-inv-inv-backdated"]["dateUtc"], "2025-03-01T00:00:00.000Z")
         self.assertEqual(by_id["es-inv-inv-recent"]["description"], "INV-41 Beta Family")
         self.assertEqual(by_id["es-inv-inv-recent"]["dateUtc"], "2026-09-15T00:00:00.000Z")
+        self.assertEqual(by_id["es-inv-inv-zero"]["type"], "income")
+        self.assertEqual(by_id["es-inv-inv-zero"]["grossAmount"], 0)
+        self.assertEqual(by_id["es-inv-inv-zero"]["netAmount"], 0)
+        self.assertEqual(by_id["es-inv-inv-zero"]["vat"], 0)
+        self.assertEqual(by_id["es-inv-inv-zero"]["currency"], "HKD")
+        self.assertEqual(by_id["es-inv-inv-zero"]["dateUtc"], "2026-06-01T00:00:00.000Z")
         for line in by_id.values():
             self.assertNotIn("sortUtc", line)
         self.assertEqual(by_id["es-ref-r1"]["type"], "expenditure")
@@ -325,6 +368,7 @@ class TestEvolveSproutsMirror(unittest.TestCase):
                 "es-inv-inv-backdated",
                 "es-inv-inv-recent",
                 "es-inv-inv-nodate",
+                "es-inv-inv-zero",
                 "es-ref-r1",
                 "es-exp-e1",
                 "es-exp-e2",
