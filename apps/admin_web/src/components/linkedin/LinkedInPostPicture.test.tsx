@@ -46,25 +46,22 @@ describe("LinkedInPostPicture", () => {
     expect(revoke).toHaveBeenCalledWith("blob:clip");
   });
 
-  it("shows a stored picture from a blob address on its own line", async () => {
+  it("shows a stored picture from a data address on its own line", async () => {
     fetchMock.mockResolvedValue({ contentType: "image/png", dataBase64: "YWI=" });
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:still");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const create = vi.spyOn(URL, "createObjectURL");
     renderPicture();
     const picture = await screen.findByRole("img", { name: "Draft video" });
-    expect(picture).toHaveAttribute("src", "blob:still");
+    expect(picture).toHaveAttribute("src", "data:image/png;base64,YWI=");
     expect(picture).toHaveClass("d-block");
-    await waitFor(() => expect(picture.getAttribute("src")).not.toContain("data:"));
+    expect(create).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith("/v1/admin/lx-software/linkedin/posts/li_clip/image");
   });
 
   it("asks for an extra picture by its media id", async () => {
     fetchMock.mockResolvedValue({ contentType: "image/jpeg", dataBase64: "YWI=" });
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:extra");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     renderPicture("m 2");
     const picture = await screen.findByRole("img", { name: "Draft video" });
-    expect(picture).toHaveAttribute("src", "blob:extra");
+    expect(picture).toHaveAttribute("src", "data:image/jpeg;base64,YWI=");
     expect(fetchMock).toHaveBeenCalledWith("/v1/admin/lx-software/linkedin/posts/li_clip/image?mediaId=m%202");
   });
 });

@@ -67,3 +67,55 @@ describe("LxsoftwareAdminWebStack bucket policy", () => {
     expect(policiesForOriginBucket()).toEqual([ownPolicyId]);
   });
 });
+
+function flatten(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && "Fn::Join" in value) {
+    const [separator, parts] = (value as { "Fn::Join": [string, unknown[]] })["Fn::Join"];
+    return parts.map((part) => (typeof part === "string" ? part : "REF")).join(separator);
+  }
+  return "";
+}
+
+function directives(csp: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const part of csp.split(";")) {
+    const [name, ...values] = part.trim().split(/\s+/);
+    if (name) out.set(name, values);
+  }
+  return out;
+}
+
+describe("LxsoftwareAdminWebStack content security policy", () => {
+  let csp: Map<string, string[]>;
+
+  beforeAll(() => {
+    const app = new cdk.App({
+      context: { "aws:cdk:bundling-stacks": [] },
+    });
+    const stack = new LxsoftwareAdminWebStack(app, "lxsoftware-admin-web-csp", {
+      env: { account: "123456789012", region: "ap-southeast-1" },
+      cspApiConnectOrigin:
+        "https://example.execute-api.ap-southeast-1.amazonaws.com",
+      cspAssetsConnectOrigins: "https://bucket.s3.amazonaws.com",
+    });
+    const policies = Template.fromStack(stack).findResources(
+      "AWS::CloudFront::ResponseHeadersPolicy",
+    );
+    const [policy] = Object.values(policies) as {
+      Properties: {
+        ResponseHeadersPolicyConfig: {
+          SecurityHeadersConfig: { ContentSecurityPolicy: { ContentSecurityPolicy: unknown } };
+        };
+      };
+    }[];
+    csp = directives(
+      flatten(policy.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy),
+    );
+  });
+
+  test("pictures stay on data addresses and a draft video may use a blob address", () => {
+    expect(csp.get("img-src")).toEqual(["'self'", "data:"]);
+    expect(csp.get("media-src")).toEqual(["'self'", "blob:"]);
+  });
+});

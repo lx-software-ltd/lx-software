@@ -124,7 +124,9 @@ allows `https://www.facebook.com`, so the Messages tab can load Meta's
 SDK for Embedded Signup. The SDK is loaded only after the owner types a
 Meta app id on that tab. `img-src` stays `'self' data:`, so a message photo
 opens in a new tab from a short-lived signed link and is never embedded in
-the console.
+the console. A draft picture uses a `data:` address for the same reason.
+`media-src` is `'self' blob:`, so a draft video plays from a blob address.
+A video from a `data:` address is refused.
 
 ## Uploads
 

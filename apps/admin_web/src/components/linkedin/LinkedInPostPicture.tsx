@@ -6,9 +6,9 @@ import { postPictureQueryKey } from "../../lib/linkedinAttachments";
 const MEDIA_CLASS = "d-block img-fluid border mb-2";
 
 /**
- * A stored draft attachment. Safari on iPad will not play a video from a
- * `data:` address, so the bytes become a blob address. `d-block` puts the
- * media under the field label. An inline video sits beside that label.
+ * A stored draft attachment. The page policy allows pictures from a `data:`
+ * address and video from a `blob:` address. `d-block` puts the media under
+ * the field label. An inline video sits beside that label.
  */
 export function LinkedInPostPicture({
   postId,
@@ -60,7 +60,7 @@ function DraftVideo({
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
-  const ref = useBlobSrc<HTMLVideoElement>(contentType, dataBase64);
+  const ref = useBlobSrc(contentType, dataBase64);
   return <video ref={ref} controls playsInline aria-label={alt} className={MEDIA_CLASS} />;
 }
 
@@ -73,15 +73,14 @@ function DraftImage({
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
-  const ref = useBlobSrc<HTMLImageElement>(contentType, dataBase64);
-  return <img ref={ref} alt={alt} className={MEDIA_CLASS} />;
+  return <img src={`data:${contentType};base64,${dataBase64}`} alt={alt} className={MEDIA_CLASS} />;
 }
 
-function useBlobSrc<T extends HTMLImageElement | HTMLVideoElement>(
+function useBlobSrc(
   contentType: string,
   dataBase64: string,
-): RefObject<T | null> {
-  const ref = useRef<T>(null);
+): RefObject<HTMLVideoElement | null> {
+  const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

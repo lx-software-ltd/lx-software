@@ -139,7 +139,7 @@ export class LxsoftwareAdminWebStack extends cdk.Stack {
       props.cspApiConnectOrigin,
       " ",
       props.cspAssetsConnectOrigins,
-      "; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src https://www.facebook.com; frame-ancestors 'none'",
+      "; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src https://www.facebook.com; frame-ancestors 'none'",
     ]);
 
     const securityHeadersPolicy = new cloudfront.ResponseHeadersPolicy(
