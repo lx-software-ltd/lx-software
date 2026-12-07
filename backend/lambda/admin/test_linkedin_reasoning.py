@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 import unittest
+from email.message import Message
 from unittest.mock import patch
 from urllib import error as urlerror
 
@@ -415,7 +416,7 @@ class DraftReasoningCallTests(unittest.TestCase):
             "https://openrouter.ai/api/v1/model/z-ai/missing",
             404,
             "missing",
-            hdrs=None,
+            hdrs=Message(),
             fp=None,
         )
         with patch.object(linkedin_reasoning, "_now", lambda: clock["t"]):

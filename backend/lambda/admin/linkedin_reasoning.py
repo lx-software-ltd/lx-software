@@ -332,7 +332,7 @@ def _reasoning_for(slug: str) -> dict[str, Any] | None:
     return reasoning
 
 
-def _read_row(slug: str) -> tuple[dict[str, Any] | None, float]:
+def _read_row(slug: str) -> tuple[dict[str, Any] | None, int]:
     try:
         return reasoning_from_model(_fetch_model(slug)), CATALOGUE_TTL_SECONDS
     except urlerror.HTTPError as exc:
