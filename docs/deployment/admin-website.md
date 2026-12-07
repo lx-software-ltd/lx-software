@@ -1051,7 +1051,9 @@ on that book returns 403. LX Software, Siu Tin Dei, and Finding Alpha stay edita
    Refunds use `succeeded_at`. Calendar days are Asia/Hong_Kong,
    stored as that day at 00:00 UTC. Codes outside GBP, HKD, USD, EUR, CNY,
    SGD, AED are skipped and counted separately from rows missing an
-   amount, currency, or date. That incomplete count opens a list of the
+   amount, currency, or date. An issued invoice whose total is 0 is a gain;
+   a missing or negative invoice total is still incomplete, and an expense
+   total of 0 stays incomplete. That incomplete count opens a list of the
    rows (kind, label, id, and each missing field) saved with the snapshot.
    A snapshot that has the count and no list asks for Sync now. An unpaid
    issued invoice with no currency is counted twice, and its bullet says

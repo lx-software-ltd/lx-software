@@ -183,13 +183,14 @@ def _invoice_amounts(row: dict[str, Any]) -> tuple[float, float, float] | None:
             "total": row.get("total"),
             "tax": row.get("tax_total"),
             "subtotal": row.get("subtotal"),
-        }
+        },
+        allow_zero=True,
     )
 
 
-def _expense_amounts(row: dict[str, Any]) -> tuple[float, float, float] | None:
-    gross = _positive(row.get("total"))
-    if gross is None:
+def _expense_amounts(row: dict[str, Any], *, allow_zero: bool = False) -> tuple[float, float, float] | None:
+    gross = _money(row.get("total"))
+    if gross is None or gross < 0 or (gross == 0 and not allow_zero):
         return None
     vat = _money(row.get("tax"))
     if vat is None or vat < 0:
@@ -208,6 +209,7 @@ def desired_book_lines() -> tuple[list[dict[str, Any]], int, int, int, int, list
     Counts are rows that became book lines. Draft, voided, and amended expenses
     are not selected. An unsupported currency is skipped, not counted as
     submitted or paid. A missing amount, currency, or date is incomplete.
+    An invoice total of zero is present. An expense total of zero is not.
     ``rejects`` names those incomplete rows for the summary list.
     """
     skipped_currency = 0
