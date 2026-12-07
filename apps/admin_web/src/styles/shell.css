@@ -473,3 +473,10 @@
 .board-task-card[data-status="waiting_subtask"] {
   border-left-color: var(--admin-warning) !important;
 }
+
+.linkedin-draft-video {
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
