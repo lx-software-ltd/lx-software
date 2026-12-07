@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Callable
 from typing import Any
 
 import board_store
+import linkedin_reasoning
 import openrouter_client
 import openrouter_usage
 from admin_runtime import _get_secretsmanager_client
 from contract_constants import BOARD_MAX_DAILY_BUDGET_USD
 from http_common import _log_event
+from openrouter_message import OpenRouterError
+
+_now = time.monotonic
 
 DEFAULT_CHAT_MODEL = "openai/gpt-4.1-mini"
 DEFAULT_STANDUP_MODEL = "openai/gpt-4.1-mini"
@@ -91,6 +96,45 @@ def check_budget(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     return usage
 
 
+def _allowance(max_tokens: int | None, *, mandatory: bool) -> int | None:
+    """The caller's ceiling, plus a short trace when the model must think."""
+    if max_tokens is None or not mandatory:
+        return max_tokens
+    return int(max_tokens) + linkedin_reasoning.REASONING_HEADROOM
+
+
+def _retry_reasoning(
+    model: str,
+    reasoning: dict[str, Any],
+    tokens: int | None,
+    max_tokens: int | None,
+    already_mandatory: bool,
+    exc: OpenRouterError,
+    send: Callable[..., openrouter_client.ChatCompletion],
+) -> openrouter_client.ChatCompletion:
+    """One lowest-effort retry, then one adjustment, inside the caller's deadline."""
+    nxt = linkedin_reasoning.policy_after_rejection(model, reasoning, exc)
+    if nxt is None:
+        raise exc
+    required = reasoning.get("enabled") is False and linkedin_reasoning.disabled_was_rejected(exc)
+    _log_event(
+        "warning",
+        tag="board_reasoning_required" if required else "board_reasoning_adjusted",
+        model=model,
+    )
+    if nxt.mandatory and not already_mandatory:
+        tokens = _allowance(max_tokens, mandatory=True)
+    payload = dict(nxt.reasoning)
+    try:
+        return send(payload, tokens, first=False)
+    except OpenRouterError as retry_exc:
+        adjusted = linkedin_reasoning.policy_after_rejection(model, payload, retry_exc)
+        if adjusted is None:
+            raise retry_exc
+        _log_event("warning", tag="board_reasoning_adjusted", model=model)
+        return send(dict(adjusted.reasoning), tokens, first=False)
+
+
 def board_completion(
     *,
     table: Any,
@@ -116,24 +160,41 @@ def board_completion(
     """
     if fallback_models is None:
         fallback_models = fallback_models_for(model, settings)
-    completion = openrouter_client.chat_completion(
-        messages=messages,
-        model=model,
-        secrets_client=_get_secretsmanager_client(),
-        timeout=timeout,
-        json_mode=json_mode,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        include_usage=True,
-        deny_data_collection=True,
-        max_retries=max_retries,
-        tools=tools,
-        tool_choice=tool_choice,
-        service=openrouter_client.SERVICE_EXECUTIVE_BOARD,
-        owner=board_store.BOARD_KEY,
-        fallback_models=fallback_models,
-        wall_clock_seconds=wall_clock_seconds,
-    )
+    started = _now()
+    limit = float(timeout)
+    if wall_clock_seconds is not None:
+        limit = min(limit, float(wall_clock_seconds))
+    deadline = started + max(1.0, limit)
+    policy = linkedin_reasoning.policy_for(model)
+    reasoning = dict(policy.reasoning)
+    tokens = _allowance(max_tokens, mandatory=policy.mandatory)
+
+    def send(payload: dict[str, Any], call_tokens: int | None, *, first: bool) -> openrouter_client.ChatCompletion:
+        left = max(1.0, deadline - _now())
+        return openrouter_client.chat_completion(
+            messages=messages,
+            model=model,
+            secrets_client=_get_secretsmanager_client(),
+            timeout=timeout if first else max(1, int(left)),
+            json_mode=json_mode,
+            temperature=temperature,
+            max_tokens=call_tokens,
+            include_usage=True,
+            deny_data_collection=True,
+            max_retries=max_retries,
+            tools=tools,
+            tool_choice=tool_choice,
+            service=openrouter_client.SERVICE_EXECUTIVE_BOARD,
+            owner=board_store.BOARD_KEY,
+            fallback_models=fallback_models,
+            wall_clock_seconds=wall_clock_seconds if first else left,
+            reasoning=payload,
+        )
+
+    try:
+        completion = send(reasoning, tokens, first=True)
+    except OpenRouterError as exc:
+        completion = _retry_reasoning(model, reasoning, tokens, max_tokens, policy.mandatory, exc, send)
     try:
         board_store.add_usage_day(table, completion.usage)
     except Exception as exc:  # pragma: no cover - accounting must not break the call

@@ -58,6 +58,8 @@ class ScriptedOpenRouter:
         self.requests: list[dict[str, Any]] = []
 
     def __call__(self, req, timeout=None):  # noqa: ARG002
+        if not getattr(req, "data", None):
+            return _FakeResp(b'{"data":{"reasoning":{"mandatory":false}}}')
         body = json.loads(req.data.decode("utf-8"))
         self.requests.append(body)
         if body.get("tool_choice") == "none" or not body.get("tools") or not self.script:
@@ -1039,6 +1041,8 @@ class MeetingScriptedOpenRouter:
         self.cto_tool_done = False
 
     def __call__(self, req, timeout=None):
+        if not getattr(req, "data", None):
+            return self.inner(req, timeout)
         body = json.loads(req.data.decode("utf-8"))
         system = body["messages"][0]["content"]
         user = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")

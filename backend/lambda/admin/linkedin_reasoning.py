@@ -260,6 +260,30 @@ def chat(
         )
 
 
+def policy_after_rejection(model: str, reasoning: dict[str, Any], exc: OpenRouterError) -> DraftPolicy | None:
+    """The next payload after a reasoning 400, remembered for the catalogue TTL.
+
+    A disabled call that the provider refuses becomes the lowest effort. A
+    later 400 that names ``exclude`` or the effort is adjusted once. Any
+    other error is left for the caller to raise.
+    """
+    if reasoning.get("enabled") is False and disabled_was_rejected(exc):
+        fallback = _fallback_policy(model)
+        _remember(model, fallback)
+        return fallback
+    current = DraftPolicy(
+        reasoning=dict(reasoning),
+        max_tokens=0,
+        retry_max_tokens=0,
+        mandatory=reasoning.get("enabled") is not False,
+    )
+    adjusted = adjust_policy(current, exc)
+    if adjusted is None:
+        return None
+    _remember(model, adjusted)
+    return adjusted
+
+
 def reasoning_from_model(payload: Any) -> dict[str, Any]:
     """The ``reasoning`` object on one model row. A missing object is empty."""
     data = payload.get("data") if isinstance(payload, dict) else None
