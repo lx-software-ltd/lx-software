@@ -154,7 +154,8 @@ class BoardReasoningTests(unittest.TestCase):
         refused = OpenRouterError("reasoning is not supported", status=400, body="reasoning is not supported")
 
         def complete(**kwargs: object) -> openrouter_client.ChatCompletion:
-            if kwargs["reasoning"].get("enabled") is True:  # type: ignore[union-attr]
+            reasoning = kwargs["reasoning"]
+            if isinstance(reasoning, dict) and reasoning.get("enabled") is True:
                 raise refused
             return _done("qwen/qwen3-235b-a22b-2507")
 
