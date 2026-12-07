@@ -124,6 +124,16 @@ describe("LinkedIn draft scene", () => {
     expect(IMAGE_SCENE_MAX).toBe(1200);
   });
 
+  it("shows the picture under the post text in the preview", () => {
+    renderDrafts("/?linkedin-post=li_hook");
+    const preview = screen.getByLabelText("Post preview");
+    const text = screen.getByText("Write the path back before the path forward.");
+    const gallery = preview.querySelector(".linkedin-draft-gallery");
+    expect(preview.contains(text)).toBe(true);
+    expect(gallery).not.toBeNull();
+    expect(text.compareDocumentPosition(gallery as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0);
+  });
+
   it("names the draft model that writes the scene, expression, and caption", () => {
     renderDrafts("/?linkedin-post=li_hook");
     expect(screen.getByText(/by mistralai\/mistral-large-4-0/)).toBeInTheDocument();

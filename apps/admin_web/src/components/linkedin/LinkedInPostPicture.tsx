@@ -3,13 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { adminFetchJson } from "../../lib/apiAdminClient";
 import { postPictureQueryKey } from "../../lib/linkedinAttachments";
 
-const MEDIA_CLASS = "d-block img-fluid border mb-2";
+const MEDIA_CLASS = "d-block border mb-2 linkedin-draft-media";
 
 /**
  * A stored draft attachment. The page policy allows pictures from a `data:`
  * address and video from a `blob:` address. `d-block` puts the media under
- * the field label. The player takes the frame's own width and height so the
- * picture is not stretched into the browser's 300 by 150 box.
+ * the field label. The element takes the frame's own width and height so the
+ * picture is not stretched into another box.
  */
 export function LinkedInPostPicture({
   postId,
@@ -62,25 +62,20 @@ function DraftVideo({
   readonly dataBase64: string;
 }) {
   const ref = useBlobSrc(contentType, dataBase64);
-  const bytesId = `${contentType}:${dataBase64.length}:${dataBase64.slice(-24)}`;
-  const [frame, setFrame] = useState<{ id: string; width: number; height: number } | null>(null);
-  const current = frame?.id === bytesId ? frame : null;
-  if (frame && !current) setFrame(null);
+  const frame = useMediaFrame(contentType, dataBase64);
   return (
     <video
       ref={ref}
       controls
       playsInline
       aria-label={alt}
-      width={current?.width}
-      height={current?.height}
-      className="d-block border mb-2 linkedin-draft-video"
-      style={current ? { aspectRatio: `${current.width} / ${current.height}` } : undefined}
+      width={frame.current?.width}
+      height={frame.current?.height}
+      className={MEDIA_CLASS}
+      style={frameStyle(frame.current)}
       onLoadedMetadata={(event) => {
         const video = event.currentTarget;
-        const width = video.videoWidth;
-        const height = video.videoHeight;
-        if (width > 0 && height > 0) setFrame({ id: bytesId, width, height });
+        frame.onFrame(video.videoWidth, video.videoHeight);
       }}
     />
   );
@@ -95,7 +90,38 @@ function DraftImage({
   readonly contentType: string;
   readonly dataBase64: string;
 }) {
-  return <img src={`data:${contentType};base64,${dataBase64}`} alt={alt} className={MEDIA_CLASS} />;
+  const frame = useMediaFrame(contentType, dataBase64);
+  return (
+    <img
+      src={`data:${contentType};base64,${dataBase64}`}
+      alt={alt}
+      width={frame.current?.width}
+      height={frame.current?.height}
+      className={MEDIA_CLASS}
+      style={frameStyle(frame.current)}
+      onLoad={(event) => {
+        const image = event.currentTarget;
+        frame.onFrame(image.naturalWidth, image.naturalHeight);
+      }}
+    />
+  );
+}
+
+function useMediaFrame(contentType: string, dataBase64: string) {
+  const bytesId = `${contentType}:${dataBase64.length}:${dataBase64.slice(-24)}`;
+  const [frame, setFrame] = useState<{ id: string; width: number; height: number } | null>(null);
+  const current = frame?.id === bytesId ? frame : null;
+  if (frame && !current) setFrame(null);
+  return {
+    current,
+    onFrame(width: number, height: number) {
+      if (width > 0 && height > 0) setFrame({ id: bytesId, width, height });
+    },
+  };
+}
+
+function frameStyle(frame: { width: number; height: number } | null): { aspectRatio: string } | undefined {
+  return frame ? { aspectRatio: `${frame.width} / ${frame.height}` } : undefined;
 }
 
 const blobUrls = new Map<string, { url: string; users: number }>();

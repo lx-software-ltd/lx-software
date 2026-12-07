@@ -17,6 +17,30 @@ test("a draft video keeps the shape of its own frame", async ({ page }, testInfo
   test.skip(testInfo.project.name !== "desktop", "one desktop player pass");
   test.setTimeout(60_000);
   await page.goto("/lx-software?tab=linkedin&section=drafts&linkedin-post=li_hook");
+  const preview = page.locator("[aria-label='Post preview']");
+  const picture = preview.getByRole("img");
+  await expect(picture).toBeVisible();
+  await expect.poll(async () => picture.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  const pictureBox = await picture.evaluate((el: HTMLImageElement) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      naturalWidth: el.naturalWidth,
+      naturalHeight: el.naturalHeight,
+      width: rect.width,
+      height: rect.height,
+      top: rect.top,
+      objectFit: getComputedStyle(el).objectFit,
+    };
+  });
+  expect(pictureBox.naturalHeight).toBeGreaterThan(0);
+  expect(pictureBox.objectFit).toBe("contain");
+  const pictureFrame = pictureBox.naturalWidth / pictureBox.naturalHeight;
+  expect(Math.abs(pictureBox.width / pictureBox.height - pictureFrame)).toBeLessThan(0.08);
+  const textBox = await preview.getByText("A rollback is a design decision.").boundingBox();
+  expect(textBox).not.toBeNull();
+  expect(pictureBox.top).toBeGreaterThan((textBox?.y ?? 0) + (textBox?.height ?? 0) - 1);
+  await preview.screenshot({ path: "/opt/cursor/artifacts/draft-picture-preview.png" });
+
   await page.getByRole("button", { name: "Remove picture 1" }).click();
   await expect(page.getByRole("img", { name: "I wrote the way back first." })).toHaveCount(0);
 
@@ -26,7 +50,7 @@ test("a draft video keeps the shape of its own frame", async ({ page }, testInfo
     buffer: storedClip(),
   });
 
-  const videos = page.locator("video.linkedin-draft-video");
+  const videos = page.locator("video.linkedin-draft-media");
   await expect(videos).toHaveCount(2, { timeout: 20_000 });
   const video = videos.first();
   await expect.poll(async () => video.evaluate((el: HTMLVideoElement) => el.videoWidth)).toBe(160);
@@ -45,7 +69,12 @@ test("a draft video keeps the shape of its own frame", async ({ page }, testInfo
   expect(box.objectFit).toBe("contain");
   const frame = box.videoWidth / box.videoHeight;
   expect(Math.abs(box.width / box.height - frame)).toBeLessThan(0.08);
-  await page.locator("[aria-label='Post preview']").screenshot({
+  const previewVideo = await preview.locator("video.linkedin-draft-media").boundingBox();
+  const textAgain = await preview.getByText("A rollback is a design decision.").boundingBox();
+  expect(previewVideo).not.toBeNull();
+  expect(textAgain).not.toBeNull();
+  expect(previewVideo!.y).toBeGreaterThan(textAgain!.y + textAgain!.height - 1);
+  await preview.screenshot({
     path: "/opt/cursor/artifacts/draft-video-preview.png",
   });
   await video.screenshot({ path: "/opt/cursor/artifacts/draft-video-frame.png" });

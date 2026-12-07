@@ -51,7 +51,7 @@ describe("LinkedInPostPicture", () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:frame");
     renderPicture();
     const video = await screen.findByLabelText("Draft video");
-    expect(video).toHaveClass("linkedin-draft-video");
+    expect(video).toHaveClass("linkedin-draft-media");
     expect(video).not.toHaveClass("img-fluid");
     expect(video).not.toHaveAttribute("width");
     Object.defineProperty(video, "videoWidth", { configurable: true, value: 1080 });
@@ -60,6 +60,20 @@ describe("LinkedInPostPicture", () => {
     await waitFor(() => expect(video).toHaveAttribute("width", "1080"));
     expect(video).toHaveAttribute("height", "1920");
     expect(video.style.aspectRatio.replace(/\s/g, "")).toBe("1080/1920");
+  });
+
+  it("sizes a stored picture to its own frame", async () => {
+    fetchMock.mockResolvedValue({ contentType: "image/png", dataBase64: "YWI=" });
+    renderPicture();
+    const picture = await screen.findByRole("img", { name: "Draft video" });
+    expect(picture).toHaveClass("linkedin-draft-media");
+    expect(picture).not.toHaveAttribute("width");
+    Object.defineProperty(picture, "naturalWidth", { configurable: true, value: 800 });
+    Object.defineProperty(picture, "naturalHeight", { configurable: true, value: 1000 });
+    picture.dispatchEvent(new Event("load"));
+    await waitFor(() => expect(picture).toHaveAttribute("width", "800"));
+    expect(picture).toHaveAttribute("height", "1000");
+    expect(picture.style.aspectRatio.replace(/\s/g, "")).toBe("800/1000");
   });
 
   it("shows a stored picture from a data address on its own line", async () => {

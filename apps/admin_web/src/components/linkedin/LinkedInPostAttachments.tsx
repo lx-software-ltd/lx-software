@@ -11,9 +11,11 @@ function pictureNumberOffset(post: LinkedInPost): number {
 export function LinkedInAttachmentGallery({
   post,
   onRemove,
+  className,
 }: {
   readonly post: LinkedInPost;
   readonly onRemove?: (mediaId?: string) => void;
+  readonly className?: string;
 }) {
   const primary = post.image?.contentType ? post.image : null;
   const extras = post.media ?? [];
@@ -21,7 +23,7 @@ export function LinkedInAttachmentGallery({
   const primaryVideo = Boolean(primary?.contentType?.startsWith("video/"));
   const pictureOffset = pictureNumberOffset(post);
   return (
-    <div className="d-flex flex-column gap-2 mb-2">
+    <div className={`linkedin-draft-gallery d-flex flex-column gap-2 mb-2${className ? ` ${className}` : ""}`}>
       {primary ? (
         <div>
           <LinkedInPostPicture
