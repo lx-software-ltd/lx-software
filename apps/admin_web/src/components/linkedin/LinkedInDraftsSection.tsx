@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { LINKEDIN_BYTES_KEY, useLinkedIn } from "../../hooks/useLinkedIn";
-import { adminFetchJson, getAdminApiErrorMessage } from "../../lib/apiAdminClient";
+import { useLinkedIn } from "../../hooks/useLinkedIn";
+import { getAdminApiErrorMessage } from "../../lib/apiAdminClient";
 import { DRAFT_RECORD_ID } from "../../lib/expandedRecord";
 import { fitLinkedInImage, linkedInUploadType } from "../../lib/fitLinkedInImage";
 import { VideoPrepareCancelled } from "../../lib/fitLinkedInVideo";
@@ -36,6 +35,7 @@ import {
   AdminRowActions,
   ConfirmDialog,
 } from "../ui";
+import { LinkedInPostPicture } from "./LinkedInPostPicture";
 
 const COLUMNS = [
   { key: "hook", header: "Hook" },
@@ -538,7 +538,7 @@ function PostEditor({
                 ) : null}
                 {post.imageNote ? <p className="small text-warning mb-2">{post.imageNote}</p> : null}
                 {post.image?.contentType ? (
-                  <PostPicture
+                  <LinkedInPostPicture
                     postId={post.postId}
                     alt={post.image.caption || "Draft picture"}
                     version={`${post.updatedAt ?? ""}:${post.image.status ?? ""}:${post.image.contentType ?? ""}`}
@@ -757,18 +757,3 @@ function PostEditor({
   );
 }
 
-function PostPicture({ postId, alt, version }: { readonly postId: string; readonly alt: string; readonly version: string }) {
-  const query = useQuery({
-    queryKey: [...LINKEDIN_BYTES_KEY, "post", postId, version] as const,
-    queryFn: () =>
-      adminFetchJson<{ contentType: string; dataBase64: string }>(`/v1/admin/lx-software/linkedin/posts/${postId}/image`),
-    retry: false,
-    staleTime: Infinity,
-  });
-  if (!query.data) return null;
-  const src = `data:${query.data.contentType};base64,${query.data.dataBase64}`;
-  if (query.data.contentType.startsWith("video/")) {
-    return <video src={src} controls playsInline aria-label={alt} className="img-fluid border mb-2" />;
-  }
-  return <img src={src} alt={alt} className="img-fluid border mb-2" />;
-}
