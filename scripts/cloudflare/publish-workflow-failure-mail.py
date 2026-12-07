@@ -66,6 +66,7 @@ import hmac
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -685,6 +686,22 @@ def apply(confirm_secret: bool) -> int:
     return 0
 
 
+def probe_wait(url: str, secret: str, conclusion: str, wanted: tuple[dict[str, Any], ...]) -> dict[str, Any]:
+    last_status = 0
+    last_body: dict[str, Any] = {}
+    payload = probe_payload(conclusion)
+    for _attempt in range(8):
+        last_status, last_body = post_signed(url, secret, payload)
+        if last_status == 502:
+            raise RuntimeError(probe_send_failed())
+        if last_status == 200 and last_body in wanted:
+            if last_body.get("sent") is True:
+                time.sleep(5)
+            return last_body
+        time.sleep(2)
+    raise RuntimeError(f"probe {conclusion} failed: {last_status}")
+
+
 def probe() -> int:
     token, account_id = cloudflare_auth()
     secret = os.environ.get("WEBHOOK_SECRET") or ""
@@ -693,23 +710,11 @@ def probe() -> int:
             f"WEBHOOK_SECRET must be at least {MIN_SECRET_LENGTH} characters and must not contain spaces"
         )
     url = worker_url(workers_subdomain(token, account_id))
-    status, body = post_signed(url, secret, probe_payload("success"))
-    if status == 502:
-        raise RuntimeError(probe_send_failed())
-    if status != 200 or body not in ({"ignored": "ok"}, {"sent": True}):
-        raise RuntimeError(f"probe clear failed: {status}")
-    expected = (
-        ("failure", {"sent": True}),
-        ("failure", {"ignored": "repeat"}),
-        ("success", {"sent": True}),
-        ("success", {"ignored": "ok"}),
-    )
-    for conclusion, wanted in expected:
-        status, body = post_signed(url, secret, probe_payload(conclusion))
-        if status == 502:
-            raise RuntimeError(probe_send_failed())
-        if status != 200 or body != wanted:
-            raise RuntimeError(f"probe {conclusion} failed: {status}")
+    probe_wait(url, secret, "success", ({"ignored": "ok"}, {"sent": True}))
+    probe_wait(url, secret, "failure", ({"sent": True},))
+    probe_wait(url, secret, "failure", ({"ignored": "repeat"},))
+    probe_wait(url, secret, "success", ({"sent": True},))
+    probe_wait(url, secret, "success", ({"ignored": "ok"},))
     print("probe delivered a failure notice and a recovery notice")
     return 0
 
