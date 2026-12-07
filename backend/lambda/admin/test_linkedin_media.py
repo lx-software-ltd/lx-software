@@ -70,6 +70,14 @@ class LinkedInMediaTests(unittest.TestCase):
             linkedin_store.save_post_image(self.table, doc["postId"], "video/mp4", _mp4(80_000, b"qt  "))
         self.assertIn("not an MP4", str(quicktime.exception))
 
+    def test_safari_recorder_brands_are_stored(self) -> None:
+        doc = self._draft()
+        for brand in (b"iso4", b"iso5", b"iso6", b"mp71"):
+            saved = linkedin_store.save_post_image(
+                self.table, doc["postId"], "video/mp4", _mp4(linkedin_media.VIDEO_BYTE_MIN, brand)
+            )
+            self.assertEqual(saved["image"]["contentType"], "video/mp4", brand)
+
     def test_a_video_under_75_kb_or_over_3_mb_is_rejected(self) -> None:
         doc = self._draft()
         with self.assertRaises(LinkedInError) as small:

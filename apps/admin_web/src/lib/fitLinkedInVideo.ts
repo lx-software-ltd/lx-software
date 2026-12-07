@@ -34,6 +34,7 @@ type Mp4Facts = {
   brand: string | null;
   avc: boolean;
   hevc: boolean;
+  durationSeconds?: number;
 };
 
 const AUDIO_BITS_PER_SECOND = 64_000;
@@ -113,17 +114,29 @@ export async function prepareLinkedInVideo(file: File, options?: VideoPrepare): 
     throwIfCancelled(options?.signal);
     const facts = await untilCancelled(inspectFile(file), options?.signal);
     throwIfCancelled(options?.signal);
+    if (file.size >= VIDEO_BYTE_MIN && file.size <= VIDEO_BYTE_MAX && canStore(facts)) {
+      const duration = options?.durationSeconds
+        ? await untilCancelled(options.durationSeconds(file), options.signal)
+        : facts.durationSeconds;
+      if (duration != null) {
+        if (!Number.isFinite(duration) || duration < VIDEO_DURATION_MIN_SECONDS) {
+          throw new Error("LinkedIn needs a video of at least 3 seconds.");
+        }
+        if (duration > VIDEO_PASS_MAX_SECONDS) throw new Error("Use a video under 30 minutes.");
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return { contentType: "video/mp4", dataBase64: bytesToBase64(bytes) };
+    }
     const duration = await untilCancelled(
-      options?.durationSeconds ? options.durationSeconds(file) : readDuration(playback),
+      options?.durationSeconds
+        ? options.durationSeconds(file)
+        : facts.durationSeconds != null
+          ? Promise.resolve(facts.durationSeconds)
+          : readDuration(playback),
       options?.signal,
     );
     if (!Number.isFinite(duration) || duration < VIDEO_DURATION_MIN_SECONDS) {
       throw new Error("LinkedIn needs a video of at least 3 seconds.");
-    }
-    if (file.size >= VIDEO_BYTE_MIN && file.size <= VIDEO_BYTE_MAX && canStore(facts)) {
-      if (duration > VIDEO_PASS_MAX_SECONDS) throw new Error("Use a video under 30 minutes.");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      return { contentType: "video/mp4", dataBase64: bytesToBase64(bytes) };
     }
     if (duration > VIDEO_DURATION_MAX_SECONDS) {
       throw new Error("Use a video under 90 seconds, or an MP4 already under 3 MB.");
@@ -215,6 +228,24 @@ function inspectMp4(bytes: Uint8Array): Mp4Facts {
   return facts;
 }
 
+function noteDuration(bytes: Uint8Array, payloadStart: number, facts: Mp4Facts): void {
+  if (payloadStart + 20 > bytes.length) return;
+  const version = bytes[payloadStart] ?? 0;
+  let timescale: number;
+  let ticks: number;
+  if (version === 1) {
+    if (payloadStart + 32 > bytes.length) return;
+    timescale = u32(bytes, payloadStart + 20);
+    ticks = u64(bytes, payloadStart + 24);
+  } else {
+    timescale = u32(bytes, payloadStart + 12);
+    ticks = u32(bytes, payloadStart + 16);
+  }
+  if (timescale > 0 && ticks > 0 && Number.isFinite(ticks)) {
+    facts.durationSeconds = ticks / timescale;
+  }
+}
+
 async function inspectFile(file: File): Promise<Mp4Facts> {
   const facts: Mp4Facts = { brand: null, avc: false, hevc: false };
   const head = await readSlice(file, 0, 32);
@@ -246,6 +277,7 @@ function walkBoxes(bytes: Uint8Array, start: number, end: number, facts: Mp4Fact
     const header = readBoxHeader(bytes.subarray(offset, Math.min(end, offset + 16)), end - offset);
     if (!header || header.size < header.header) return;
     noteCodec(header.type, facts);
+    if (header.type === "mvhd") noteDuration(bytes, offset + header.header, facts);
     const extra = header.type === "stsd" ? 8 : 0;
     if (CONTAINERS.has(header.type) || header.type === "stsd") {
       const child = offset + header.header + extra;

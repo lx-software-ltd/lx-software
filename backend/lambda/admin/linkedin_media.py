@@ -9,8 +9,9 @@ from __future__ import annotations
 GIF_BYTE_MAX = 3_000_000
 VIDEO_BYTE_MAX = 3_000_000
 VIDEO_BYTE_MIN = 75_000
-# Major brands LinkedIn can play. QuickTime (``qt  ``) and HEVC are not in this set.
-_MP4_BRANDS = frozenset({b"isom", b"iso2", b"mp41", b"mp42", b"avc1", b"M4V "})
+# Major brands LinkedIn can play, including Safari's recorder (``iso5``).
+# QuickTime (``qt  ``) and HEVC are not in this set.
+_MP4_BRANDS = frozenset({b"isom", b"iso2", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"M4V ", b"mp71"})
 
 
 def is_mp4(data: bytes) -> bool:

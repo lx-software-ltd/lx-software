@@ -19,16 +19,57 @@ function box(type: string, payload: number[]): number[] {
   return [(size >>> 24) & 255, (size >>> 16) & 255, (size >>> 8) & 255, size & 255, ...fourcc(type), ...payload];
 }
 
-function videoBytes(size: number, brand: string, codec: "avc1" | "hvc1" | "none" = "avc1"): Uint8Array {
+function u32bytes(value: number): number[] {
+  return [(value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255];
+}
+
+function mvhd(durationSeconds: number, timescale = 1000): number[] {
+  return box("mvhd", [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    ...u32bytes(timescale),
+    ...u32bytes(Math.round(durationSeconds * timescale)),
+  ]);
+}
+
+function videoBytes(
+  size: number,
+  brand: string,
+  codec: "avc1" | "hvc1" | "none" = "avc1",
+  durationSeconds?: number,
+): Uint8Array {
   const ftyp = box("ftyp", [...fourcc(brand), 0, 0, 0, 0]);
-  const nested = codec === "none" ? ftyp : [...ftyp, ...box("moov", box(codec, []))];
+  const kids = [...(durationSeconds != null ? mvhd(durationSeconds) : []), ...(codec === "none" ? [] : box(codec, []))];
+  const nested = kids.length ? [...ftyp, ...box("moov", kids)] : ftyp;
   const data = new Uint8Array(Math.max(size, nested.length));
   data.set(nested);
   return data.subarray(0, Math.max(size, nested.length));
 }
 
-function videoFile(size: number, brand: string, name: string, type = "", codec: "avc1" | "hvc1" | "none" = "avc1"): File {
-  return new File([videoBytes(size, brand, codec)], name, { type });
+function videoFile(
+  size: number,
+  brand: string,
+  name: string,
+  type = "",
+  codec: "avc1" | "hvc1" | "none" = "avc1",
+  durationSeconds?: number,
+): File {
+  return new File([videoBytes(size, brand, codec, durationSeconds)], name, { type });
+}
+
+function stubObjectUrl(): void {
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:clip");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
 }
 
 describe("prepareLinkedInVideo", () => {
@@ -49,6 +90,28 @@ describe("prepareLinkedInVideo", () => {
     expect(atob(result.dataBase64).length).toBe(VIDEO_BYTE_MIN);
     expect(isPassThroughMp4(videoBytes(VIDEO_BYTE_MIN, "isom"))).toBe(true);
     expect(mp4MajorBrand(videoBytes(32, "qt  "))).toBe("qt  ");
+  });
+
+  it("stores an H.264 MP4 under the cap when the video element cannot play it", async () => {
+    stubObjectUrl();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("no decode"));
+    const transcode = vi.fn();
+    const file = videoFile(2_900_000, "mp42", "clip.mp4", "video/mp4", "avc1", 8);
+    const result = await prepareLinkedInVideo(file, { transcode });
+    expect(transcode).not.toHaveBeenCalled();
+    expect(result.contentType).toBe("video/mp4");
+    expect(atob(result.dataBase64).length).toBe(2_900_000);
+  });
+
+  it("rejects a stored H.264 clip under three seconds from the file header", async () => {
+    stubObjectUrl();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("no decode"));
+    const file = videoFile(VIDEO_BYTE_MIN, "isom", "clip.mp4", "video/mp4", "avc1", 2);
+    await expect(prepareLinkedInVideo(file)).rejects.toThrow("at least 3 seconds");
+  });
+
+  it("treats Safari iso5 H.264 as a stored MP4", async () => {
+    expect(isPassThroughMp4(videoBytes(VIDEO_BYTE_MIN, "iso5"))).toBe(true);
   });
 
   it("prepares an iPad QuickTime movie instead of storing it", async () => {

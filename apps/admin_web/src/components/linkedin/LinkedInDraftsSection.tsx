@@ -670,7 +670,7 @@ function PostEditor({
                       )
                       .catch((caught: unknown) => {
                         if (controller.signal.aborted || caught instanceof VideoPrepareCancelled) return;
-                        setLocalError(caught instanceof Error ? caught.message : "Could not attach the image.");
+                        setLocalError(errorText(caught) ?? "Could not attach the image.");
                       })
                       .finally(() => {
                         if (prepareRef.current !== controller) return;

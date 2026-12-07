@@ -813,8 +813,9 @@ the slot: the post goes out as text. A redraw that is still pending or that
 failed publishes the previous ready picture or video instead. A comment failure leaves the post
 published. An image upload or API failure counts as a failed attempt (three tries,
 then a second email that posting has stopped). A missing connection or an
-expired token does not use up those tries. The browser prepares an iPad clip
-as an H.264 MP4 under 3 MB, with the audio track counted inside that budget,
+expired token does not use up those tries. The browser stores an H.264 MP4 already under 3 MB from the file
+bytes; it does not need to play the clip. An iPad movie is prepared as an
+H.264 MP4 under 3 MB, with the audio track counted inside that budget,
 and shows progress. Cancel stops the prepare. A hidden tab pauses the
 prepare instead of cutting the clip short. The same 15-minute worker refreshes
 page reactions and comments from the last 30 days, at most
