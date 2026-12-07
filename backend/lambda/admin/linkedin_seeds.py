@@ -56,17 +56,17 @@ SEEDS: tuple[dict[str, str], ...] = (
         "text": (
             "I pointed a hybrid reasoning model at a small JSON task: write one post. It spent "
             "the entire 1,200-token budget thinking and returned a cut-off answer with no JSON, "
-            "four times in a row, and I paid for each. Now I send reasoning disabled, allow "
-            "2,000 tokens, retry once at 4,000 after a length cut-off, and fail the whole batch "
-            "immediately with an error that names the model. Picking a non-reasoning model "
-            "turned out to be the actual fix."
+            "four times in a row, and I paid for each. Now I turn reasoning off when the model "
+            "allows it. When it does not, I send the lowest effort it lists, leave the trace out "
+            "of the reply, and add a thousand tokens of headroom. I read that model's row again "
+            "after ten minutes, so a change is picked up without a restart."
         ),
     },
     {
         "id": "empty-schema-example",
         "pillar": "ai-practice",
         "text": (
-            "My system prompt showed the JSON schema as {\"body\":\"\"}. A JSON-mode model copied "
+            'My system prompt showed the JSON schema as {"body":""}. A JSON-mode model copied '
             "it verbatim: valid JSON, empty post, every time. I replaced the example with a filled "
             "body and the problem went away. Models imitate the example far more than they "
             "follow the sentence next to it. I now treat every example in a prompt as something "

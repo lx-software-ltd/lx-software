@@ -23,6 +23,7 @@ import linkedin_image  # noqa: E402
 import linkedin_metrics  # noqa: E402
 import linkedin_plan  # noqa: E402
 import linkedin_reach  # noqa: E402
+import linkedin_reasoning  # noqa: E402
 import linkedin_seeds  # noqa: E402
 import linkedin_store  # noqa: E402
 import runtime  # noqa: E402
@@ -66,6 +67,14 @@ def _body(response: dict) -> dict:
 class LinkedInStoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.table = FakeTable()
+        # Draft tests assert the reasoning-off budget. The catalogue lookup
+        # stays out of this process so a live model list cannot change them.
+        self._reasoning = patch(
+            "linkedin_reasoning.policy_for",
+            return_value=linkedin_reasoning.off_policy(),
+        )
+        self._reasoning.start()
+        self.addCleanup(self._reasoning.stop)
 
     def test_pillars_include_personal(self) -> None:
         self.assertIn("personal", linkedin_store.pillar_ids())
@@ -885,8 +894,8 @@ class LinkedInStoreTests(unittest.TestCase):
                     linkedin_draft.complete_json([{"role": "user", "content": "x"}])
         self.assertEqual(chat.call_count, 2)
         first, second = chat.call_args_list
-        self.assertEqual(first.kwargs["max_tokens"], linkedin_draft.DRAFT_MAX_TOKENS)
-        self.assertEqual(second.kwargs["max_tokens"], linkedin_draft.DRAFT_RETRY_MAX_TOKENS)
+        self.assertEqual(first.kwargs["max_tokens"], linkedin_reasoning.DRAFT_MAX_TOKENS)
+        self.assertEqual(second.kwargs["max_tokens"], linkedin_reasoning.DRAFT_RETRY_MAX_TOKENS)
         self.assertIn("cut off", second.kwargs["messages"][-1]["content"])
         self.assertTrue(caught.exception.stop)
         self.assertIn("qwen/qwen3.7-plus", str(caught.exception))
