@@ -137,8 +137,9 @@ test("the draft file input stores that fitted JPEG", async ({ page }, testInfo) 
     await page.locator("#linkedin-post-li_hook-image").setInputFiles(path);
     const img = page.locator("#linkedin-post-li_hook").getByRole("img", { name: "Draft picture" });
     await expect(img).toBeVisible();
-    const sample = await img.evaluate((element: HTMLImageElement) => {
-      const payload = element.src.split(",")[1] ?? "";
+    await expect(img).toHaveAttribute("src", /^blob:/);
+    const sample = await img.evaluate(async (element: HTMLImageElement) => {
+      const bytes = new Uint8Array(await (await fetch(element.src)).arrayBuffer());
       const canvas = document.createElement("canvas");
       canvas.width = element.naturalWidth;
       canvas.height = element.naturalHeight;
@@ -147,8 +148,8 @@ test("the draft file input stores that fitted JPEG", async ({ page }, testInfo) 
       context.drawImage(element, 0, 0);
       const pixel = context.getImageData(0, 0, 1, 1).data;
       return {
-        bytes: atob(payload).length,
-        jpeg: element.src.startsWith("data:image/jpeg"),
+        bytes: bytes.length,
+        jpeg: bytes[0] === 0xff && bytes[1] === 0xd8,
         corner: [pixel[0], pixel[1], pixel[2]],
       };
     });

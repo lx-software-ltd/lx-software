@@ -1,43 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { adminFetchJson } from "../../lib/apiAdminClient";
-import { postPictureQueryKey } from "../../lib/linkedinAttachments";
 import { LINKEDIN_POST_MEDIA_ACCEPT, type LinkedInPost } from "../../lib/linkedinModel";
+import { LinkedInPostPicture } from "./LinkedInPostPicture";
 
 function pictureNumberOffset(post: LinkedInPost): number {
   const image = post.image;
   if (!image || image.contentType?.startsWith("video/")) return 0;
   if (image.contentType || image.status === "pending" || image.status === "failed") return 1;
   return 0;
-}
-
-function PostPicture({
-  postId,
-  mediaId = "",
-  alt,
-  version,
-}: {
-  readonly postId: string;
-  readonly mediaId?: string;
-  readonly alt: string;
-  readonly version: string;
-}) {
-  const query = useQuery({
-    queryKey: postPictureQueryKey(postId, mediaId, version),
-    queryFn: () => {
-      const suffix = mediaId ? `?mediaId=${encodeURIComponent(mediaId)}` : "";
-      return adminFetchJson<{ contentType: string; dataBase64: string }>(
-        `/v1/admin/lx-software/linkedin/posts/${postId}/image${suffix}`,
-      );
-    },
-    retry: false,
-    staleTime: Infinity,
-  });
-  if (!query.data) return null;
-  const src = `data:${query.data.contentType};base64,${query.data.dataBase64}`;
-  if (query.data.contentType.startsWith("video/")) {
-    return <video src={src} controls playsInline aria-label={alt} className="img-fluid border mb-2" />;
-  }
-  return <img src={src} alt={alt} className="img-fluid border mb-2" />;
 }
 
 export function LinkedInAttachmentGallery({
@@ -56,7 +24,7 @@ export function LinkedInAttachmentGallery({
     <div className="d-flex flex-column gap-2 mb-2">
       {primary ? (
         <div>
-          <PostPicture
+          <LinkedInPostPicture
             postId={post.postId}
             alt={primary.caption || (primaryVideo ? "Draft video" : "Draft picture")}
             version={`${post.updatedAt ?? ""}:${primary.status ?? ""}:${primary.contentType ?? ""}`}
@@ -77,7 +45,7 @@ export function LinkedInAttachmentGallery({
         const label = `Remove picture ${pictureOffset + index + 1}`;
         return (
           <div key={item.mediaId}>
-            <PostPicture
+            <LinkedInPostPicture
               postId={post.postId}
               mediaId={item.mediaId}
               alt={item.caption || "Draft picture"}
