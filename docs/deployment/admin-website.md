@@ -795,9 +795,12 @@ standard app has no refresh token, so connect again before that time.
 When `LxSoftwareLinkedinPublishEnabled` is also `true` and a member is
 connected, one due approved draft is posted per tick through the Posts API,
 and only when the slot is less than three hours old. Older approved slots
-stay for the share box. The first comment is added, and a ready PNG, JPEG, or GIF
-attached on the draft is uploaded with it (the caption, without quotes, is
-the alt text). A ready MP4 is uploaded as a video. The video part upload
+stay for the share box. The first comment is added. One ready PNG, JPEG, or GIF
+is uploaded with the post as `content.media` (the caption, without quotes, is
+the alt text). Two to twenty pictures use LinkedIn's multi-image content, with
+the drawn picture first and each caption as that picture's alt text. A ready
+MP4 is uploaded as a video, and it cannot sit on the same post as a picture.
+The video part upload
 sends no Authorization header: LinkedIn's upload URL is pre-signed, and the
 image upload is the call that still sends the token. LinkedIn processes that
 video before the post can go out. While the status is still processing, or

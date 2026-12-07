@@ -63,7 +63,11 @@ def _call(
         return int(status), {str(k).lower(): str(v) for k, v in dict(response_headers).items()}, payload or b""
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected # nosec B310
+        with (
+            urllib.request.urlopen(  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected # nosec B310
+                request, timeout=timeout
+            ) as response
+        ):
             raw_headers = {key.lower(): value for key, value in response.headers.items()}
             return int(response.status), raw_headers, response.read()
     except urllib.error.HTTPError as exc:
@@ -348,36 +352,11 @@ def author_urn(connection: dict[str, Any]) -> str:
     return f"urn:li:person:{member_id}"
 
 
-def create_post(token: str, author: str, text: str, *, image_urn: str = "", alt_text: str = "") -> str:
-    document: dict[str, Any] = {
-        "author": author,
-        "commentary": text,
-        "visibility": "PUBLIC",
-        "distribution": {
-            "feedDistribution": "MAIN_FEED",
-            "targetEntities": [],
-            "thirdPartyDistributionChannels": [],
-        },
-        "lifecycleState": "PUBLISHED",
-        "isReshareDisabledByAuthor": False,
-    }
-    if image_urn:
-        media: dict[str, Any] = {"id": image_urn}
-        alt = str(alt_text or "").strip()
-        if alt:
-            media["altText"] = alt[:300]
-        document["content"] = {"media": media}
-    status, headers, payload = _call(
-        "POST",
-        f"{REST}/posts",
-        _api_headers(token, json_body=True),
-        json.dumps(document).encode("utf-8"),
-    )
-    _expect(status, payload, ok={201})
-    urn = str(headers.get("x-restli-id") or _json_body(payload).get("id") or "").strip()
-    if not urn:
-        raise LinkedInApiError("LinkedIn did not return a post id.")
-    return urn
+def create_post(token: str, author: str, text: str, **kwargs: Any) -> str:
+    """Post commentary, one media object, or a multi-image ``content`` body."""
+    from linkedin_gallery import create_post as _create
+
+    return _create(token, author, text, **kwargs)
 
 
 def create_comment(token: str, post_urn: str, actor: str, text: str) -> None:
