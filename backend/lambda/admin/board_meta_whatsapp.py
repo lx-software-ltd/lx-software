@@ -19,6 +19,12 @@ _STEPS = (("contacts", "smb_app_state_sync"), ("history", "history"))
 _NUMBER_FIELDS = "id,display_phone_number,verified_name"
 _COEXISTENCE_FIELDS = ",is_on_biz_app,platform_type"
 _HISTORY_DECLINED = "2593109"
+# Graph 131000 / subcode 10. The same sentence is shown in the console for a refusal already stored.
+_NOT_ONBOARDED = (
+    "History import only works for a WhatsApp Business app number onboarded through Connect WhatsApp, "
+    "and only within 24 hours. Meta refused this number. Offboard it in WhatsApp Manager, connect it "
+    "again here, accept history sharing on the phone, then import. Do not use Add phone number."
+)
 
 
 def status(table: Any) -> dict[str, Any]:
@@ -86,17 +92,21 @@ def sync_history(table: Any) -> dict[str, Any]:
 
 def _run_steps(table: Any, phone: str, record: dict[str, Any]) -> dict[str, Any]:
     record.setdefault("startedAt", board_store.now_iso())
+    # Meta answers 131000/10 for a Cloud API number that never finished coexistence.
+    if _load(table).get("onBusinessApp") is False:
+        _refuse_not_onboarded(table, record)
     for name, sync_type in _STEPS:
         if (record.get(name) or {}).get("ok"):
             continue
         try:
             record[name] = _smb(phone, sync_type)
         except board_meta.MetaError as exc:
-            record[name] = {"syncType": sync_type, "ok": False, "error": str(exc)[:300]}
+            message = _NOT_ONBOARDED if _not_onboarded(exc) else str(exc)[:300]
+            record[name] = {"syncType": sync_type, "ok": False, "error": message}
             board_store.put_cache(table, _SYNC, record, ttl_seconds=_KEEP_SECONDS)
             if _HISTORY_DECLINED in str(exc):
                 board_store.put_cache(table, "meta:wa-history", {"declined": True}, ttl_seconds=90 * 86400)
-            raise
+            raise board_meta.MetaError(message, status=exc.status, code=exc.code, subcode=exc.subcode) from exc
         board_store.put_cache(table, _SYNC, record, ttl_seconds=_KEEP_SECONDS)
     return {"ok": True, **record, "done": True}
 
@@ -111,7 +121,9 @@ def phone_link(number: str, text: str) -> str:
 def _number(waba: str, phone: str) -> dict[str, Any]:
     """The phone number as Meta lists it under the account. Raises when it is not there."""
     try:
-        rows = board_meta.graph_pages("GET", f"{waba}/phone_numbers", {"fields": _NUMBER_FIELDS + _COEXISTENCE_FIELDS}, limit=50)
+        rows = board_meta.graph_pages(
+            "GET", f"{waba}/phone_numbers", {"fields": _NUMBER_FIELDS + _COEXISTENCE_FIELDS}, limit=50
+        )
     except board_meta.MetaError as exc:
         if "nonexisting field" not in str(exc):
             raise
@@ -119,11 +131,30 @@ def _number(waba: str, phone: str) -> dict[str, Any]:
     for row in rows:
         if str(row.get("id") or "") == phone:
             return row
-    raise board_meta.MetaError(f"Meta does not list phone number id {phone} under WhatsApp Business account {waba}", status=400)
+    raise board_meta.MetaError(
+        f"Meta does not list phone number id {phone} under WhatsApp Business account {waba}", status=400
+    )
 
 
 def _done(record: dict[str, Any]) -> bool:
     return all((record.get(name) or {}).get("ok") for name, _sync_type in _STEPS)
+
+
+def _not_onboarded(exc: board_meta.MetaError) -> bool:
+    if exc.code == 131000 and exc.subcode == 10:
+        return True
+    return "only available to WhatsApp Business App" in str(exc)
+
+
+def _refuse_not_onboarded(table: Any, record: dict[str, Any]) -> None:
+    """A number Meta already said is not on the Business app cannot import history."""
+    for name, sync_type in _STEPS:
+        if (record.get(name) or {}).get("ok"):
+            continue
+        record[name] = {"syncType": sync_type, "ok": False, "error": _NOT_ONBOARDED}
+        board_store.put_cache(table, _SYNC, record, ttl_seconds=_KEEP_SECONDS)
+        raise board_meta.MetaError(_NOT_ONBOARDED, status=400, code=131000, subcode=10)
+    raise board_meta.MetaError(_NOT_ONBOARDED, status=400, code=131000, subcode=10)
 
 
 def _smb(phone: str, sync_type: str) -> dict[str, Any]:
