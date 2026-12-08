@@ -8,7 +8,6 @@ import {
   type BoardMessageStatus,
 } from "../../hooks/useBoardMessages";
 import { loadFacebookSdk, startWhatsAppSignup, type FacebookSdk } from "../../lib/board/metaSignup";
-import { explainWhatsAppHistoryError } from "../../lib/board/whatsappHistoryError";
 
 const SIGNUP_STORAGE_KEY = "board.messages.metaSignup";
 
@@ -64,10 +63,15 @@ function PageSubscribe({ errorText, already }: Props & { readonly already: boole
   const subscribed = already || page.isSuccess;
   return (
     <>
-      <p className={subscribed ? "small fw-bold mb-2" : "small text-muted mb-2"}>
-        {subscribed
-          ? "This Page is subscribed, so its messages, replies and comments are delivered. Safe to run again if Meta drops the subscription or a field is missing."
-          : "Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again."}
+      <p className="small text-muted mb-2">
+        {subscribed ? (
+          <>
+            <strong className="text-body">This Page is subscribed</strong>
+            , so its messages, replies and comments are delivered. Safe to run again if Meta drops the subscription or a field is missing.
+          </>
+        ) : (
+          "Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again."
+        )}
       </p>
       <button
         type="button"
@@ -118,16 +122,15 @@ function WhatsAppPanel({ whatsapp, errorText }: Props & { readonly whatsapp: Boa
           The phone disconnected this app on <DateTimeDisplay iso={whatsapp.disconnectedAt} />.
         </p>
       ) : null}
-      <WhatsAppHistory whatsapp={whatsapp} errorText={errorText} />
+      <WhatsAppHistory whatsapp={whatsapp} />
     </>
   );
 }
 
-function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: BoardMessageStatus["whatsapp"] }) {
+function WhatsAppHistory({ whatsapp }: { readonly whatsapp: BoardMessageStatus["whatsapp"] }) {
   const sync = useBoardWhatsAppSync();
   const [confirming, setConfirming] = useState(false);
   const { done, startedAt } = whatsapp.sync;
-  const savedError = whatsapp.sync.history?.error || whatsapp.sync.contacts?.error || "";
 
   if (done) {
     return (
@@ -142,10 +145,6 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
       <button type="button" className="btn btn-sm btn-outline-primary" disabled={sync.isPending} onClick={() => setConfirming(true)}>
         {startedAt ? "Retry history import" : "Import history"}
       </button>
-      {sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">{explainWhatsAppHistoryError(errorText(sync.error) ?? "")}</p> : null}
-      {!sync.error && savedError ? (
-        <p className="text-danger small mb-0 mt-2" role="alert">Last attempt: {explainWhatsAppHistoryError(savedError)}</p>
-      ) : null}
       <ConfirmDialog
         open={confirming}
         title="Import WhatsApp history"

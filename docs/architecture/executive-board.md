@@ -481,14 +481,14 @@ the console and kept in that browser. The ids can also be entered by hand
 and get the same check. **Import history** asks first, then calls
 `smb_app_data` for contacts and then history. A step Meta accepted is never
 sent again, a failed step can be retried, two clicks cannot run it twice,
-and a finished import is refused. When Meta answers that the number is not
-a WhatsApp Business app number onboarded onto the Business Platform (Graph
-code 131000, subcode 10), Messages replaces that payload with the recovery:
-offboard the number in WhatsApp Manager, connect it again through Connect
-your existing WhatsApp Business app, accept history sharing on the phone,
-and import within 24 hours. Retrying the same connection does not make Meta
-accept it. A number already recorded as not on the Business app is refused
-before that call.
+and a finished import is refused. The console does not show the history
+error. When Meta answers that the number is not a WhatsApp Business app
+number onboarded onto the Business Platform (Graph code 131000, subcode 10),
+the stored reason is the recovery: offboard the number in WhatsApp Manager,
+connect it again through Connect your existing WhatsApp Business app, accept
+history sharing on the phone, and import within 24 hours. Retrying the same
+connection does not make Meta accept it. A number already recorded as not
+on the Business app is refused before that call.
 
 A thread is matched to an organisation by phone number, or for a Page or
 Instagram sender by the organisation's name, across every pipeline stage.

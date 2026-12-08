@@ -231,17 +231,7 @@ describe("BoardMessagesView", () => {
     expect(mocks.sync).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a retry and shows the saved reason when a step of the import failed", () => {
-    mocks.whatsapp = {
-      ...connected,
-      sync: { startedAt: "2026-11-18T09:00:00.000Z", done: false, history: { ok: false, error: "Meta refused the history request" } },
-    };
-    renderView();
-    expect(screen.getByRole("button", { name: "Retry history import" })).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Last attempt: Meta refused the history request");
-  });
-
-  it("explains a history import Meta refused because the number was not onboarded", () => {
+  it("offers a retry and leaves the saved history error off the page", () => {
     mocks.whatsapp = {
       ...connected,
       sync: {
@@ -255,11 +245,9 @@ describe("BoardMessagesView", () => {
       },
     };
     renderView();
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Last attempt:");
-    expect(alert).toHaveTextContent("Offboard it in WhatsApp Manager");
-    expect(alert).not.toHaveTextContent("fbtrace");
-    expect(alert).not.toHaveTextContent("OAuthException");
+    expect(screen.getByRole("button", { name: "Retry history import" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last attempt|Offboard it in WhatsApp Manager|fbtrace|OAuthException/)).not.toBeInTheDocument();
   });
 
   it("keeps a refused connect and a closed WhatsApp window on screen", async () => {
@@ -331,10 +319,11 @@ describe("BoardMessagesView", () => {
     renderView();
     const button = screen.getByRole("button", { name: "Subscribe Page" });
     expect(button).toBeEnabled();
-    const statement = screen.getByText(/This Page is subscribed/);
-    expect(statement).toHaveClass("fw-bold");
-    expect(statement).not.toHaveClass("text-muted");
-    expect(screen.getByText(/Safe to run again/)).toBeInTheDocument();
+    const phrase = screen.getByText("This Page is subscribed");
+    expect(phrase.tagName).toBe("STRONG");
+    const statement = phrase.closest("p");
+    expect(statement).not.toHaveClass("fw-bold");
+    expect(statement).toHaveTextContent("Safe to run again if Meta drops the subscription");
     fireEvent.click(button);
     expect(mocks.subscribe).toHaveBeenCalledTimes(1);
   });
