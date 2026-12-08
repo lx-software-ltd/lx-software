@@ -48,7 +48,7 @@ def is_carousel(doc: dict[str, Any]) -> bool:
     return str(doc.get("channel") or "") == "instagram" and len(coerce_slides(doc.get("slides"))) >= SLIDES_MIN
 
 
-def _cards(item: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+def item_cards(item: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
     """Label, template and fields of each card the item draws: its slides, else itself."""
     slides = coerce_slides(item.get("slides"))
     if slides:
@@ -62,7 +62,7 @@ def _cards(item: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
 
 def picture_ids(item: dict[str, Any]) -> list[str]:
     """Every library id the item names, on the row or on a slide, once each."""
-    cards = _cards(item)
+    cards = item_cards(item)
     if item.get("slides"):
         cards.append(("", str(item.get("template") or ""), board_content_brief.normalise_fields(item.get("fields"))))
     found: list[str] = []
@@ -82,7 +82,7 @@ def slide_problems(item: dict[str, Any], library: dict[str, dict[str, Any]] | No
             problems.append("slides make an Instagram carousel. Use channel instagram, or leave slides out")
         if not SLIDES_MIN <= len(slides) <= SLIDES_MAX:
             problems.append(f"a carousel has {SLIDES_MIN} to {SLIDES_MAX} slides. This one has {len(slides)}")
-    for label, template, fields in _cards(item):
+    for label, template, fields in item_cards(item):
         if slides and template not in board_content.TEMPLATES:
             problems.append(f"{label}template is one of {', '.join(board_content.TEMPLATES)}")
             continue

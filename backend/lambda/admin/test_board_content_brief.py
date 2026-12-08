@@ -133,6 +133,44 @@ class CheckTests(BoardTestCase):
         self.assertEqual(_problems(_with(fields={"listing": "slime it @ stanley plaza"})), "")
         self.assertEqual(_problems(_with(template="quote", fields={"listing": ""})), "")
 
+    def test_a_photo_card_names_the_places_it_shows(self) -> None:
+        cards: tuple[tuple[str, dict[str, Any]], ...] = (
+            ("photo", {"picture": "a1"}),
+            ("prints", {"pictures": ["a1", "b2"]}),
+        )
+        for template, picture in cards:
+            with self.subTest(template=template):
+                bare = _with(template=template, fields={**picture, "listing": ""})
+                self.assertIn(f"a {template} card names its listing", _problems(bare))
+                invented = _with(template=template, fields={**picture, "listing": "A made-up place"})
+                self.assertIn("'A made-up place' is not a listing", _problems(invented))
+                self.assertEqual(_problems(_with(template=template, fields=picture)), "")
+        several = {"pictures": ["a1", "b2"], "listing": ["Stanley Main Beach", "Slime it! @ Stanley Plaza"]}
+        self.assertEqual(_problems(_with(template="prints", fields=several)), "")
+        one_invented = {**several, "listing": ["Stanley Main Beach", "Invented café"]}
+        self.assertIn("'Invented café' is not a listing", _problems(_with(template="prints", fields=one_invented)))
+
+    def test_every_carousel_slide_that_shows_a_place_names_it(self) -> None:
+        slides = [
+            {"template": "photo", "fields": {"picture": "a1", "listing": "Stanley Main Beach"}},
+            {"template": "prints", "fields": {"pictures": ["b2"]}},
+            {"template": "guide", "fields": {"title": "How to get there"}},
+            {"template": "quote", "fields": {"title": "x", "listing": "Invented café"}},
+        ]
+        carousel = _with(template="guide", fields={"listing": ""}, slides=slides)
+        text = _problems(carousel)
+        self.assertIn("slide 2: a prints card names its listing", text)
+        self.assertIn("slide 4: 'Invented café' is not a listing", text)
+        self.assertNotIn("slide 1", text)
+        self.assertNotIn("slide 3", text)
+        own = _with(template="guide", fields={"listing": "Stanley Kids Yoga Studio"}, slides=slides[:1] * 2)
+        self.assertIn("'Stanley Kids Yoga Studio' is not a listing", _problems(own))
+        self.assertEqual(_problems(_with(template="guide", fields={"listing": ""}, slides=slides[:1] * 2)), "")
+
+    def test_photo_cards_need_no_listing_while_the_catalog_is_empty(self) -> None:
+        item = _with(template="photo", fields={"picture": "a1", "listing": ""})
+        self.assertEqual(board_content_brief.check_item(item, known=set(), seen=set()), [])
+
     def test_a_headline_does_not_repeat_on_one_channel(self) -> None:
         seen: set[tuple[str, str]] = set()
         self.assertEqual(_problems(GOOD, seen=seen), "")

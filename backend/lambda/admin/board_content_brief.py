@@ -122,6 +122,10 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
+# Cards that show a place, so they name it from the catalog.
+PLACE_TEMPLATES = ("spotlight", "photo", "prints")
+
+
 def _key(text: Any) -> str:
     return "".join(ch for ch in str(text or "").casefold() if ch.isalnum())
 
@@ -211,7 +215,8 @@ def plan_brief(cfg: dict[str, Any], settings: dict[str, Any], *, photos: bool = 
         f"- title: the hook, at most {TITLE_MAX} characters, one fact a local parent would repeat. Put *asterisks* round the 1-3 words that matter.\n"
         f"- titleZh: the hook in Hong Kong Traditional Chinese, at most {TITLE_ZH_MAX} characters, with a space where a line may break.\n"
         "- kicker, kickerZh: 2-4 words above the headline. chips, chipsZh: up to 4 short facts (age, price, day, place).\n"
-        "- listing: for a spotlight, the listing's name exactly as in the list below.\n"
+        "- listing: for a spotlight, photo or prints card, and for each such slide, the listing's name exactly as "
+        "in the list below. A prints card of several places takes a list.\n"
         f"- sticker: one of {stickers}.\n"
         "Templates: spotlight (one listing), guide (fields.items: 3-5 {title, note} from the list), seasonal (a holiday "
         "or date; the first chip is the dates), quote (fields.credit says who), news (fields.number and fields.unit). "
@@ -365,17 +370,44 @@ def check_item(
         if len(str(slide.get("titleZh") or "").replace("*", "").replace(" ", "")) > TITLE_ZH_MAX:
             problems.append(f"slide {index}: titleZh is too long. Keep it to {TITLE_ZH_MAX} characters")
     problems.extend(board_content_render.slide_problems(item, pictures))
-    if str(item.get("template") or "spotlight") == "spotlight" and known:
-        named = _key(fields.get("listing"))
-        if not named:
-            problems.append("a spotlight names its listing in fields.listing, exactly as in the list")
-        elif not any(named == name or (len(named) >= 8 and (named in name or name in named)) for name in known):
-            problems.append(f"'{fields.get('listing')}' is not a listing on the site. Use a name from the list")
+    if known:
+        problems.extend(_listing_problems(item, fields, known))
     pair = (channel, _key(title))
     if title and pair in seen:
         problems.append(f"'{title}' already ran on {channel} in the last {REPEAT_DAYS} days. Write a new headline")
     if not problems and title:
         seen.add(pair)
+    return problems
+
+
+def _names(value: Any) -> list[str]:
+    values = value if isinstance(value, list) else [value]
+    return [" ".join(str(name).split()) for name in values if str(name or "").strip()]
+
+
+def _on_site(name: str, known: set[str]) -> bool:
+    key = _key(name)
+    return any(key == other or (len(key) >= 8 and (key in other or other in key)) for other in known)
+
+
+def _listing_problems(item: dict[str, Any], fields: dict[str, Any], known: set[str]) -> list[str]:
+    """A card that shows a place names it from the catalog. Any listing named anywhere must be real."""
+    import board_content_render
+
+    problems: list[str] = []
+    cards = board_content_render.item_cards(item)
+    if item.get("slides"):
+        cards.append(("", "", fields))
+    for label, template, card in cards:
+        names = _names(card.get("listing"))
+        if not names and template in PLACE_TEMPLATES:
+            noun = "spotlight" if template == "spotlight" else f"{template} card"
+            problems.append(f"{label}a {noun} names its listing in fields.listing, exactly as in the list")
+        problems.extend(
+            f"{label}'{name}' is not a listing on the site. Use a name from the list"
+            for name in names
+            if not _on_site(name, known)
+        )
     return problems
 
 

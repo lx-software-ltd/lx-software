@@ -1377,7 +1377,7 @@ the seat can fix it in the same task. The checks are deterministic:
 | Product claims | The copy says families can book, sign up, or use an app. The site is a directory. |
 | Link | `linkPath` is not a path on the product site (`/activities`, `/activity`, `/search`, `/about`, with an optional locale). |
 | Headline | A social item has no `fields.title`, the title is over 70 characters, or `fields.titleZh` is over 26. |
-| Grounding | A `spotlight` item does not name a catalog listing in `fields.listing`. Skipped while the catalog is empty. |
+| Grounding | A `spotlight`, `photo` or `prints` card, as the item or as a carousel slide, does not name a catalog listing in `fields.listing`, or any card names a listing that is not on the site. A `prints` card may name several as a list. Skipped while the catalog is empty. |
 | Repeats | The same channel carried the same headline in the last 14 days, or earlier in the same plan. |
 | Slides | The item is not an Instagram feed item, has fewer than 2 or more than 6 slides, a slide's template is unknown, or a slide's text fails the script, claim or headline checks. |
 | Pictures | A `photo` or `prints` card names no picture, names one that is not in the library, or fills a card with a picture under 720 pixels on its short side. |
@@ -1485,8 +1485,11 @@ message), Instagram (container, wait until it is ready, then `media_publish`) or
 `igPublishesPerDay` 25 and `postsPerChannelPerDay` 2, and stores
 `platformPostId` and UTM parameters. A feed item renders an English and
 a Chinese card; only the first (English) is posted. A carousel posts
-every slide: one container per picture, each waited on, then one
-`CAROUSEL` container, then `media_publish`. The post exists only after
+every slide: one container per picture, requested together and each
+waited on, then one `CAROUSEL` container, then `media_publish`. A
+carousel keeps 9 seconds of the op budget back for its own container
+and the publish, and starts neither its pictures nor its container with
+less left. The post exists only after
 that last call, so a run that is out of time or loses a picture part way
 publishes nothing. A carousel counts once against `igPublishesPerDay`. A
 picture that has left the library since approval stops the publish at
