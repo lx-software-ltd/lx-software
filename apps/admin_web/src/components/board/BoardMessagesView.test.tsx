@@ -22,7 +22,7 @@ const idle = { isPending: false, isSuccess: false, error: null };
 
 vi.mock("../../hooks/useBoardMessages", () => ({
   fetchBoardMessageMediaUrl: mocks.media,
-  useBoardMessages: () => ({
+  useBoardMessages: (channel: string) => ({
     isLoading: false,
     error: null,
     data: {
@@ -52,7 +52,19 @@ vi.mock("../../hooks/useBoardMessages", () => ({
           messageCount: 1,
           prospectId: "",
         },
-      ],
+        {
+          threadId: "thread-3",
+          channel: "page",
+          displayName: "Tide Pool Studio",
+          phone: "",
+          lastText: "Do you list holiday camps?",
+          lastDirection: "in",
+          lastMessageAt: "2026-11-17T03:00:00.000Z",
+          unread: false,
+          messageCount: 1,
+          prospectId: "",
+        },
+      ].filter((thread) => channel === "all" || thread.channel === channel),
     },
   }),
   useBoardMessageThread: (threadId: string | null) => ({
@@ -179,7 +191,33 @@ describe("BoardMessagesView", () => {
 
   it("names a thread that has no display name by its handle", () => {
     renderView();
-    expect(screen.getByRole("button", { name: /@tidepool/ })).toHaveTextContent("Instagram");
+    const row = screen.getByRole("button", { name: /@tidepool/ });
+    expect(row).toHaveTextContent("Instagram");
+    expect(row.querySelector(".bi-instagram")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Harbour Club/ }).querySelector(".bi-whatsapp")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Tide Pool Studio/ }).querySelector(".bi-facebook")).not.toBeNull();
+  });
+
+  it("filters threads with the same chips Mail uses, and an icon before each channel name", () => {
+    renderView();
+    const all = screen.getByRole("button", { name: "All" });
+    const whatsapp = screen.getByRole("button", { name: "WhatsApp" });
+    expect(all).toHaveClass("btn-sm", "btn-secondary");
+    expect(whatsapp).toHaveClass("btn-sm", "btn-outline-secondary");
+    expect(whatsapp.querySelector(".bi-whatsapp")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Facebook" }).querySelector(".bi-facebook")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Instagram" }).querySelector(".bi-instagram")).not.toBeNull();
+    expect(document.querySelector(".btn-group")).toBeNull();
+
+    fireEvent.click(whatsapp);
+    expect(whatsapp).toHaveClass("btn-secondary");
+    expect(screen.getByRole("button", { name: /Harbour Club/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /@tidepool/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Tide Pool Studio/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Facebook" }));
+    expect(screen.getByRole("button", { name: /Tide Pool Studio/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Harbour Club/ })).not.toBeInTheDocument();
   });
 
   it("asks before the one-time history import", () => {
@@ -201,6 +239,27 @@ describe("BoardMessagesView", () => {
     renderView();
     expect(screen.getByRole("button", { name: "Retry history import" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Last attempt: Meta refused the history request");
+  });
+
+  it("explains a history import Meta refused because the number was not onboarded", () => {
+    mocks.whatsapp = {
+      ...connected,
+      sync: {
+        startedAt: "2026-11-18T09:00:00.000Z",
+        done: false,
+        contacts: {
+          ok: false,
+          error:
+            'Meta Graph 400: {"error":{"message":"This API is only available to WhatsApp Business App phone numbers onboarded on to WhatsApp Business Platform","code":131000,"type":"OAuthException","error_subcode":10,"fbtrace_id":"trace-1"}}',
+        },
+      },
+    };
+    renderView();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Last attempt:");
+    expect(alert).toHaveTextContent("Offboard it in WhatsApp Manager");
+    expect(alert).not.toHaveTextContent("fbtrace");
+    expect(alert).not.toHaveTextContent("OAuthException");
   });
 
   it("keeps a refused connect and a closed WhatsApp window on screen", async () => {
@@ -272,7 +331,9 @@ describe("BoardMessagesView", () => {
     renderView();
     const button = screen.getByRole("button", { name: "Subscribe Page" });
     expect(button).toBeEnabled();
-    expect(screen.getByText(/This Page is subscribed/)).toBeInTheDocument();
+    const statement = screen.getByText(/This Page is subscribed/);
+    expect(statement).toHaveClass("fw-bold");
+    expect(statement).not.toHaveClass("text-muted");
     expect(screen.getByText(/Safe to run again/)).toBeInTheDocument();
     fireEvent.click(button);
     expect(mocks.subscribe).toHaveBeenCalledTimes(1);

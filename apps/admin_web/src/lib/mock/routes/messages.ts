@@ -108,18 +108,25 @@ const messages = [
   },
 ];
 
-const pageSubscribed = false;
+const pageSubscribed = true;
+
+const NOT_ONBOARDED =
+  'Meta Graph 400: {"error":{"message":"This API is only available to WhatsApp Business App phone numbers onboarded on to WhatsApp Business Platform","code":131000,"type":"OAuthException","error_subcode":10}}';
 
 let whatsapp = {
-  connected: false,
-  phoneNumberId: "",
-  wabaId: "",
-  displayPhoneNumber: "",
-  verifiedName: "",
-  onBusinessApp: null as boolean | null,
+  connected: true,
+  phoneNumberId: "222",
+  wabaId: "111",
+  displayPhoneNumber: "+852 5550 0100",
+  verifiedName: "Example Listings",
+  onBusinessApp: true as boolean | null,
   historyDeclined: false,
   disconnectedAt: "",
-  sync: { done: false } as { startedAt?: string; done: boolean; contacts?: { ok: boolean }; history?: { ok: boolean; error?: string } },
+  sync: {
+    startedAt: "2026-11-18T09:00:00.000Z",
+    done: false,
+    contacts: { ok: false, error: NOT_ONBOARDED },
+  } as { startedAt?: string; done: boolean; contacts?: { ok: boolean; error?: string }; history?: { ok: boolean; error?: string } },
 };
 
 export function handleMessages(ctx: MockCtx): Response | null {

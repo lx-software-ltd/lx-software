@@ -1240,11 +1240,14 @@ organisations.
    for Business with the admin console's domain allowed for the JavaScript
    SDK. The board reads the number back from Meta before it shows
    "Connected", and warns when Meta says the number is not on the Business
-   app. Then choose **Import history**, confirm, and accept history
+   app.    Then choose **Import history**, confirm, and accept history
    sharing on the phone. A failed step can be retried; a finished import
-   is refused. Do not use Meta's "add phone number" flow: that moves the
-   number off the WhatsApp Business app. Message photos and files are
-   deleted after 90 days.
+   is refused. If Meta answers that the API is only for a WhatsApp Business
+   app number onboarded onto the Business Platform, the console says to
+   offboard the number and connect it again. Retrying the same connection
+   does not clear that refusal. Do not use Meta's "add phone number" flow:
+   that moves the number off the WhatsApp Business app. Message photos and
+   files are deleted after 90 days.
 
 ### Board stores (App Store Connect + Google Play)
 

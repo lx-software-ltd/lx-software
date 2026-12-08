@@ -8,6 +8,7 @@ import {
   type BoardMessageStatus,
 } from "../../hooks/useBoardMessages";
 import { loadFacebookSdk, startWhatsAppSignup, type FacebookSdk } from "../../lib/board/metaSignup";
+import { explainWhatsAppHistoryError } from "../../lib/board/whatsappHistoryError";
 
 const SIGNUP_STORAGE_KEY = "board.messages.metaSignup";
 
@@ -63,7 +64,7 @@ function PageSubscribe({ errorText, already }: Props & { readonly already: boole
   const subscribed = already || page.isSuccess;
   return (
     <>
-      <p className="small text-muted mb-2">
+      <p className={subscribed ? "small fw-bold mb-2" : "small text-muted mb-2"}>
         {subscribed
           ? "This Page is subscribed, so its messages, replies and comments are delivered. Safe to run again if Meta drops the subscription or a field is missing."
           : "Subscribes the Page to this app so its messages, replies and comments are delivered. Safe to run again."}
@@ -141,8 +142,10 @@ function WhatsAppHistory({ whatsapp, errorText }: Props & { readonly whatsapp: B
       <button type="button" className="btn btn-sm btn-outline-primary" disabled={sync.isPending} onClick={() => setConfirming(true)}>
         {startedAt ? "Retry history import" : "Import history"}
       </button>
-      {sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">{errorText(sync.error)}</p> : null}
-      {!sync.error && savedError ? <p className="text-danger small mb-0 mt-2" role="alert">Last attempt: {savedError}</p> : null}
+      {sync.error ? <p className="text-danger small mb-0 mt-2" role="alert">{explainWhatsAppHistoryError(errorText(sync.error) ?? "")}</p> : null}
+      {!sync.error && savedError ? (
+        <p className="text-danger small mb-0 mt-2" role="alert">Last attempt: {explainWhatsAppHistoryError(savedError)}</p>
+      ) : null}
       <ConfirmDialog
         open={confirming}
         title="Import WhatsApp history"
