@@ -367,7 +367,7 @@ The handler enforces scopes, the write flag and the kill switch
 | `siutindei-board-delegate` | on top of the path's own scope and `allowWrite`: reject an approval (note required), dismiss a task (note required), and `POST …/settings/focus`. Not approve |
 | `siutindei-pii` | unmasked mail; `allowList` / `digestTo` on overview and `GET /tools` `config.allowList`; `prospects`, `outreach`, `receivables` (with board-full); prospect import / PUT / merge |
 | `siutindei-assets` | content creative presigned URLs (GET only) |
-| `lxsoftware-linkedin` | `GET /v1/partner/lx-software/linkedin/posts` and `GET …/posts/{id}`. Text, time, and impression, reaction, and comment counts. No `status` parameter returns published posts. `?status=drafted` (also `approved`, `archived`, `failed`, a comma-separated list, or `all`) returns those posts on the same key; each item carries `status`. With `allowWrite`, `POST` creates a draft, `PUT …/posts/{id}` updates `body`, `firstComment`, `hashtags`, and `pillar`, and `DELETE …/posts/{id}` archives a post that is not published. No approve, mark-posted, regenerate, picture, connection, or tokens. A successful read sends the same coalesced notification as the other public reads; a write mails every time |
+| `lxsoftware-linkedin` | `GET /v1/partner/lx-software/linkedin/posts` and `GET …/posts/{id}`. Text, time, and impression, reaction, and comment counts. No `status` parameter returns published posts. `?status=drafted` (also `approved`, `archived`, `failed`, a comma-separated list, or `all`) returns those posts on the same key; each item carries `status`. With `allowWrite`, `POST` creates a draft, `PUT …/posts/{id}` updates `body`, `firstComment`, `hashtags`, and `pillar`, and `DELETE …/posts/{id}` archives a post that is not published. No approve, mark-posted, regenerate, picture, connection, or tokens. A use sends the same partner-key mail as the other partner routes, one mail per key per 10 minutes |
 
 Writes need **`allowWrite`** on the key (`create --allow-write` or
 `set-write`) **and** stack parameter **`PublicApiWritesEnabled=true`**
@@ -418,11 +418,14 @@ logged) and API Gateway caches verdicts **60 seconds** per key + source
 IP, so revocation takes up to that long. Throttles: GET 2 req/s burst 10;
 board writes 1 req/s burst 5.
 
-Every **write** emails `settings.review.digestTo` from `hello@`. Successful
-**reads** and denied known keys (revoked / expired / CIDR) coalesce to one
-mail per 60 seconds per `(keyId, path class, source IP)`. Notification
-needs `digestTo` and `SiutindeiBoardMailSendingEnabled`; the request
-succeeds either way. Audit rows for key writes use `USER#apikey:<keyId>`.
+Every partner-key use emails `settings.review.digestTo` from `hello@`.
+The subject is `Partner key used`. Reads, writes, and denied known keys
+(revoked, expired, or outside the CIDR list) share one mail per key per
+10 minutes, whichever use arrives first. A later use of that key inside
+the window does not send another mail. The mail names the key id and
+never the secret. Notification needs `digestTo` and
+`SiutindeiBoardMailSendingEnabled`; the request succeeds either way.
+Audit rows for key writes use `USER#apikey:<keyId>`.
 
 Mint a Cloud Agent key as `finance,siutindei-board-ops`, not
 `siutindei-board-full`, and without `--allow-write` unless it should
