@@ -51,3 +51,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-07-deep-dive-thinking.md`](2026-12-07-deep-dive-thinking.md) | Deep-dive challenge and minutes think inside an 800-token cap |
 | [`2026-12-08-whatsapp-channel-content.md`](2026-12-08-whatsapp-channel-content.md) | Thursday List on the WhatsApp Channel, posted by hand |
 | [`2026-12-08-board-photo-cards.md`](2026-12-08-board-photo-cards.md) | Photo cards, Instagram carousels and a picture library for the board |
+| [`2026-12-08-board-content-guards.md`](2026-12-08-board-content-guards.md) | Photo cards name their catalog places; carousels publish inside the budget |
