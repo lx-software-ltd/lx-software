@@ -257,6 +257,17 @@ class PlanTests(BoardTestCase):
         self.assertIn("Pillars: ['thursday list', 'founder note'].", brief)
         self.assertIn("Social week is 13 items (4 facebook, 4 instagram, 5 instagram_story)", brief)
         self.assertIn("\nVoice: A Stanley parent writing to neighbours.\n", brief)
+        self.assertIn("assisted_whatsapp_channel", brief)
+        self.assertIn("Thursday 20:00", brief)
+
+    def test_the_whatsapp_channel_stays_on_when_settings_omit_it(self) -> None:
+        settings = {"boundaries": {"content": {"assistedChannels": ["assisted_xiaohongshu", "assisted_fb_group"]}}}
+        self.assertIn("assisted_whatsapp_channel", board_content.assisted_channels(settings))
+        text = board_content.caption_for(
+            {"channel": "assisted_whatsapp_channel", "copyEn": "EN", "copyZh": "繁"},
+            {"boundaries": {"content": {}}},
+        )
+        self.assertEqual(text, "繁\n\nEN")
 
     def test_a_long_voice_is_cut_and_leaves_room_for_listings(self) -> None:
         cfg = {**board_content.content_cfg(self.settings), "voice": "Name the street.\n" + "x" * 2000}

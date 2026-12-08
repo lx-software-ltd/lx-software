@@ -89,7 +89,10 @@ def ops() -> list[ToolOp]:
                         "items": _obj(
                             {
                                 "slotAt": _str_param("ISO slot time.", max_len=40),
-                                "channel": _str_param("facebook, instagram, instagram_story, or seo.", max_len=40),
+                                "channel": _str_param(
+                                    "facebook, instagram, instagram_story, seo, or assisted_whatsapp_channel.",
+                                    max_len=40,
+                                ),
                                 "pillar": _str_param("Content pillar.", max_len=80),
                                 "copyEn": _str_param("English caption.", max_len=400),
                                 "copyZh": _str_param("Traditional Chinese caption.", max_len=400),

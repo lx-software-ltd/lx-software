@@ -36,7 +36,7 @@ def content_cfg(settings: dict[str, Any]) -> dict[str, Any]:
 
 def assisted_channels(settings: dict[str, Any]) -> set[str]:
     raw = content_cfg(settings).get("assistedChannels") or []
-    return {str(x) for x in raw}
+    return {str(x) for x in raw} | {"assisted_whatsapp_channel"}
 
 
 def iso_week_label(when: datetime | None = None) -> str:
@@ -170,7 +170,7 @@ def caption_for(doc: dict[str, Any], settings: dict[str, Any]) -> str:
     en = str(doc.get("copyEn") or "").strip()
     zh = str(doc.get("copyZh") or "").strip()
     tags = coerce_hashtags(doc.get("hashtags"))
-    if channel in assisted_channels(settings) and "xiaohongshu" in channel:
+    if channel in assisted_channels(settings) and ("xiaohongshu" in channel or "whatsapp" in channel):
         parts = [zh, en]
     elif channel == "instagram":
         parts = [en, zh, " ".join(tags)]

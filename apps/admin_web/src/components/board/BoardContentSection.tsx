@@ -30,7 +30,14 @@ const COLUMNS = [
   { key: "status", header: "Status" },
 ];
 
-const GRID_CHANNELS = ["facebook", "instagram", "instagram_story", "assisted_xiaohongshu", "assisted_fb_group"];
+const GRID_CHANNELS = [
+  "facebook",
+  "instagram",
+  "instagram_story",
+  "assisted_xiaohongshu",
+  "assisted_fb_group",
+  "assisted_whatsapp_channel",
+];
 
 function twoWeekDays(): string[] {
   const start = new Date();
