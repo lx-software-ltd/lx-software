@@ -191,7 +191,11 @@ def plan_brief(cfg: dict[str, Any], settings: dict[str, Any]) -> str:
         'with {"items":[]}. Do not put the week in one task_finish.\n'
         "Item: slotAt, channel, pillar, copyEn, copyZh, hashtags, template, fields, linkPath.\n"
         f"Pillars: {cfg.get('pillars')}. Per week: {cfg.get('perWeek')}. Windows HKT: {cfg.get('windowsHkt')}. "
-        f"{board_content_pause.social_sentence(cfg)}\n{voice_line}"
+        f"{board_content_pause.social_sentence(cfg)}\n"
+        "One more item, not counted above: channel assisted_whatsapp_channel, Thursday 20:00 HKT. "
+        "copyZh then copyEn, each under 400 characters: the Thursday List, four places from the list, "
+        "one linkPath, no hashtags. The founder posts it by hand on the WhatsApp Channel.\n"
+        f"{voice_line}"
         f"Neighbourhoods (fields.area): {_area_line(settings)}.\n"
         "The card is the post. fields draw it:\n"
         f"- title: the hook, at most {TITLE_MAX} characters, one fact a local parent would repeat. Put *asterisks* round the 1-3 words that matter.\n"
