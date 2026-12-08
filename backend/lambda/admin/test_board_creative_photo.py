@@ -40,6 +40,12 @@ def _open(raw: bytes) -> Image.Image:
     return Image.open(BytesIO(raw))
 
 
+def _rgb(image: Image.Image, at: tuple[int, int]) -> tuple[int, ...]:
+    value = image.getpixel(at)
+    assert isinstance(value, tuple)
+    return value
+
+
 class PhotoCardTests(unittest.TestCase):
     def test_both_templates_render_each_size_in_both_languages_as_jpeg(self) -> None:
         for template in photo.TEMPLATES:
@@ -82,11 +88,11 @@ class PhotoCardTests(unittest.TestCase):
         left = _open(photo.render("photo", {**plain, "focus": [0, 0.5]}, IMAGES, size=size)).convert("RGB")
         right = _open(photo.render("photo", {**plain, "focus": "1, 0.5"}, IMAGES, size=size)).convert("RGB")
         spot = (size[0] // 2, size[1] // 3)
-        self.assertLess(left.getpixel(spot)[0], 80)
-        self.assertGreater(right.getpixel(spot)[0], 170)
+        self.assertLess(_rgb(left, spot)[0], 80)
+        self.assertGreater(_rgb(right, spot)[0], 170)
         # No brand colour shows at the edges: the photograph runs to all four.
         for x, y in ((2, 2), (size[0] - 3, 2), (2, size[1] // 2), (size[0] - 3, size[1] // 2)):
-            self.assertNotEqual(left.getpixel((x, y)), (36, 23, 8))
+            self.assertNotEqual(_rgb(left, (x, y)), (36, 23, 8))
 
     def test_a_wide_picture_is_cut_across_slides_without_a_seam(self) -> None:
         size = board_creative.PORTRAIT_SIZE
@@ -96,14 +102,14 @@ class PhotoCardTests(unittest.TestCase):
             for n in (1, 2, 3)
         ]
         y = size[1] // 3
-        reds = [slide.getpixel((size[0] // 2, y))[0] for slide in slides]
+        reds = [_rgb(slide, (size[0] // 2, y))[0] for slide in slides]
         self.assertLess(reds[0], reds[1])
         self.assertLess(reds[1], reds[2])
         # The last column of one slide and the first of the next are neighbours in the picture.
         # That holds under the shading too, though only the first slide carries words.
         for row in (y, 60, size[1] - 160):
             for before, after in zip(slides, slides[1:], strict=False):
-                edge, start = before.getpixel((size[0] - 1, row)), after.getpixel((0, row))
+                edge, start = _rgb(before, (size[0] - 1, row)), _rgb(after, (0, row))
                 self.assertLess(max(abs(a - b) for a, b in zip(edge, start, strict=True)), 8, row)
         # The plate is on the first slide only, and the footer on the last only.
         bare = {"picture": "wide", "area": "Stanley", "areaZh": "赤柱"}
@@ -113,7 +119,11 @@ class PhotoCardTests(unittest.TestCase):
         self.assertGreater(boxes[2][1], size[1] - 200)
 
     def test_a_picture_with_no_words_still_draws(self) -> None:
-        for template, fields in (("photo", {"picture": "tall"}), ("prints", {"pictures": ["tall"]})):
+        cards: tuple[tuple[str, dict[str, Any]], ...] = (
+            ("photo", {"picture": "tall"}),
+            ("prints", {"pictures": ["tall"]}),
+        )
+        for template, fields in cards:
             with self.subTest(template=template):
                 card = _open(photo.render(template, fields, IMAGES, size=board_creative.PORTRAIT_SIZE))
                 self.assertEqual(card.size, board_creative.PORTRAIT_SIZE)

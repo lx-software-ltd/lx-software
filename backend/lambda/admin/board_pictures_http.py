@@ -28,10 +28,10 @@ def pictures_route(event: dict[str, Any], method: str, rest: list[str], user_sub
             return method_not_allowed()
         if len(rest) == 2:
             if method == "GET":
-                doc = board_pictures.get(table, rest[1])
-                if not doc:
+                found = board_pictures.get(table, rest[1])
+                if not found:
                     raise KeyError(rest[1])
-                return _json_response(200, {"item": board_pictures.public_row(doc)})
+                return _json_response(200, {"item": board_pictures.public_row(found)})
             if method == "DELETE":
                 board_pictures.remove(table, rest[1])
                 _audit(user_sub, "BOARD_PICTURE_REMOVE", rest[1], event)

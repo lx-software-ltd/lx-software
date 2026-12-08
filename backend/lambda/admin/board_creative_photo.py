@@ -324,7 +324,8 @@ def _prints(size: tuple[int, int], fields: dict[str, Any], images: dict[str, Ima
     words_top = words_bottom - sum(block.height for block, _ in blocks) - frame.px(18) * max(0, len(blocks) - 1)
     band = (frame.margin, top + frame.px(10), frame.width - frame.margin, words_top - frame.px(30))
     band_w, band_h = band[2] - band[0], max(frame.px(240), band[3] - band[1])
-    raw = fields.get("pictures") if isinstance(fields.get("pictures"), list) else []
+    given = fields.get("pictures")
+    raw: list[Any] = given if isinstance(given, list) else []
     edge = frame.px(20)
     for index, (ref, (cx, cy, share, angle)) in enumerate(zip(refs, _SPOTS[len(refs)], strict=True)):
         im = _picture(images, ref)

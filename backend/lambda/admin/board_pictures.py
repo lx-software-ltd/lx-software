@@ -77,7 +77,8 @@ def _record(body: dict[str, Any]) -> dict[str, Any]:
     shows = _text(body, "shows", 200)
     if not shows:
         raise PictureError("shows is required: one line on what the picture shows")
-    consent = body.get("consent") if isinstance(body.get("consent"), dict) else {}
+    given = body.get("consent")
+    consent: dict[str, Any] = given if isinstance(given, dict) else {}
     how = _text(consent, "how", 300)
     if not how:
         raise PictureError("consent.how is required: how the owner said the picture may be used")

@@ -95,7 +95,9 @@ def slide_problems(item: dict[str, Any], library: dict[str, dict[str, Any]] | No
         cut = fields.get("slice")
         if cut not in (None, "") and board_creative_photo.slice_of(cut) is None:
             problems.append(f'{label}slice is written "2/3": the second of three cuts of one picture')
-        for ref in refs if library is not None else []:
+        if library is None:
+            continue
+        for ref in refs:
             row = library.get(ref)
             if not row:
                 problems.append(f"{label}picture {ref[:40]} is not in the library. Use an id from the list")
