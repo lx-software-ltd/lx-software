@@ -110,6 +110,88 @@ class IgPublishTests(unittest.TestCase):
         self.assertEqual(graph.calls[1][0:2], ("GET", "create-1"))
         self.assertEqual((graph.calls[0][2].get("body") or {}).get("media_type"), "STORIES")
 
+    def test_a_carousel_makes_a_container_per_picture_then_one_post(self) -> None:
+        graph = ScriptedGraph(
+            [
+                {"id": "child-1"},
+                {"id": "child-2"},
+                {"id": "child-3"},
+                {"status_code": "FINISHED"},
+                {"status_code": "IN_PROGRESS"},
+                {"status_code": "FINISHED"},
+                {"status_code": "FINISHED"},
+                {"id": "parent-1"},
+                {"status_code": "FINISHED"},
+                {"id": "pub-1"},
+            ]
+        )
+        urls = [f"https://example.com/{n}.jpg" for n in (1, 2, 3)]
+        with patch("board_meta.graph", graph), patch("board_ig_publish.time.sleep"):
+            post_id = board_ig_publish.publish_images("ig-1", urls, "Three ideas")
+        self.assertEqual(post_id, "pub-1")
+        bodies = [c[2].get("body") for c in graph.calls if c[0:2] == ("POST", "ig-1/media")]
+        self.assertEqual(bodies[:3], [{"image_url": url, "is_carousel_item": True} for url in urls])
+        self.assertEqual(
+            bodies[3], {"media_type": "CAROUSEL", "children": "child-1,child-2,child-3", "caption": "Three ideas"}
+        )
+        publishes = [c[2].get("body") for c in graph.calls if c[1].endswith("/media_publish")]
+        self.assertEqual(publishes, [{"creation_id": "parent-1"}])
+        # The set is made only after every picture is ready.
+        self.assertEqual([c[1] for c in graph.calls][3:7], ["child-1", "child-2", "child-2", "child-3"])
+
+    def test_a_carousel_picture_that_fails_stops_the_post(self) -> None:
+        graph = ScriptedGraph([{"id": "child-1"}, {"id": "child-2"}, {"status_code": "FINISHED"}, {"status_code": "ERROR"}])
+        urls = ["https://example.com/1.jpg", "https://example.com/2.jpg"]
+        with patch("board_meta.graph", graph), patch("board_ig_publish.time.sleep"):
+            with self.assertRaises(board_meta.MetaError):
+                board_ig_publish.publish_ig_carousel("ig-1", urls, "Two ideas")
+        self.assertFalse(any(c[1].endswith("/media_publish") for c in graph.calls))
+        self.assertEqual(len([c for c in graph.calls if c[0:2] == ("POST", "ig-1/media")]), 2)
+
+    def test_a_carousel_out_of_time_never_publishes(self) -> None:
+        urls = [f"https://example.com/{n}.jpg" for n in (1, 2, 3)]
+        for calls_before_the_clock_runs_out in (0, 2, 3, 6):
+            with self.subTest(calls=calls_before_the_clock_runs_out):
+                made: list[tuple[str, str]] = []
+                kinds: list[str] = []
+
+                def graph(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+                    made.append((method, path))  # noqa: B023
+                    kinds.append(str((kwargs.get("body") or {}).get("media_type") or ""))  # noqa: B023
+                    return {"id": f"c-{len(made)}", "status_code": "FINISHED"}  # noqa: B023
+
+                def left() -> float:
+                    return 20.0 if len(made) < calls_before_the_clock_runs_out else 1.0  # noqa: B023
+
+                with (
+                    patch("board_meta.graph", graph),
+                    patch("board_ig_publish.board_deadline.seconds_left", left),
+                    patch("board_ig_publish.time.sleep"),
+                ):
+                    with self.assertRaises(board_meta.MetaError) as ctx:
+                        board_ig_publish.publish_ig_carousel("ig-1", urls, "Three ideas")
+                self.assertEqual(str(ctx.exception), board_ig_publish.CAROUSEL_OUT_OF_TIME)
+                self.assertFalse(any(path.endswith("/media_publish") for _method, path in made))
+                self.assertNotIn("CAROUSEL", kinds)
+
+    def test_a_carousel_takes_two_to_ten_pictures(self) -> None:
+        graph = ScriptedGraph([])
+        with patch("board_meta.graph", graph):
+            for count in (0, 1, 11):
+                with self.assertRaises(board_meta.MetaError):
+                    board_ig_publish.publish_ig_carousel("ig-1", ["https://example.com/a.jpg"] * count, "x")
+        self.assertEqual(graph.calls, [])
+
+    def test_one_picture_is_still_one_container(self) -> None:
+        graph = ScriptedGraph([{"id": "create-1"}, {"status_code": "FINISHED"}, {"id": "pub-1"}])
+        with patch("board_meta.graph", graph), patch("board_ig_publish.time.sleep"):
+            post_id = board_ig_publish.publish_images("ig-1", ["https://example.com/a.png"], "hi", story=True)
+        self.assertEqual(post_id, "pub-1")
+        self.assertEqual(
+            graph.calls[0][2].get("body"),
+            {"image_url": "https://example.com/a.png", "caption": "hi", "media_type": "STORIES"},
+        )
+
     def test_story_tool_uses_the_slow_budget(self) -> None:
         import board_tools
         from contract_constants import BOARD_TOOL_CALL_TIMEOUT_SLOW_SECONDS
