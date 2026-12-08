@@ -3,7 +3,7 @@
 **Owner**: the CMO, with the content-marketer and the market-analyst
 **Approver**: the founder
 **Window**: Monday 14 December 2026 to Tuesday 12 January 2027 (30 days)
-**Status**: Revised on Tuesday 8 December 2026 at about 15:15 HKT, after the founder's review. The first version staged nine text cards for week one. The founder called them boring and all the same, and she was right. They still wait in Approvals and should be rejected (§9). The posts are redrawn here around photographs. Nothing new is staged, and nothing is published. Settings, the brief, outreach, replies and boosts were not touched.
+**Status**: Revised on Tuesday 8 December 2026 at about 15:15 HKT, after the founder's review. The first version staged nine text cards for week one. The founder called them boring and all the same, and she was right. On her instruction they were withdrawn the same day at 15:23 HKT (§9). The posts are redrawn here around photographs. Nothing new is staged, and nothing is published. Settings, the brief, outreach, replies and boosts were not touched.
 
 This document sits on top of `2026-12-stanley-launch-campaign.md`
 ("Stanley First"). That plan decided the position, the voice and the
@@ -82,7 +82,8 @@ saved outreach sequence keeps its one ask.
 **The catch.** The board draws text cards and publishes one image at a
 time. It cannot place a photograph, publish a carousel or publish a
 Reel. Until it can, every post in this plan goes out by hand from the
-files attached to the pull request. §9 asks whether to build that.
+files attached to the pull request. The founder has asked for that to
+be built (§9).
 
 ## 2. How this fits the plans already written
 
@@ -337,8 +338,8 @@ does with it**. Keep it: carousel. Feel it: Reel. Use it today: story.
 
 **How it ships.** By hand, all of it, for now. The board renders text
 cards only, publishes one image a post, and has no way to take in a
-picture. The files are attached to the pull request. §9 asks whether
-the board should learn to do this.
+picture. The files are attached to the pull request. A separate change
+teaches the board to do this (§9).
 
 ### 4.2 Reels and longer video
 
@@ -956,13 +957,16 @@ numbers (§8 there) still stand.
 
 ## 9. What is staged, and decisions for the founder
 
-### 9.1 Still in Approvals from the first version
+### 9.1 Withdrawn from the first version
 
 Nine text cards were staged on 8 December 2026 at 12:16 HKT. They are
-the boring ones. They have not been changed or withdrawn. **Reject
-them**, or leave them: unanswered approvals lapse on Tuesday
-15 December at 12:16 HKT. The Monday card would go out at 07:30 on
-14 December only if approved.
+the boring ones. On the founder's instruction each approval was
+rejected on 8 December at 15:23 HKT, with a note saying why. The nine
+rows stay on the calendar as vetoed and cannot publish.
+
+The board drafts a lesson for the content seat from every rejection
+note. Nine drafts now wait, unconfirmed. They hold the note, not an
+instruction, and can be dismissed.
 
 | Slot (HKT) | Channel | Headline | Content id |
 | --- | --- | --- | --- |
@@ -977,20 +981,19 @@ them**, or leave them: unanswered approvals lapse on Tuesday
 | Sat 19 Dec 10:00 | instagram | Their class. Your coffee. | `e2497039e37245939f01d58f9690a08c` |
 
 The five approvals that were pending before this work were not
-touched. No picture post is staged: the board cannot hold one.
+touched. No picture post is staged: the board cannot hold one yet.
 
 ### 9.2 Decisions
 
-1. **The nine text cards.** Reject them in Approvals, or say the word
-   and they are withdrawn.
-2. **The ninth square.** Post the Turtle Cove panorama this week, by
-   hand.
-3. **How picture posts ship.** By hand from the files, every week. Or
-   the board learns three things: to place a photograph on a card, to
-   publish a carousel, and to take in a picture with the owner's yes
-   recorded (launch plan §11, items 4 and 11). That is a change to the
-   board's code, with its own plan, tests and release. Reels would
-   still go out by hand.
+1. **The nine text cards.** Decided on 8 December: withdrawn.
+2. **The ninth square.** Decided on 8 December: the founder posts the
+   Turtle Cove panorama this week, by hand.
+3. **How picture posts ship.** Decided on 8 December: the board learns
+   three things, to place a photograph on a card, to publish a
+   carousel, and to take in a picture with the owner's yes recorded
+   (launch plan §11, items 4 and 11). That is a separate change to the
+   board's code, with its own plan, tests and release by the founder.
+   Until it is released, posts go out by hand. Reels stay by hand.
 4. **The pictures.** Confirm the seven place photographs are ours.
    Get a yes from the five venues and organisers named under week one.
    Confirm with the pottery studio that the hands are an adult's.
