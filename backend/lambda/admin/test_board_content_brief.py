@@ -122,6 +122,24 @@ class CheckTests(BoardTestCase):
             with self.subTest(path=path):
                 self.assertIn("not a page", _problems(_with(linkPath=path)))
 
+    def test_a_site_url_in_copy_must_match_the_language(self) -> None:
+        zh = "https://siutindei.com/zh-HK/search?neighbourhood=southern-stanley"
+        en = "https://siutindei.com/en/search?neighbourhood=southern-stanley"
+        self.assertIn("Chinese site", _problems(_with(copyEn=f"All on Siu Tin Dei: {zh}")))
+        self.assertIn("English site", _problems(_with(copyZh=f"全部喺 Siu Tin Dei 搵到：{en}")))
+        self.assertEqual(
+            _problems(_with(copyEn=f"All on Siu Tin Dei: {en}", copyZh=f"全部喺 Siu Tin Dei 搵到：{zh}")),
+            "",
+        )
+        self.assertEqual(_problems(_with(copyEn="Find it on siutindei.com")), "")
+        channel = _with(
+            channel="assisted_whatsapp_channel",
+            copyEn=f"All on Siu Tin Dei: {zh}",
+            copyZh=f"全部喺 Siu Tin Dei 搵到：{zh}",
+            fields={},
+        )
+        self.assertIn("Chinese site", _problems(channel))
+
     def test_a_card_needs_a_headline_short_enough_to_read(self) -> None:
         self.assertIn("fields.title is the headline", _problems(_with(fields={"title": ""})))
         self.assertIn("Keep it to 70", _problems(_with(fields={"title": "word " * 20})))
@@ -297,6 +315,8 @@ class PlanTests(BoardTestCase):
         self.assertIn("\nVoice: A Stanley parent writing to neighbours.\n", brief)
         self.assertIn("assisted_whatsapp_channel", brief)
         self.assertIn("Thursday 20:00", brief)
+        self.assertIn("copyZh uses /zh-HK", brief)
+        self.assertIn("copyEn uses /en", brief)
 
     def test_the_whatsapp_channel_stays_on_when_settings_omit_it(self) -> None:
         settings = {"boundaries": {"content": {"assistedChannels": ["assisted_xiaohongshu", "assisted_fb_group"]}}}

@@ -1376,6 +1376,7 @@ the seat can fix it in the same task. The checks are deterministic:
 | Script | A character is Simplified-only (in GB2312 and not in Big5-HKSCS), or Stanley is written 斯坦利. |
 | Product claims | The copy says families can book, sign up, or use an app. The site is a directory. |
 | Link | `linkPath` is not a path on the product site (`/activities`, `/activity`, `/search`, `/about`, with an optional locale). |
+| Copy locale | `copyEn` contains a `siutindei.com` URL on `/zh-HK`, or `copyZh` contains one on `/en`. |
 | Headline | A social item has no `fields.title`, the title is over 70 characters, or `fields.titleZh` is over 26. |
 | Grounding | A `spotlight`, `photo` or `prints` card, as the item or as a carousel slide, does not name a catalog listing in `fields.listing`, or any card names a listing that is not on the site. A `prints` card may name several as a list. Skipped while the catalog is empty. |
 | Repeats | The same channel carried the same headline in the last 14 days, or earlier in the same plan. |

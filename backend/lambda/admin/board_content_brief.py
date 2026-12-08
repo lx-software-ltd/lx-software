@@ -27,6 +27,28 @@ _INDEX_ROOTS = ("activities", "activity", "search", "about", "areas", "guides", 
 _GUIDE_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _QUERY = re.compile(r"^[\w\-=&%.,]*$")
 _TAIL = re.compile(r"[\w\-/]+")
+_SITE_URL = re.compile(r"https?://(?:www\.)?siutindei\.com(/[^\s)\]>'\"，。]*)?", re.I)
+
+
+def _site_url_locale(path: str) -> str:
+    """``en``, ``zh-HK``, or empty when the URL has no locale prefix."""
+    if path.startswith("/zh-HK"):
+        return "zh-HK"
+    if path == "/en" or path.startswith("/en/") or path.startswith("/en?"):
+        return "en"
+    return ""
+
+
+def _copy_locale_problems(item: dict[str, Any]) -> list[str]:
+    """A site URL inside copy must use the locale of that language."""
+    problems: list[str] = []
+    for text, wrong, reason in (
+        (str(item.get("copyEn") or ""), "zh-HK", "English copy links to the Chinese site"),
+        (str(item.get("copyZh") or ""), "en", "Chinese copy links to the English site"),
+    ):
+        if any(_site_url_locale(match.group(1) or "/") == wrong for match in _SITE_URL.finditer(text)):
+            problems.append(reason)
+    return problems
 
 
 def site_path_ok(link: str) -> bool:
@@ -208,7 +230,8 @@ def plan_brief(cfg: dict[str, Any], settings: dict[str, Any], *, photos: bool = 
         f"{board_content_pause.social_sentence(cfg)}\n"
         "One more item, not counted above: channel assisted_whatsapp_channel, Thursday 20:00 HKT. "
         "copyZh then copyEn, each under 400 characters: the Thursday List, four places from the list, "
-        "one linkPath, no hashtags. The founder posts it by hand on the WhatsApp Channel.\n"
+        "no hashtags. A siutindei.com URL in copyZh uses /zh-HK; the same page in copyEn uses /en. "
+        "The founder posts it by hand on the WhatsApp Channel.\n"
         f"{voice_line}"
         f"Neighbourhoods (fields.area): {_area_line(settings)}.\n"
         "The card is the post. fields draw it:\n"
@@ -355,6 +378,7 @@ def check_item(
     link = str(item.get("linkPath") or "")
     if link and not site_path_ok(link):
         problems.append(f"linkPath {link[:60]} is not a page on the site")
+    problems.extend(_copy_locale_problems(item))
     if channel not in SOCIAL:
         return problems
     title = str(fields.get("title") or "").replace("*", "").strip()
