@@ -389,3 +389,76 @@ describe("LinkedIn draft image upload", () => {
     expect(screen.getByText("Uploading…")).toBeInTheDocument();
   });
 });
+
+function expectAfter(earlier: Node, later: Node) {
+  expect(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0);
+}
+
+describe("LinkedIn preview first comment", () => {
+  afterEach(() => {
+    draftItems.current = null;
+  });
+
+  it("places a stored first comment under the picture", () => {
+    draftItems.current = [
+      { ...SAMPLE_LINKEDIN_POSTS[0], firstComment: "The path back is in the ticket." },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+    const preview = screen.getByLabelText("Post preview");
+    const gallery = preview.querySelector(".linkedin-draft-gallery");
+    const text = within(preview).getByText("A rollback is a design decision.");
+    const comment = within(preview).getByText("First comment: The path back is in the ticket.");
+    expect(gallery).not.toBeNull();
+    expectAfter(text, gallery as Node);
+    expectAfter(gallery as Node, comment);
+  });
+
+  it("places a stored first comment under the video", () => {
+    draftItems.current = [
+      {
+        ...SAMPLE_LINKEDIN_POSTS[0],
+        firstComment: "The clip is 12 seconds.",
+        image: { contentType: "video/mp4", status: "ready", caption: "The lift doors" },
+      },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+    const preview = screen.getByLabelText("Post preview");
+    const gallery = preview.querySelector(".linkedin-draft-gallery");
+    const comment = within(preview).getByText("First comment: The clip is 12 seconds.");
+    expect(gallery).not.toBeNull();
+    expectAfter(gallery as Node, comment);
+  });
+
+  it("places a typed first comment under several pictures", async () => {
+    const user = userEvent.setup();
+    draftItems.current = [
+      {
+        ...SAMPLE_LINKEDIN_POSTS[0],
+        media: [{ mediaId: "med_000000000002", contentType: "image/jpeg", caption: "" }],
+      },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+    await user.type(screen.getByLabelText("First comment"), "Both frames.");
+    const preview = screen.getByLabelText("Post preview");
+    const collage = within(preview).getByRole("group", { name: "Post pictures" });
+    const comment = within(preview).getByText("First comment: Both frames.");
+    expectAfter(collage, comment);
+  });
+
+  it("hides the comment line when the first comment is empty", () => {
+    renderDrafts("/?linkedin-post=li_hook");
+    expect(within(screen.getByLabelText("Post preview")).queryByText(/^First comment:/)).toBeNull();
+  });
+
+  it("keeps a first comment under the text when there is no media", () => {
+    draftItems.current = [
+      { ...SAMPLE_LINKEDIN_POSTS[0], firstComment: "No picture on this one.", image: undefined },
+    ];
+    renderDrafts("/?linkedin-post=li_hook");
+    const preview = screen.getByLabelText("Post preview");
+    const text = within(preview).getByText("A rollback is a design decision.");
+    const comment = within(preview).getByText("First comment: No picture on this one.");
+    expect(preview.querySelector(".linkedin-draft-gallery")).toBeNull();
+    expectAfter(text, comment);
+  });
+});
