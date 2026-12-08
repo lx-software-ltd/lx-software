@@ -44,6 +44,8 @@ def _added_line_summaries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not isinstance(line, dict):
             continue
         gross = line.get("grossAmount")
+        if gross is None or isinstance(gross, bool) or not isinstance(gross, (int, float, str)):
+            continue
         try:
             amount = float(gross)
         except (TypeError, ValueError):
