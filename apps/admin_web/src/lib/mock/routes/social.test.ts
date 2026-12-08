@@ -31,6 +31,15 @@ describe("mock founder gate for posts", () => {
     expect(creative.url.startsWith("data:image/svg+xml")).toBe(true);
   });
 
+  it("lists a carousel with one picture for every slide", async () => {
+    const { approvals } = await getJson<{ approvals: BoardApproval[] }>(`${BOARD}/approvals`);
+    const carousel = approvals.find((row) => row.approvalId === "appr-social-carousel");
+    expect(carousel?.preview).toMatchObject({ kind: "social", carousel: true, creativeCount: 5 });
+    expect((await contentItem("cnt-social-carousel"))?.slides).toHaveLength(5);
+    const last = await getJson<{ url: string }>(`${BOARD}/content/cnt-social-carousel/creative/4`);
+    expect(decodeURIComponent(last.url)).toContain("How to get there");
+  });
+
   it("schedules a post approved before its slot and lists it as an approved hold", async () => {
     const res = await post(`${BOARD}/approvals/appr-social-feed/approve`, { note: "" });
     const { approval } = (await res.json()) as { approval: BoardApproval };

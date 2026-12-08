@@ -193,6 +193,7 @@ export function ContentDrawer({
   const [creativeFailed, setCreativeFailed] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const hasCreative = (item.creativeKeys?.length ?? 0) > 0;
+  const slideCount = item.channel === "instagram" ? (item.slides?.length ?? 0) : 0;
   useEffect(() => {
     if (!hasCreative) {
       return;
@@ -228,6 +229,11 @@ export function ContentDrawer({
       {item.lastError ? <p className="small text-danger mb-2">{item.lastError}</p> : null}
       {picture.kind === "image" ? (
         <img src={picture.src} alt="Creative preview" className="img-fluid rounded mb-2 d-block" style={{ maxWidth: 240 }} />
+      ) : null}
+      {slideCount > 1 ? (
+        <p className="small mb-2">
+          A carousel of {slideCount} slides. This is the first; Approvals shows every slide in order.
+        </p>
       ) : null}
       {picture.kind === "link" ? (
         <a href={picture.href} target="_blank" rel="noopener noreferrer" className="small d-inline-block mb-2">

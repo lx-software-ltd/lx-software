@@ -20,6 +20,28 @@ function seed(contentId: string, channel: string, slotAt: string, pillar: string
   };
 }
 
+const CAROUSEL_SLIDES = [
+  { template: "photo", fields: { picture: "9f3c1a2b7d", slice: "1/3", title: "Low tide at the cove", kicker: "Sunday walk" } },
+  { template: "photo", fields: { picture: "9f3c1a2b7d", slice: "2/3" } },
+  { template: "photo", fields: { picture: "9f3c1a2b7d", slice: "3/3", ticket: "20 min", ticketNote: "from the plaza" } },
+  { template: "prints", fields: { pictures: ["41d0c7e9aa", "c2b85f0e13"], title: "What to bring" } },
+  { template: "guide", fields: { title: "How to get there", points: ["Bus 6 to the plaza", "Steps by the temple"] } },
+] as const;
+
+const CAROUSEL: BoardContentItem = {
+  ...seed(
+    "cnt-social-carousel",
+    "instagram",
+    new Date(NOW + 30 * HOUR_MS).toISOString(),
+    "neighbourhood",
+    "A Sunday walk to the cove at low tide: twenty minutes from the plaza, flat enough for a scooter.",
+    "星期日退潮去小灣走走：由廣場步行二十分鐘，路平，踩滑板車都得。",
+  ),
+  template: "photo",
+  slides: CAROUSEL_SLIDES,
+  creativeKeys: CAROUSEL_SLIDES.map((_, index) => `${index}.jpg`),
+};
+
 const SEEDS: readonly BoardContentItem[] = [
   seed(
     "cnt-social-feed",
@@ -37,7 +59,12 @@ const SEEDS: readonly BoardContentItem[] = [
     "Sailing taster for ages 7 to 12 at Stanley Main Beach.",
     "赤柱正灘帆船體驗，適合七至十二歲。",
   ),
+  CAROUSEL,
 ];
+
+function isCarousel(item: BoardContentItem | undefined): boolean {
+  return item?.channel === "instagram" && (item.slides?.length ?? 0) > 1;
+}
 
 function captionOf(item: BoardContentItem): string {
   if (item.channel === "instagram_story") return "";
@@ -57,6 +84,7 @@ function previewOf(item: BoardContentItem): BoardSocialPreview {
     template: item.template ?? "spotlight",
     linkPath: "/en/activities",
     creativeCount: item.creativeKeys?.length ?? 1,
+    carousel: isCarousel(item),
   };
 }
 
@@ -85,7 +113,7 @@ function approvalIdOf(item: BoardContentItem): string {
   return item.contentId.replace(/^cnt-/, "appr-");
 }
 
-/** Two posts waiting for the owner: one ahead of its slot, one whose slot has passed. */
+/** Posts waiting for the owner: two ahead of their slot, one a carousel, and one whose slot has passed. */
 export const socialApprovalsFixture: BoardApproval[] = SEEDS.map((item) => socialApproval(item, approvalIdOf(item), CREATED_AT));
 
 export const socialContentFixture: BoardContentItem[] = [
@@ -110,8 +138,9 @@ function escapeXml(text: string): string {
 
 /** A stand-in picture so the approval card shows something without the assets bucket. */
 export function mockCreativeUrl(item: BoardContentItem | undefined, index: number): string {
-  const height = item?.channel === "instagram_story" ? 1920 : 1080;
-  const text = (index === 1 ? item?.copyZh : item?.copyEn) || item?.copyZh || "Siu Tin Dei";
+  const height = item?.channel === "instagram_story" ? 1920 : isCarousel(item) ? 1350 : 1080;
+  const slideTitle = isCarousel(item) ? String(item?.slides?.[index]?.fields?.title ?? `Slide ${index + 1}`) : "";
+  const text = slideTitle || (index === 1 ? item?.copyZh : item?.copyEn) || item?.copyZh || "Siu Tin Dei";
   const label = text.length > 34 ? `${text.slice(0, 33)}…` : text;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 ${height}">` +

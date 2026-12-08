@@ -140,6 +140,21 @@ describe("ContentDrawer picture", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("says a carousel has more slides than the one shown", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ dataUrl: "data:image/jpeg;base64,YQ==" });
+    const slides = [{ template: "photo" }, { template: "photo" }, { template: "guide" }];
+    renderDrawer({ ...withPicture, channel: "instagram", slides, creativeKeys: ["0.jpg", "1.jpg", "2.jpg"] });
+    expect(await screen.findByAltText("Creative preview")).toBeInTheDocument();
+    expect(screen.getByText(/A carousel of 3 slides/)).toBeInTheDocument();
+  });
+
+  it("does not call a single card a carousel", async () => {
+    vi.mocked(adminFetchJson).mockResolvedValue({ dataUrl: "data:image/png;base64,YQ==" });
+    renderDrawer({ ...withPicture, channel: "instagram" });
+    expect(await screen.findByAltText("Creative preview")).toBeInTheDocument();
+    expect(screen.queryByText(/A carousel of/)).toBeNull();
+  });
+
   it("says when the stored picture could not be read", async () => {
     vi.mocked(adminFetchJson).mockResolvedValue({ error: "The picture could not be loaded." });
     renderDrawer(withPicture);

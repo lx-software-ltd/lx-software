@@ -90,6 +90,26 @@ describe("a Facebook or Instagram post in Approvals", () => {
     expect(screen.queryByText("contentId")).not.toBeInTheDocument();
   });
 
+  it("shows every slide of a carousel in order and says all of them are posted", async () => {
+    renderApprovals(approval(preview({ carousel: true, creativeCount: 6, template: "photo" })));
+
+    for (const slide of [1, 2, 3, 4, 5, 6]) {
+      expect(await screen.findByAltText(`Instagram post slide ${slide} of 6`)).toBeInTheDocument();
+    }
+    const order = screen.getAllByRole("img").map((img) => img.getAttribute("alt"));
+    expect(order).toEqual([1, 2, 3, 4, 5, 6].map((slide) => `Instagram post slide ${slide} of 6`));
+    expect(screen.getByText("All 6 pictures are posted as one carousel, in this order.")).toBeInTheDocument();
+    expect(screen.queryByText(/Only the first picture is posted/)).not.toBeInTheDocument();
+  });
+
+  it("does not call two language cards a carousel", async () => {
+    renderApprovals(approval(preview({ creativeCount: 6 })));
+
+    expect(await screen.findByAltText("Instagram post picture 4 of 4")).toBeInTheDocument();
+    expect(screen.queryByText(/posted as one carousel/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Only the first picture is posted/)).toBeInTheDocument();
+  });
+
   it("says approving schedules a post whose slot is still ahead", () => {
     renderApprovals(approval(preview()));
 
