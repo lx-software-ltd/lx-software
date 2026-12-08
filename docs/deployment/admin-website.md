@@ -1242,9 +1242,13 @@ organisations.
    "Connected", and warns when Meta says the number is not on the Business
    app. Then choose **Import history**, confirm, and accept history
    sharing on the phone. A failed step can be retried; a finished import
-   is refused. Do not use Meta's "add phone number" flow: that moves the
-   number off the WhatsApp Business app. Message photos and files are
-   deleted after 90 days.
+   is refused. The console does not keep the history error on the page.
+   If Meta answers that the API is only for a WhatsApp Business app number
+   onboarded onto the Business Platform, offboard the number and connect it
+   again. Retrying the same connection does not clear that refusal. Do not
+   use Meta's "add phone number" flow:
+   that moves the number off the WhatsApp Business app. Message photos and
+   files are deleted after 90 days.
 
 ### Board stores (App Store Connect + Google Play)
 

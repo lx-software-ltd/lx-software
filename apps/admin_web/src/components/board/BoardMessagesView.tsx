@@ -24,6 +24,22 @@ const CHANNEL_LABELS: Record<string, string> = {
   instagram: "Instagram",
 };
 
+const CHANNEL_ICONS: Record<string, string> = {
+  whatsapp: "bi-whatsapp",
+  page: "bi-facebook",
+  instagram: "bi-instagram",
+};
+
+function ChannelName({ channel, label }: { readonly channel: string; readonly label?: string }) {
+  const icon = CHANNEL_ICONS[channel];
+  return (
+    <>
+      {icon ? <i className={`bi ${icon} me-1`} aria-hidden="true" /> : null}
+      {label ?? channelLabel(channel)}
+    </>
+  );
+}
+
 function channelLabel(channel: string): string {
   return CHANNEL_LABELS[channel] ?? channel;
 }
@@ -50,15 +66,16 @@ export function BoardMessagesView({ errorText }: { readonly errorText: (err: unk
         <div className="card-body">
           <div className="row g-3">
             <div className="col-12 col-lg-5">
-              <div className="btn-group btn-group-sm mb-2" role="group" aria-label="Channel">
+              <div className="d-flex flex-wrap gap-1 mb-2 board-mailbox-chips" role="group" aria-label="Channel">
                 {CHANNELS.map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    className={`btn ${channel === item.id ? "btn-primary" : "btn-outline-secondary"}`}
+                    className={`btn btn-sm ${channel === item.id ? "btn-secondary" : "btn-outline-secondary"}`}
+                    aria-pressed={channel === item.id}
                     onClick={() => setChannel(item.id)}
                   >
-                    {item.label}
+                    <ChannelName channel={item.id} label={item.label} />
                   </button>
                 ))}
               </div>
@@ -78,7 +95,9 @@ export function BoardMessagesView({ errorText }: { readonly errorText: (err: unk
                   >
                     <div className="d-flex justify-content-between gap-2">
                       <span className="fw-semibold">{threadTitle(item)}</span>
-                      <span className="small">{channelLabel(item.channel)}</span>
+                      <span className="small text-nowrap">
+                        <ChannelName channel={item.channel} />
+                      </span>
                     </div>
                     <div className="small text-truncate">{item.lastText || "(no text)"}</div>
                     {item.unread ? <span className="badge text-bg-primary">unread</span> : null}
