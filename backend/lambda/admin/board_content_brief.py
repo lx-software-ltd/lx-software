@@ -181,7 +181,17 @@ def _area_line(settings: dict[str, Any]) -> str:
     return "; ".join(parts) or "none set: write for Hong Kong families"
 
 
-def plan_brief(cfg: dict[str, Any], settings: dict[str, Any]) -> str:
+_PHOTO_BRIEF = (
+    "\nPhoto cards use library pictures only (listed below), by id. photo: fields.picture fills the card. "
+    "prints: fields.pictures, 1-4 ids laid on a colour. Both take fields.ticket and fields.ticketNote (the day, "
+    "the time, the price) and fields.focus [x, y] from 0 to 1. An instagram item may carry slides: 2-6 "
+    "{template, fields}, posted as one carousel; fields.title still names the post. Where a picture fits the "
+    "place, use it and not a text card."
+)
+
+
+def plan_brief(cfg: dict[str, Any], settings: dict[str, Any], *, photos: bool = False) -> str:
+    """``photos`` adds the photo templates. It is off while the library is empty."""
     stickers = ", ".join(board_creative_kit.sticker_names())
     voice = " ".join(str(cfg.get("voice") or "").split())[:VOICE_MAX]
     voice_line = f"Voice: {voice}\n" if voice else ""
@@ -210,17 +220,44 @@ def plan_brief(cfg: dict[str, Any], settings: dict[str, Any]) -> str:
         "free directory: it has no app, takes no bookings and has no sign-up. Traditional Chinese only. Stanley is "
         "赤柱. No photos of children. linkPath is a neighbourhood link above, /en/activities, /en/about, or the "
         "/zh-HK twin. An item that breaks a rule comes back with the reason: fix it and stage it again."
+    ) + (_PHOTO_BRIEF if photos else "")
+
+
+def picture_lines(table: Any, *, week: str, budget: int = 520) -> str:
+    """Library pictures the seat may name, in an order that changes every week."""
+    import board_content_render
+    import board_pictures
+
+    rows = sorted(
+        board_pictures.list_pictures(table),
+        key=lambda row: hashlib.sha256(f"{week}:{row.get('pictureId')}".encode()).hexdigest(),
     )
+    lines: list[str] = []
+    used = 0
+    for row in rows:
+        small = min(int(row.get("width") or 0), int(row.get("height") or 0)) < board_content_render.PHOTO_MIN_SIDE
+        parts = [str(row.get("pictureId") or ""), str(row.get("place") or ""), str(row.get("shows") or "")[:70]]
+        line = "- " + " | ".join(part for part in parts if part) + (" | prints only" if small else "")
+        if used + len(line) + 1 > budget:
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join(lines)
 
 
-def plan_context(table: Any, settings: dict[str, Any], *, budget: int) -> str:
-    """Real listings first, then the evidence that fits in ``budget`` characters."""
+def plan_context(table: Any, settings: dict[str, Any], *, budget: int, pictures: str = "") -> str:
+    """Real listings first, then the library pictures, then the evidence that fits in ``budget`` characters."""
     chunks: list[str] = []
     rows = listings(table, settings)
+    picture_chunk = f"Pictures in the library (id | place | what it shows):\n{pictures}" if pictures else ""
     if rows:
         week = board_hk.as_hkt(datetime.now(timezone.utc)).strftime("%G-W%V")
         head = f"Listings on the site ({len(rows)} in focus, name | Chinese name | category | where):\n"
-        chunks.append(head + _listing_lines(rows, week=week, budget=min(1900, budget - len(head))))
+        # The pictures keep their room: a long catalog does not push them out of the brief.
+        room = budget - len(head) - (len(picture_chunk) + 2 if picture_chunk else 0)
+        chunks.append(head + _listing_lines(rows, week=week, budget=min(1900, room)))
+    if picture_chunk:
+        chunks.append(picture_chunk)
     perf = [
         {
             "channel": row.get("channel"),
@@ -251,8 +288,9 @@ def plan_context(table: Any, settings: dict[str, Any], *, budget: int) -> str:
 
 
 def full_brief(table: Any, settings: dict[str, Any], cfg: dict[str, Any]) -> str:
-    brief = plan_brief(cfg, settings)
-    context = plan_context(table, settings, budget=BRIEF_MAX - len(brief) - 2)
+    pictures = picture_lines(table, week=board_hk.as_hkt(datetime.now(timezone.utc)).strftime("%G-W%V"))
+    brief = plan_brief(cfg, settings, photos=bool(pictures))
+    context = plan_context(table, settings, budget=BRIEF_MAX - len(brief) - 2, pictures=pictures)
     return f"{brief}\n\n{context}"[:BRIEF_MAX] if context else brief[:BRIEF_MAX]
 
 
@@ -276,16 +314,29 @@ def recent_headlines(table: Any, *, days: int = REPEAT_DAYS) -> set[tuple[str, s
     return seen
 
 
-def check_item(item: dict[str, Any], *, known: set[str], seen: set[tuple[str, str]]) -> list[str]:
+def check_item(
+    item: dict[str, Any],
+    *,
+    known: set[str],
+    seen: set[tuple[str, str]],
+    pictures: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
     """Why an item may not become a card. Empty when it may.
 
     ``known`` holds the catalog listing names. ``seen`` holds the channel and
-    headline pairs already used; an accepted item is added to it.
+    headline pairs already used; an accepted item is added to it. ``pictures``
+    is the library by id; when it is None the library is not consulted.
     """
+    import board_content_render
+
     problems: list[str] = []
     channel = str(item.get("channel") or "")
     fields = normalise_fields(item.get("fields"))
-    text = " ".join(_strings({key: item.get(key) for key in ("copyEn", "copyZh", "hashtags")}) + _strings(fields))
+    slides = [normalise_fields(slide["fields"]) for slide in board_content_render.coerce_slides(item.get("slides"))]
+    # Every slide is posted, so every slide's words are held to the same rules as the caption.
+    text = " ".join(
+        _strings({key: item.get(key) for key in ("copyEn", "copyZh", "hashtags")}) + _strings(fields) + _strings(slides)
+    )
     simplified = simplified_characters(text)
     if simplified:
         problems.append(f"Traditional Chinese only. These are Simplified: {simplified[:20]}")
@@ -308,6 +359,12 @@ def check_item(item: dict[str, Any], *, known: set[str], seen: set[tuple[str, st
         problems.append(f"fields.title is {len(title)} characters. Keep it to {TITLE_MAX}")
     if len(str(fields.get("titleZh") or "").replace("*", "").replace(" ", "")) > TITLE_ZH_MAX:
         problems.append(f"fields.titleZh is too long. Keep it to {TITLE_ZH_MAX} characters")
+    for index, slide in enumerate(slides, start=1):
+        if len(str(slide.get("title") or "").replace("*", "").strip()) > TITLE_MAX:
+            problems.append(f"slide {index}: title is too long. Keep it to {TITLE_MAX} characters")
+        if len(str(slide.get("titleZh") or "").replace("*", "").replace(" ", "")) > TITLE_ZH_MAX:
+            problems.append(f"slide {index}: titleZh is too long. Keep it to {TITLE_ZH_MAX} characters")
+    problems.extend(board_content_render.slide_problems(item, pictures))
     if str(item.get("template") or "spotlight") == "spotlight" and known:
         named = _key(fields.get("listing"))
         if not named:
@@ -333,12 +390,17 @@ def screen(
     table: Any, settings: dict[str, Any], items: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Split items into those that may become cards and those sent back with reasons."""
+    import board_content_render
+    import board_pictures
+
     known = known_names(table, settings)
     seen = recent_headlines(table)
+    named = any(board_content_render.picture_ids(item) for item in items)
+    pictures = board_pictures.library(table) if named else {}
     kept: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     for item in items:
-        problems = check_item(item, known=known, seen=seen)
+        problems = check_item(item, known=known, seen=seen, pictures=pictures)
         if problems:
             rejected.append({"slotAt": item.get("slotAt"), "channel": item.get("channel"), "problems": problems})
         else:
@@ -368,7 +430,7 @@ def card_fields(doc: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]
     if area:
         fields["area"] = area["name"]
         fields.setdefault("areaZh", area.get("nameZh") or "")
-    if not fields.get("theme") and str(doc.get("template") or "spotlight") == "spotlight":
+    if not fields.get("theme") and str(doc.get("template") or "spotlight") in ("spotlight", "prints"):
         # One colour per day, so neighbouring posts on the grid differ.
         try:
             day = board_hk.as_hkt(board_hk.parse_iso(str(doc.get("slotAt") or ""))).toordinal()
