@@ -10,6 +10,7 @@ the worker cannot post after the tool runner has already given up.
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from typing import Any
 
@@ -26,6 +27,9 @@ MAX_UNBOUND_POLLS = 9
 # Instagram's own limit. The calendar allows fewer: see board_content_render.SLIDES_MAX.
 CAROUSEL_MAX = 10
 CAROUSEL_OUT_OF_TIME = "Instagram carousel stopped before publishing: out of time"
+# After its pictures a carousel still makes its own container, waits on it and
+# publishes: two calls and a status read where a single post has one call.
+CAROUSEL_RESERVE_SECONDS = 9.0
 AMBIGUOUS = "ambiguous"
 AMBIGUOUS_ERROR = "Instagram may already have this post"
 _UNCERTAIN_STATUSES = ("failed", "scheduled", "creative", "drafted")
@@ -50,6 +54,11 @@ def _past_deadline() -> bool:
 def _stop_for_reserve() -> bool:
     left = board_deadline.seconds_left()
     return left is not None and left <= PUBLISH_RESERVE_SECONDS
+
+
+def _carousel_out_of_time() -> bool:
+    left = board_deadline.seconds_left()
+    return left is not None and left <= CAROUSEL_RESERVE_SECONDS
 
 
 def _can_retry() -> bool:
@@ -148,14 +157,19 @@ def publish_ig_carousel(ig_user_id: str, image_urls: list[str], caption: str) ->
     if not 2 <= len(image_urls) <= CAROUSEL_MAX:
         raise board_meta.MetaError(f"an Instagram carousel takes 2 to {CAROUSEL_MAX} pictures")
     budget = _PollBudget()
-    children: list[str] = []
-    for url in image_urls:
-        if _stop_for_reserve():
-            raise board_meta.MetaError(CAROUSEL_OUT_OF_TIME)
-        children.append(_create(ig_user_id, {"image_url": url, "is_carousel_item": True}))
+    if _carousel_out_of_time():
+        raise board_meta.MetaError(CAROUSEL_OUT_OF_TIME)
+    # One request per picture, made together so six slides cost about one
+    # round trip. Each worker keeps the op's deadline.
+    with ThreadPoolExecutor(max_workers=len(image_urls)) as pool:
+        made = [
+            pool.submit(board_deadline.bind_context(_create), ig_user_id, {"image_url": url, "is_carousel_item": True})
+            for url in image_urls
+        ]
+        children = [future.result() for future in made]
     for child in children:
         wait_ig_container(child, budget)
-    if _stop_for_reserve():
+    if _carousel_out_of_time():
         raise board_meta.MetaError(CAROUSEL_OUT_OF_TIME)
     body = {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption}
     return _publish_when_ready(ig_user_id, _create(ig_user_id, body), budget)
