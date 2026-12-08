@@ -200,6 +200,7 @@ listings; `expiresAt` drives TTL where noted.
 | `prospects#{id}`, `prospectkey#{dedupeKey}`, `suppress#{digest}`, `sequence#{type}`, `outreachday#{date}` | `META` / `STATE` | Outreach pipeline | none / 400 d |
 | `watch#{id}` (+ `PAGE#{urlDigest}`), `changes#{date}#{id}` | `META` | Watchlist, per-URL hashes, change notes | none / 90 d |
 | `content#{id}` | `META` | Content calendar item | 180 d |
+| `picture#{id}` | `META` | Picture library entry: owner, what it shows, consent, size | none |
 | `calendar` | `ITEM#{itemId}` | Founder's calendar activity. The seed marker is `calendar-seed` / `STATE` | — |
 | `newsletter#sub#{list}#{digest}`, newsletter issues | `META` | Subscribers, issues | — |
 | `dutymark#…` | `STATE` | Last run per seat duty | — |
@@ -208,7 +209,8 @@ Assets bucket prefixes: `board/siuTinDei/meetings/{id}/` (oversized
 transcripts), `board/{BOARD_KEY}/staff/{taskId}/` (scratchpad and
 deliverable; unit tests fall back to memory when `ASSETS_BUCKET_NAME` is
 unset),
-`intel/{watchId}/`, `content/{contentId}/{n}.png`, `invoices/`.
+`intel/{watchId}/`, `content/{contentId}/{n}.png` or `.jpg`,
+`pictures/{pictureId}.jpg`, `invoices/`.
 
 ## 5. Tools
 
@@ -1063,7 +1065,8 @@ not part of the gate and keep their own rules.
 - The Approval shows the post as it would go out: the pictures, the
   caption, the channel the item is posted to and the slot. The preview
   carries a digest of the channel, pillar, copy, hashtags, template,
-  card fields and link path.
+  card fields and link path, and of the slides when the item has any. A
+  carousel shows every slide in order and says that all are posted.
 - Approving before the slot creates a hold at `slotAt` stamped
   `approvedBy`. Approving within two minutes of the slot, or after it,
   publishes at once. `validate_publish` still refuses a slot more than
@@ -1335,7 +1338,7 @@ box matches a partial district or neighbourhood name, so Sou lists Southern
 and Stanley lists that neighbourhood. The staff list takes the full district
 name. A stored neighbourhood is shown only when it still belongs to that district.
 
-### 10.3 Content (`board_content.py`, `board_content_brief.py`, `board_creative.py`)
+### 10.3 Content (`board_content.py`, `board_content_brief.py`, `board_content_render.py`, `board_creative.py`, `board_creative_photo.py`, `board_pictures.py`)
 
 Sunday 18:00 HKT (`…-board-content-plan`) a `senior` `content-marketer`
 task plans the week from `boundaries.content` (pillars, voice, per-week
@@ -1376,6 +1379,8 @@ the seat can fix it in the same task. The checks are deterministic:
 | Headline | A social item has no `fields.title`, the title is over 70 characters, or `fields.titleZh` is over 26. |
 | Grounding | A `spotlight` item does not name a catalog listing in `fields.listing`. Skipped while the catalog is empty. |
 | Repeats | The same channel carried the same headline in the last 14 days, or earlier in the same plan. |
+| Slides | The item is not an Instagram feed item, has fewer than 2 or more than 6 slides, a slide's template is unknown, or a slide's text fails the script, claim or headline checks. |
+| Pictures | A `photo` or `prints` card names no picture, names one that is not in the library, or fills a card with a picture under 720 pixels on its short side. |
 
 A `contentId` supplied by the model is dropped, so a plan can never
 overwrite an existing row.
@@ -1414,6 +1419,63 @@ set are in `backend/lambda/admin/brand/` (`brand.json` holds the
 tokens), so a new neighbourhood needs no new artwork: the plate takes
 its name from `board_catalog_focus`.
 
+**Photo cards (`board_creative_photo.py`).** Two more templates draw
+from the picture library and are saved as JPEG. Text cards stay PNG.
+
+| Template | Draws |
+| --- | --- |
+| `photo` | One picture filling the card, shaded top and bottom, with the plate, the kicker, the headline, the other-language line, the deck and the footer on top. |
+| `prints` | One to four pictures as tilted paper prints on a brand colour. The colour rotates by day when `theme` is unset. |
+
+| Field | Use |
+| --- | --- |
+| `picture` | `photo`: the library id of the picture. |
+| `pictures` | `prints`: one to four library ids. |
+| `focus` | `photo`: where the crop is centred, `[x, y]` from 0 to 1. Defaults to the middle. |
+| `slice` | `photo`: `"2/3"` draws the second of three equal cuts of one wide picture, so a panorama swipes across slides without a seam. The plate is on the first cut and the footer on the last. |
+| `ticket`, `ticketNote`, `ticketAt` | A paper ticket with one fact, a small note under it, and `left` or `right`. |
+| `number` | A round badge, for a numbered list across slides. |
+| `sticker` | Drawn only when named. A photo card has no default sticker. |
+| `area` | `none` hides the plate. |
+
+**Carousels (`board_content_render.py`).** An Instagram feed item may
+carry `slides`: two to six `{template, fields}` cards, in order. Each
+slide is drawn once at 1080×1350 and stored as `{n}.jpg`; a slide shows
+both languages itself, so there is no second-language set. The row's own
+`fields.title` is still required: it names the post in Approvals and
+feeds the repeat check. Slides on any other channel are refused. The cap
+of six is set by the 25-second publish budget, not by Instagram.
+
+**Picture library (`board_pictures.py`, `board_pictures_http.py`).** A
+picture enters only by upload, with a record of whose it is and how they
+said yes. Nothing is fetched from a web address.
+
+| Route | Does |
+| --- | --- |
+| `GET /content/pictures` | Lists the library, newest first. No bytes and no links. |
+| `POST /content/pictures` | Adds a picture: `data` (base64 JPEG, PNG or WebP, up to 4 MB), `owner`, `shows`, `place` (optional), `consent: {how, on}`, `noChildren: true`. |
+| `GET /content/pictures/{id}` | One record. |
+| `DELETE /content/pictures/{id}` | Removes it. Refused while a drafted, rendered or scheduled item uses it. |
+
+An upload is refused without `owner`, `shows`, `consent.how`, a
+`consent.on` date that is not in the future, or `noChildren: true`. The
+record names an organisation, not a person. The stored copy is
+re-encoded: turned upright, flattened onto white, scaled to at most 3240
+pixels a side, saved as JPEG with no camera data and no location. A
+picture under 320 pixels on its short side, or over 24 megapixels, is
+refused. The same file uploaded twice is one picture. An id never
+changes what it points at, so an approved card cannot change under the
+founder. The library holds at most 400 pictures. The routes are on the
+partner API (a write-enabled key) in this release. The console has no
+upload page yet: its routes are listed in
+`backend/infrastructure/lib/admin-api-live-routes.ts`. Every add and
+remove is audited (`BOARD_PICTURE_ADD`, `BOARD_PICTURE_REMOVE`).
+
+When the library is not empty the weekly brief names the photo
+templates and the slide shape and lists the pictures (id, place, what it
+shows), in an order that rotates by week. With an empty library the
+brief is unchanged.
+
 A rendered item stays at `creative`
 with an `approvalId` until the owner approves it (§8.1, founder gate):
 `content_publish` is proposed by the `content-marketer` seat and waits in
@@ -1422,7 +1484,13 @@ with an `approvalId` until the owner approves it (§8.1, founder gate):
 message), Instagram (container, wait until it is ready, then `media_publish`) or a story on the same slow budget, respecting
 `igPublishesPerDay` 25 and `postsPerChannelPerDay` 2, and stores
 `platformPostId` and UTM parameters. A feed item renders an English and
-a Chinese card; only the first (English) is posted. Assisted channels (Xiaohongshu,
+a Chinese card; only the first (English) is posted. A carousel posts
+every slide: one container per picture, each waited on, then one
+`CAROUSEL` container, then `media_publish`. The post exists only after
+that last call, so a run that is out of time or loses a picture part way
+publishes nothing. A carousel counts once against `igPublishesPerDay`. A
+picture that has left the library since approval stops the publish at
+the slot. Assisted channels (Xiaohongshu,
 Facebook groups) are never proposed: they go straight to `scheduled` and
 appear on the daily review as copy packs with **Mark posted**. A published Facebook item shows **Delete post** (owner JWT only,
 `POST /content/{id}/delete-post`): it sends `DELETE /{platformPostId}`,
@@ -1653,9 +1721,12 @@ DynamoDB access, settings normalisation), `board_personas.py`,
 partnership progress snapshot), `board_catalog.py`,
 `board_catalog_import.py`. Content: `board_content.py`,
 `board_content_brief.py` (grounded brief, item checks, card fields),
+`board_content_render.py` (rendering, slides, picture checks),
 `board_content_pause.py`, `board_creative.py` (templates),
+`board_creative_photo.py` (photo templates),
 `board_creative_kit.py` (brand drawing), `board_creative_text.py`
-(fonts and line fitting). Tests are
+(fonts and line fitting), `board_pictures.py` and
+`board_pictures_http.py` (picture library). Tests are
 `test_board*.py` with `FakeTable` and fakes for every external API.
 
 **SPA (`apps/admin_web/src/components/board/`).** `ExecutiveBoardTab`

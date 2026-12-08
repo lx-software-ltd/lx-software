@@ -23,6 +23,9 @@ PUBLISH_RESERVE_SECONDS = 4.0
 # Counted once per publish, including retries, so a stuck container cannot
 # spin for 18 real seconds on every attempt when ``sleep`` is mocked.
 MAX_UNBOUND_POLLS = 9
+# Instagram's own limit. The calendar allows fewer: see board_content_render.SLIDES_MAX.
+CAROUSEL_MAX = 10
+CAROUSEL_OUT_OF_TIME = "Instagram carousel stopped before publishing: out of time"
 AMBIGUOUS = "ambiguous"
 AMBIGUOUS_ERROR = "Instagram may already have this post"
 _UNCERTAIN_STATUSES = ("failed", "scheduled", "creative", "drafted")
@@ -107,13 +110,7 @@ def _publish_once(ig_user_id: str, creation_id: str) -> str:
     return str(published.get("id") or "")
 
 
-def publish_ig_container(ig_user_id: str, body: dict[str, Any]) -> str:
-    """Create a container, wait until it is ready, then publish it. Returns the media id."""
-    created = board_meta.graph("POST", f"{ig_user_id}/media", body=body)
-    creation_id = str(created.get("id") or "")
-    if not creation_id:
-        raise board_meta.MetaError("Instagram did not return a creation id")
-    budget = _PollBudget()
+def _publish_when_ready(ig_user_id: str, creation_id: str, budget: _PollBudget) -> str:
     wait_ig_container(creation_id, budget)
     last_error: board_meta.MetaError | None = None
     for attempt in range(3):
@@ -127,6 +124,51 @@ def publish_ig_container(ig_user_id: str, body: dict[str, Any]) -> str:
                 raise
             wait_ig_container(creation_id, budget)
     raise last_error or board_meta.MetaError("Instagram media_publish failed")
+
+
+def _create(ig_user_id: str, body: dict[str, Any]) -> str:
+    created = board_meta.graph("POST", f"{ig_user_id}/media", body=body)
+    creation_id = str(created.get("id") or "")
+    if not creation_id:
+        raise board_meta.MetaError("Instagram did not return a creation id")
+    return creation_id
+
+
+def publish_ig_container(ig_user_id: str, body: dict[str, Any]) -> str:
+    """Create a container, wait until it is ready, then publish it. Returns the media id."""
+    return _publish_when_ready(ig_user_id, _create(ig_user_id, body), _PollBudget())
+
+
+def publish_ig_carousel(ig_user_id: str, image_urls: list[str], caption: str) -> str:
+    """One post of several pictures: a container per picture, one for the set, then publish.
+
+    Only the last call makes a post. When the op runs out of time on the way,
+    this raises and Instagram is left with unused containers, which expire.
+    """
+    if not 2 <= len(image_urls) <= CAROUSEL_MAX:
+        raise board_meta.MetaError(f"an Instagram carousel takes 2 to {CAROUSEL_MAX} pictures")
+    budget = _PollBudget()
+    children: list[str] = []
+    for url in image_urls:
+        if _stop_for_reserve():
+            raise board_meta.MetaError(CAROUSEL_OUT_OF_TIME)
+        children.append(_create(ig_user_id, {"image_url": url, "is_carousel_item": True}))
+    for child in children:
+        wait_ig_container(child, budget)
+    if _stop_for_reserve():
+        raise board_meta.MetaError(CAROUSEL_OUT_OF_TIME)
+    body = {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption}
+    return _publish_when_ready(ig_user_id, _create(ig_user_id, body), budget)
+
+
+def publish_images(ig_user_id: str, image_urls: list[str], caption: str, *, story: bool = False) -> str:
+    """A carousel for several pictures, else one feed post or one story."""
+    if len(image_urls) > 1:
+        return publish_ig_carousel(ig_user_id, image_urls, caption)
+    body: dict[str, Any] = {"image_url": image_urls[0] if image_urls else "", "caption": caption}
+    if story:
+        body["media_type"] = "STORIES"
+    return publish_ig_container(ig_user_id, body)
 
 
 def recent_duplicate(table: Any, caption_hash: str) -> str | None:

@@ -233,6 +233,18 @@
   max-width: 40vw;
 }
 
+/* Three slides to a row on a phone, so a carousel is not one long column. */
+.board-social-slides > div {
+  width: 10rem;
+  max-width: calc((100% - 1rem) / 3);
+}
+
+.board-social-slides .board-social-creative,
+.board-social-slides .board-social-creative-missing {
+  width: 100%;
+  max-width: none;
+}
+
 .board-markdown pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

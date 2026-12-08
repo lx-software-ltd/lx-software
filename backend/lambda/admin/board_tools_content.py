@@ -102,9 +102,29 @@ def ops() -> list[ToolOp]:
                                     "type": "object",
                                     "description": (
                                         "What the card shows: title, titleZh, kicker, kickerZh, chips, chipsZh, "
-                                        "listing, area, sticker, deck, items, credit, number, unit."
+                                        "listing, area, sticker, deck, items, credit, number, unit. A photo card "
+                                        "adds picture or pictures (library ids), focus, ticket, ticketNote."
                                     ),
                                     "additionalProperties": True,
+                                },
+                                "slides": {
+                                    "type": "array",
+                                    "maxItems": 6,
+                                    "description": (
+                                        "Instagram only: 2-6 cards posted as one carousel, in this order. "
+                                        "Leave out for a single card."
+                                    ),
+                                    "items": _obj(
+                                        {
+                                            "template": _str_param("Card template.", max_len=40),
+                                            "fields": {
+                                                "type": "object",
+                                                "description": "What this slide shows, as for fields above.",
+                                                "additionalProperties": True,
+                                            },
+                                        },
+                                        ["template", "fields"],
+                                    ),
                                 },
                                 "linkPath": _str_param("Site path.", max_len=120),
                             },

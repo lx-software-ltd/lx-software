@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import board_creative
+import board_creative_photo
 import board_hk
 import board_staff
 import board_store
@@ -22,7 +23,7 @@ from contract_constants import (
 )
 from http_common import _log_event
 
-TEMPLATES = board_creative.TEMPLATES
+TEMPLATES = board_creative.TEMPLATES + board_creative_photo.TEMPLATES
 ASSISTED_PREFIX = "assisted_"
 
 
@@ -83,7 +84,7 @@ def presigned_url(key: str, expires: int = 3600) -> str:
 def public_row(doc: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "contentId", "status", "channel", "pillar", "slotAt", "copyEn", "copyZh", "hashtags", "template",
-        "fields", "linkPath", "linkWithUtm", "creativeKeys", "holdId", "platformPostId", "captionHash",
+        "fields", "slides", "linkPath", "linkWithUtm", "creativeKeys", "holdId", "platformPostId", "captionHash",
         "performance", "deletedPostId", "deletedAt", "createdAt", "updatedAt", "approvalId", "approvedAt", "lastError",
     )
     return {k: doc.get(k) for k in keys}
@@ -115,6 +116,8 @@ def _valid_channel(value: str) -> str:
 
 
 def upsert_item(table: Any, item: dict[str, Any], *, status: str = "drafted") -> dict[str, Any]:
+    import board_content_render
+
     now = board_store.now_iso()
     content_id = str(item.get("contentId") or board_store.new_id())
     existing = board_store.get_content(table, content_id) or {}
@@ -134,6 +137,7 @@ def upsert_item(table: Any, item: dict[str, Any], *, status: str = "drafted") ->
         "hashtags": coerce_hashtags(item.get("hashtags")) or list(existing.get("hashtags") or []),
         "template": template,
         "fields": coerce_fields(item.get("fields")) or (existing.get("fields") or {}),
+        "slides": board_content_render.coerce_slides(item.get("slides")) or list(existing.get("slides") or []),
         "linkPath": str(item.get("linkPath") or existing.get("linkPath") or "")[:400],
         "createdAt": existing.get("createdAt") or now,
         "updatedAt": now,
@@ -143,26 +147,9 @@ def upsert_item(table: Any, item: dict[str, Any], *, status: str = "drafted") ->
 
 
 def render_item(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
-    import board_content_brief
+    import board_content_render
 
-    channel = str(doc.get("channel") or "facebook")
-    fields = board_content_brief.card_fields(doc, board_store.load_settings(table))
-    template = str(doc.get("template") or "spotlight")
-    cid = str(doc["contentId"])
-    if channel == "instagram_story":
-        cards = [board_creative.render_story(template, fields, lang="zh-HK" if doc.get("copyZh") and not doc.get("copyEn") else "en")]
-    else:
-        # The Instagram feed shows 4:5 at full width. Facebook stays square.
-        tall = channel == "instagram"
-        cards = [board_creative.render_card(template, fields, lang=lang, portrait=tall) for lang in ("en", "zh-HK")]
-    keys = [f"board/{BOARD_KEY}/content/{cid}/{index}.png" for index in range(len(cards))]
-    for key, png in zip(keys, cards, strict=True):
-        board_staff._blob_put(key, png)  # noqa: SLF001
-    doc["creativeKeys"] = keys
-    doc["status"] = "creative"
-    doc["updatedAt"] = board_store.now_iso()
-    board_store.put_content(table, doc)
-    return doc
+    return board_content_render.render_item(table, doc)
 
 
 def caption_for(doc: dict[str, Any], settings: dict[str, Any]) -> str:
@@ -409,6 +396,7 @@ def _caption_hash(text: str) -> str:
 
 
 def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, Any]:
+    import board_content_render
     import board_ig_publish
     import board_meta
 
@@ -422,6 +410,9 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
     channel = str(doc.get("channel") or "")
     if channel in assisted_channels(settings) or channel.startswith(ASSISTED_PREFIX):
         return {"error": "assisted channel — mark posted from the review page"}
+    gone = board_content_render.missing_pictures(table, doc)
+    if gone:
+        return {"error": f"picture {gone[0][:40]} is no longer in the library"}
     caption = caption_for(doc, settings)
     digest = _caption_hash(caption)
     existing = board_ig_publish.recent_duplicate(table, digest)
@@ -434,7 +425,9 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
     if not keys:
         doc = render_item(table, doc)
         keys = list(doc.get("creativeKeys") or [])
-    image_url = presigned_url(keys[0]) if keys else ""
+    # A carousel posts every slide. Any other item posts its first card.
+    urls = [presigned_url(key) for key in (keys if board_content_render.is_carousel(doc) else keys[:1])]
+    image_url = urls[0] if urls else ""
     link = append_utm(str(doc.get("linkPath") or ""), channel, str(doc.get("pillar") or "content"), str(doc["contentId"]))
     doc["linkWithUtm"] = link
     try:
@@ -445,7 +438,7 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
         elif channel in {"instagram", "instagram_story"}:
             if _ig_count(table) >= BOARD_STAFF_IG_PUBLISHES_PER_DAY:
                 return {"error": "ig daily cap reached"}
-            post_id = _publish_ig(table, image_url, caption, story=channel == "instagram_story")
+            post_id = _publish_ig(table, urls, caption, story=channel == "instagram_story")
             if not post_id:
                 return {"error": "Instagram did not return a media id"}
         else:
@@ -465,16 +458,12 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
     return {"ok": True, "platformPostId": post_id, "contentId": doc["contentId"]}
 
 
-def _publish_ig(table: Any, image_url: str, caption: str, *, story: bool) -> str:
+def _publish_ig(table: Any, urls: list[str], caption: str, *, story: bool) -> str:
     """Wait for FINISHED, then media_publish. Returns "" when that call returns no media id."""
     import board_ig_publish
     import board_meta
 
-    iid = board_meta.ig_user_id()
-    body: dict[str, Any] = {"image_url": image_url, "caption": caption}
-    if story:
-        body["media_type"] = "STORIES"
-    post_id = board_ig_publish.publish_ig_container(iid, body)
+    post_id = board_ig_publish.publish_images(board_meta.ig_user_id(), urls, caption, story=story)
     _bump_ig(table)
     return post_id
 

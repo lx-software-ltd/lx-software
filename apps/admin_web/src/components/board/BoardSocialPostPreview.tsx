@@ -13,6 +13,9 @@ import {
 
 /** Presigned creative links last an hour; refetch well before that. */
 const CREATIVE_STALE_MS = 30 * 60 * 1000;
+/** Instagram takes at most ten pictures in one post. */
+const CAROUSEL_SHOWN = 10;
+const LANGUAGE_CARDS_SHOWN = 4;
 
 function Creative({ contentId, index, label }: { readonly contentId: string; readonly index: number; readonly label: string }) {
   const query = useQuery({
@@ -52,19 +55,23 @@ export type BoardSocialPostPreviewProps = {
 export function BoardSocialPostPreview({ preview, isPending = false, nowMs }: BoardSocialPostPreviewProps) {
   const channel = socialChannelLabel(preview.channel);
   const isPassed = socialSlotPassed(preview.slotAt, nowMs);
-  const count = Math.max(0, Math.min(preview.creativeCount, 4));
+  const isCarousel = preview.carousel === true && preview.creativeCount > 1;
+  const count = Math.max(0, Math.min(preview.creativeCount, isCarousel ? CAROUSEL_SHOWN : LANGUAGE_CARDS_SHOWN));
+  const noun = isCarousel ? "slide" : "picture";
   return (
     <div className="border rounded bg-body-tertiary p-2 small board-social-preview">
-      <div className="d-flex flex-column flex-md-row gap-3">
+      <div className={`d-flex flex-column gap-3 ${isCarousel ? "" : "flex-md-row"}`}>
         {count > 0 ? (
-          <div className="d-flex gap-2 align-items-start flex-shrink-0">
+          <div className={`d-flex gap-2 align-items-start ${isCarousel ? "flex-wrap board-social-slides" : "flex-shrink-0"}`}>
             {Array.from({ length: count }, (_, index) => (
-              <Creative
-                key={index}
-                contentId={preview.contentId}
-                index={index}
-                label={count > 1 ? `${channel} picture ${index + 1} of ${count}` : `${channel} picture`}
-              />
+              <div key={index}>
+                <Creative
+                  contentId={preview.contentId}
+                  index={index}
+                  label={count > 1 ? `${channel} ${noun} ${index + 1} of ${count}` : `${channel} picture`}
+                />
+                {isCarousel ? <div className="text-muted text-center mt-1">{index + 1}</div> : null}
+              </div>
             ))}
           </div>
         ) : (
@@ -91,7 +98,13 @@ export function BoardSocialPostPreview({ preview, isPending = false, nowMs }: Bo
             ) : null}
           </div>
           <pre className="mb-0 mt-2 board-mail-body">{preview.caption || "(no caption)"}</pre>
-          {count > 1 ? (
+          {isCarousel ? (
+            <div className="text-muted mt-1">
+              All {preview.creativeCount} pictures are posted as one carousel, in this order.
+              {preview.creativeCount > count ? ` The first ${count} are shown.` : ""}
+            </div>
+          ) : null}
+          {!isCarousel && count > 1 ? (
             <div className="text-muted mt-1">Only the first picture is posted. The second is the Chinese card.</div>
           ) : null}
           {preview.linkPath ? <div className="text-muted mt-1">Links to {preview.linkPath}</div> : null}

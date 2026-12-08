@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 
 import board_content
 import board_content_remove
+import board_content_render
 import board_store
 from http_common import _audit, _json_response, _parse_json_body, method_not_allowed, not_found
 
@@ -38,10 +39,18 @@ def _dispatch(event: dict[str, Any], method: str, rest: list[str], user_sub: str
         status, start, end = ((qs.get(k) or [""])[0] for k in ("status", "from", "to"))
         rows = board_content.list_for_api(table, status=status or None, start=start, end=end)
         return _json_response(200, {"items": rows, "assisted": board_content.assisted_due(table, settings)})
+    if len(rest) >= 2 and rest[1] == "pictures":
+        import board_pictures_http
+
+        return board_pictures_http.pictures_route(event, method, rest[1:], user_sub)
     if len(rest) == 1 and method == "POST":
-        doc = board_content.render_item(
-            table, board_content.upsert_item(table, _parse_json_body(event), status="drafted")
+        body = _parse_json_body(event)
+        stored = board_store.get_content(table, str(body.get("contentId") or "")) or {}
+        # Checked on what the row would become, so a card that cannot be drawn is never saved.
+        board_content_render.require_drawable(
+            table, {**stored, **{key: value for key, value in body.items() if value not in (None, "")}}
         )
+        doc = board_content.render_item(table, board_content.upsert_item(table, body, status="drafted"))
         return saved(board_content.schedule_publish(table, settings, doc), "BOARD_CONTENT_CREATE")
     if len(rest) == 1:
         return method_not_allowed()
@@ -79,7 +88,7 @@ def _creative_payload(key: str) -> dict[str, Any]:
     """A data URL the admin page is allowed to paint, or a stated failure.
 
     The console that is already live puts ``url`` in an img tag, and that
-    policy allows data: URLs. Success stores the PNG there. A presigned https
+    policy allows data: URLs. Success stores the picture there. A presigned https
     URL is returned only when the file is too large to inline. A failed read
     names the failure and does not pretend the picture is merely a link.
     """
@@ -93,5 +102,6 @@ def _creative_payload(key: str) -> dict[str, Any]:
         return {"key": key, "error": CREATIVE_UNREADABLE}
     if len(raw) > INLINE_CREATIVE_MAX_BYTES:
         return {"key": key, "url": board_content.presigned_url(key)}
-    data_url = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+    kind = "jpeg" if raw[:2] == b"\xff\xd8" else "png"
+    data_url = f"data:image/{kind};base64," + base64.b64encode(raw).decode("ascii")
     return {"key": key, "url": data_url, "dataUrl": data_url}

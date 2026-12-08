@@ -56,6 +56,9 @@ def _plain(value: Any) -> Any:
 def content_digest(doc: dict[str, Any]) -> str:
     """What the founder approved: the words, the card inputs and the channel."""
     payload = {key: _plain(doc.get(key)) for key in _DIGEST_KEYS}
+    # Only when present: an item approved before slides existed keeps the digest it was approved with.
+    if doc.get("slides"):
+        payload["slides"] = _plain(doc.get("slides"))
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
@@ -148,6 +151,7 @@ def preview(ctx: Any, args: dict[str, Any]) -> dict[str, Any] | None:
 
 def _card(row: dict[str, Any], settings: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import board_content
+    import board_content_render
 
     fields = _g if isinstance(_g := row.get("fields"), dict) else {}
     return {
@@ -161,6 +165,8 @@ def _card(row: dict[str, Any], settings: dict[str, Any], args: dict[str, Any]) -
         "template": str(row.get("template") or ""),
         "linkPath": str(row.get("linkPath") or ""),
         "creativeCount": len(row.get("creativeKeys") or []),
+        # True when every picture is posted, in order. Otherwise only the first is.
+        "carousel": board_content_render.is_carousel(row),
         # What the founder is shown; the decision is refused when the row no longer matches it.
         "digest": content_digest(row),
     }

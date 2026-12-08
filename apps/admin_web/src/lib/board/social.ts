@@ -14,6 +14,8 @@ export type BoardContentItem = {
   readonly platformPostId?: string;
   readonly deletedPostId?: string;
   readonly creativeKeys?: readonly string[];
+  /** Two or more make an Instagram carousel; each slide has its own template and fields. */
+  readonly slides?: readonly { readonly template?: string; readonly fields?: Readonly<Record<string, unknown>> }[];
   readonly performance?: Readonly<Record<string, unknown>>;
   /** The approval this item waits on, or the one that scheduled it. */
   readonly approvalId?: string;
@@ -33,6 +35,8 @@ export type BoardSocialPreview = {
   readonly template: string;
   readonly linkPath: string;
   readonly creativeCount: number;
+  /** True when every picture is posted, in order, as one Instagram carousel. */
+  readonly carousel?: boolean;
   /** Fingerprint of what the card shows; the server refuses the decision when the item has changed since. */
   readonly digest?: string;
 };
