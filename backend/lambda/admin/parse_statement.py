@@ -37,6 +37,30 @@ class _ParseStatementError(Exception):
         self.message = message
 
 
+def _added_line_summaries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compact fields for the parse-job success email."""
+    out: list[dict[str, Any]] = []
+    for line in lines:
+        if not isinstance(line, dict):
+            continue
+        gross = line.get("grossAmount")
+        try:
+            amount = float(gross)
+        except (TypeError, ValueError):
+            continue
+        description = str(line.get("description") or "").strip()
+        out.append(
+            {
+                "dateUtc": str(line.get("dateUtc") or "").strip(),
+                "type": str(line.get("type") or "").strip(),
+                "description": description[:500],
+                "grossAmount": amount,
+                "currency": str(line.get("currency") or "").strip(),
+            }
+        )
+    return out
+
+
 def _path_finance_house_for_parse(event: dict[str, Any], path: str) -> str | None:
     """Pull the {house} segment out of /finance/{house}/parse-statement."""
     pp = (event.get("pathParameters") or {}).get("house")
@@ -177,8 +201,9 @@ def execute_parse_statement(
 
     Raises ``_ParseStatementError`` on user-facing failures.
 
-    Returns a dict with ``data``, ``addedLines``, ``sourceAssetKeys``, and
-    legacy ``sourceAssetKey`` (first key).
+    Returns a dict with ``data``, ``addedLines``, ``addedLineSummaries``,
+    ``sourceAssetKeys``, and legacy ``sourceAssetKey`` (first key).
+    Summaries are compact enough for the operator notify email.
     """
     keys_ordered: list[str] = []
     seen: set[str] = set()
@@ -281,6 +306,7 @@ def execute_parse_statement(
         return {
             "data": house_data,
             "addedLines": 0,
+            "addedLineSummaries": [],
             "sourceAssetKeys": list(keys_ordered),
             "sourceAssetKey": keys_ordered[0],
             "usage": {**add_usage(None, None), "calls": 0},
@@ -431,6 +457,7 @@ def execute_parse_statement(
     return {
         "data": normalized,
         "addedLines": len(new_lines),
+        "addedLineSummaries": _added_line_summaries(new_lines),
         "sourceAssetKeys": list(fresh_keys),
         "sourceAssetKey": fresh_keys[0],
         "usage": {**parse_usage, "calls": parse_calls},

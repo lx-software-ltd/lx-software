@@ -61,16 +61,18 @@ class TestBuildMessage(unittest.TestCase):
             {"ADMIN_WEB_ORIGIN": "https://admin.lx-software.com"},
             clear=False,
         ):
-            subject, body = _nn(parse_notify.build_parse_notify_message(
-                {
-                    "status": "succeeded",
-                    "house": "hillmarton",
-                    "jobId": "abc123",
-                    "source": "inbound_mail",
-                    "addedLines": 4,
-                    "s3Keys": ["inbound/hillmarton/" + ("a" * 32) + "/00_KDQ170167_-_Landlord_Statement.pdf"],
-                }
-            ))
+            subject, body = _nn(
+                parse_notify.build_parse_notify_message(
+                    {
+                        "status": "succeeded",
+                        "house": "hillmarton",
+                        "jobId": "abc123",
+                        "source": "inbound_mail",
+                        "addedLines": 4,
+                        "s3Keys": ["inbound/hillmarton/" + ("a" * 32) + "/00_KDQ170167_-_Landlord_Statement.pdf"],
+                    }
+                )
+            )
         self.assertEqual(subject, "[32 Hillmarton] Statement parse succeeded")
         self.assertIn("Lines added: 4", body)
         self.assertIn("KDQ170167_-_Landlord_Statement.pdf", body)
@@ -78,68 +80,156 @@ class TestBuildMessage(unittest.TestCase):
         self.assertIn("inbound email", body)
         self.assertIn("https://admin.lx-software.com", body)
 
-    def test_failure_includes_error(self) -> None:
-        subject, body = _nn(parse_notify.build_parse_notify_message(
+    def test_success_describes_each_ingested_line(self) -> None:
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "morrison",
+                    "jobId": "job-detail",
+                    "source": "inbound_mail",
+                    "addedLines": 2,
+                    "s3Keys": ["inbound/morrison/" + ("e" * 32) + "/00_november.pdf"],
+                    "addedLineSummaries": [
+                        {
+                            "dateUtc": "2026-11-01T00:00:00.000Z",
+                            "type": "income",
+                            "description": "Rent received",
+                            "grossAmount": 15000,
+                            "currency": "HKD",
+                        },
+                        {
+                            "dateUtc": "2026-11-05T12:30:00.000Z",
+                            "type": "expenditure",
+                            "description": "Water rates",
+                            "grossAmount": 120.5,
+                            "currency": "HKD",
+                        },
+                    ],
+                }
+            )
+        )
+        self.assertIn("Lines added: 2", body)
+        self.assertIn("Ingested lines:", body)
+        self.assertIn("2026-11-01 · income · HKD 15000.00 · Rent received", body)
+        self.assertIn("2026-11-05 · expenditure · HKD 120.50 · Water rates", body)
+
+    def test_success_omits_ingested_list_when_nothing_was_added(self) -> None:
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "morrison",
+                    "jobId": "job-empty",
+                    "source": "inbound_mail",
+                    "addedLines": 0,
+                    "addedLineSummaries": [],
+                    "skippedExistingAssetKeys": ["inbound/morrison/batch/00_advice-note.pdf"],
+                }
+            )
+        )
+        self.assertIn("Lines added: 0", body)
+        self.assertNotIn("Ingested lines:", body)
+
+    def test_success_truncates_a_long_ingested_list(self) -> None:
+        summaries = [
             {
-                "status": "failed",
-                "house": "lxSoftware",
-                "jobId": "job-9",
-                "source": "api",
-                "errorMessage": "OpenRouter request failed with status 400",
-                "s3Keys": ["uploads/sub/x/invoice.pdf"],
+                "dateUtc": f"2026-01-{(i % 28) + 1:02d}T00:00:00.000Z",
+                "type": "expenditure",
+                "description": f"Line {i}",
+                "grossAmount": float(i + 1),
+                "currency": "GBP",
             }
-        ))
+            for i in range(45)
+        ]
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "lxSoftware",
+                    "jobId": "job-many",
+                    "source": "api",
+                    "addedLines": 45,
+                    "addedLineSummaries": summaries,
+                }
+            )
+        )
+        self.assertIn("Ingested lines:", body)
+        self.assertIn("Line 0", body)
+        self.assertIn("Line 39", body)
+        self.assertNotIn("Line 40", body)
+        self.assertIn("… and 5 more", body)
+
+    def test_failure_includes_error(self) -> None:
+        subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "failed",
+                    "house": "lxSoftware",
+                    "jobId": "job-9",
+                    "source": "api",
+                    "errorMessage": "OpenRouter request failed with status 400",
+                    "s3Keys": ["uploads/sub/x/invoice.pdf"],
+                }
+            )
+        )
         self.assertEqual(subject, "[LX Software] Statement parse failed")
         self.assertIn("Error: OpenRouter request failed with status 400", body)
         self.assertIn("admin upload", body)
         self.assertIn("invoice.pdf", body)
 
     def test_success_mentions_a_repeated_filename(self) -> None:
-        subject, body = _nn(parse_notify.build_parse_notify_message(
-            {
-                "status": "succeeded",
-                "house": "morrison",
-                "jobId": "job-repeat",
-                "source": "inbound_mail",
-                "addedLines": 2,
-                "s3Keys": ["inbound/morrison/" + ("d" * 32) + "/00_advice-note.pdf"],
-                "duplicateBasenames": ["00_advice-note.pdf"],
-                "duplicateBasenameContent": "same",
-            }
-        ))
+        subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "morrison",
+                    "jobId": "job-repeat",
+                    "source": "inbound_mail",
+                    "addedLines": 2,
+                    "s3Keys": ["inbound/morrison/" + ("d" * 32) + "/00_advice-note.pdf"],
+                    "duplicateBasenames": ["00_advice-note.pdf"],
+                    "duplicateBasenameContent": "same",
+                }
+            )
+        )
         self.assertIn("(repeated filename)", subject)
         self.assertIn("Repeated filename: 00_advice-note.pdf", body)
         self.assertIn("same size and S3 etag", body)
         self.assertIn("Lines added: 2", body)
 
     def test_success_says_when_the_exact_file_was_skipped(self) -> None:
-        _subject, body = _nn(parse_notify.build_parse_notify_message(
-            {
-                "status": "succeeded",
-                "house": "morrison",
-                "jobId": "job-skip",
-                "source": "inbound_mail",
-                "addedLines": 0,
-                "duplicateBasenames": ["00_advice-note.pdf"],
-                "duplicateBasenameContent": "same",
-                "skippedExistingAssetKeys": ["inbound/morrison/batch/00_advice-note.pdf"],
-            }
-        ))
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "morrison",
+                    "jobId": "job-skip",
+                    "source": "inbound_mail",
+                    "addedLines": 0,
+                    "duplicateBasenames": ["00_advice-note.pdf"],
+                    "duplicateBasenameContent": "same",
+                    "skippedExistingAssetKeys": ["inbound/morrison/batch/00_advice-note.pdf"],
+                }
+            )
+        )
         self.assertIn("Lines added: 0", body)
         self.assertIn("already linked to a statement line", body)
 
     def test_success_says_when_the_file_differs(self) -> None:
-        _subject, body = _nn(parse_notify.build_parse_notify_message(
-            {
-                "status": "succeeded",
-                "house": "morrison",
-                "jobId": "job-diff",
-                "source": "api",
-                "addedLines": 1,
-                "duplicateBasenames": ["advice-note.pdf"],
-                "duplicateBasenameContent": "different",
-            }
-        ))
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "morrison",
+                    "jobId": "job-diff",
+                    "source": "api",
+                    "addedLines": 1,
+                    "duplicateBasenames": ["advice-note.pdf"],
+                    "duplicateBasenameContent": "different",
+                }
+            )
+        )
         self.assertIn("differs from the earlier import", body)
 
 
@@ -213,6 +303,7 @@ if __name__ == "__main__":
 from typing import TypeVar
 
 _T = TypeVar("_T")
+
 
 def _nn(value: _T | None) -> _T:
     assert value is not None

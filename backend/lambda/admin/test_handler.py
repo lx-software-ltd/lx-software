@@ -1998,6 +1998,18 @@ class TestParseRepeatsImportedBasename(unittest.TestCase):
             )
         parser.assert_called_once()
         self.assertEqual(result["addedLines"], 1)
+        self.assertEqual(
+            result["addedLineSummaries"],
+            [
+                {
+                    "dateUtc": "2026-10-27T06:00:00.000Z",
+                    "type": "income",
+                    "description": "Advice note",
+                    "grossAmount": 12.0,
+                    "currency": "HKD",
+                }
+            ],
+        )
         self.assertEqual(result["sourceAssetKeys"], [s3_key])
         self.assertEqual(result["duplicateBasenames"], ["00_advice-note.pdf"])
         self.assertEqual(result["duplicateBasenameContent"], "same")
@@ -2272,6 +2284,15 @@ class TestParseJobPublicDoc(unittest.TestCase):
         }
         result = {
             "addedLines": 1,
+            "addedLineSummaries": [
+                {
+                    "dateUtc": "2026-11-01T00:00:00.000Z",
+                    "type": "income",
+                    "description": "Rent",
+                    "grossAmount": 100.0,
+                    "currency": "HKD",
+                }
+            ],
             "sourceAssetKeys": ["inbound/morrison/new/00_advice-note.pdf"],
             "sourceAssetKey": "inbound/morrison/new/00_advice-note.pdf",
             "duplicateBasenames": ["00_advice-note.pdf"],
@@ -2296,6 +2317,9 @@ class TestParseJobPublicDoc(unittest.TestCase):
         self.assertEqual(note["duplicateBasenames"], ["00_advice-note.pdf"])
         self.assertEqual(note["duplicateBasenameContent"], "different")
         self.assertEqual(note["addedLines"], 1)
+        self.assertEqual(note["addedLineSummaries"][0]["description"], "Rent")
+        stored = table.put_item.call_args.kwargs["Item"]
+        self.assertNotIn("addedLineSummaries", stored)
 
 
 class TestFinalizeStuckProcessing(unittest.TestCase):
