@@ -22,25 +22,30 @@ def _intel_list_watchlist(ctx: ToolContext, args: dict[str, Any]) -> dict[str, A
 
     return board_intel.op_list_watchlist(ctx, args)
 
+
 def _intel_get_changes(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_intel
 
     return board_intel.op_get_changes(ctx, args)
+
 
 def _intel_fetch_page(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_intel
 
     return board_intel.op_fetch_page(ctx, args)
 
+
 def _intel_competitor_reviews(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_intel
 
     return board_intel.op_competitor_reviews(ctx, args)
 
+
 def _intel_search_rank(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     import board_intel
 
     return board_intel.op_search_rank(ctx, args)
+
 
 def ops() -> list[ToolOp]:
     return [
@@ -58,7 +63,10 @@ def ops() -> list[ToolOp]:
             name="intel_get_changes",
             tool_id="intel",
             kind="read",
-            description="Change notes from the daily crawl (pricing, features, categories, other).",
+            description=(
+                "Change notes from the daily crawl (pricing, features, categories, other). "
+                "Each note includes watchName when known, digests, and keys."
+            ),
             parameters=_obj({"days": _int_param("How many days back (1-30).", minimum=1, maximum=30)}),
             run=_intel_get_changes,
             summarize=_summ("Read watchlist changes"),

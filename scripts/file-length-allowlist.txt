@@ -7,8 +7,8 @@ apps/admin_web/src/components/FinanceInvestmentsPanel.tsx 1082
 apps/admin_web/src/components/FinanceLedgerSheetPanel.tsx 951
 apps/admin_web/src/components/FinanceSavingsAndPensionPanels.tsx 987
 apps/admin_web/src/components/HouseStatementPanel.tsx 959
-apps/admin_web/src/lib/board/types.ts 1312
-apps/admin_web/src/lib/mock/fixtures.ts 1237
+apps/admin_web/src/lib/board/types.ts 1313
+apps/admin_web/src/lib/mock/fixtures.ts 1238
 apps/admin_web/src/lib/mock/routes/board.ts 1132
 backend/lambda/admin/bank_sync.py 800
 backend/lambda/admin/board_catalog.py 678
