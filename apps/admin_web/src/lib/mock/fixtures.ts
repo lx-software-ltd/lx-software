@@ -957,8 +957,7 @@ export const boardSequenceFixture = (type: string): BoardSequence => ({
 export const boardChangesFixture: BoardChangeNote[] = [
   {
     changeId: "chg-1",
-    watchId: "watch-1",
-    watchName: "Kiztopia",
+    watchId: "watch-1", watchName: "Kiztopia",
     url: "https://kiztopia.example/pricing",
     kind: "pricing",
     summary: "Saturday class price rose from $280 to $320.",
