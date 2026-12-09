@@ -12,11 +12,17 @@ import board_actions
 import board_async
 import board_crawl
 import board_hk
+import board_intel_notes
 import board_staff
 import board_store
 import board_watch
 from contract_constants import BOARD_KEY, BOARD_STAFF_CRAWL_MAX_PAGES_PER_RUN
 from http_common import _log_event
+
+# Re-export note helpers so existing tests and callers keep one import path.
+change_brief_line = board_intel_notes.change_brief_line
+summary_reports_no_change = board_intel_notes.summary_reports_no_change
+watch_names = board_intel_notes.watch_names
 
 PAGES_PER_INVOKE = 40
 EMPTY_BODY_MIN_CHARS = 80
@@ -61,7 +67,7 @@ def _desk_summary(table: Any, settings: dict[str, Any], before: str, after: str)
             messages=[
                 {
                     "role": "system",
-                    "content": "One line (≤200 chars) describing what changed. JSON: {\"summary\":\"…\"}",
+                    "content": 'One line (≤200 chars) describing what changed. JSON: {"summary":"…"}',
                 },
                 {"role": "user", "content": json.dumps({"before": before[:1500], "after": after[:1500]})},
             ],
@@ -127,7 +133,11 @@ def daily_crawl(table: Any, settings: dict[str, Any], cursor: dict[str, Any] | N
             board_crawl.backoff_host(table, host)
             pages_run += 1
             continue
-        text = board_crawl.html_to_text(result.text) if "html" in (result.content_type or "").lower() or "<html" in result.text[:200].lower() else result.text
+        text = (
+            board_crawl.html_to_text(result.text)
+            if "html" in (result.content_type or "").lower() or "<html" in result.text[:200].lower()
+            else result.text
+        )
         empty = len(text.strip()) < EMPTY_BODY_MIN_CHARS
         empties = int(page.get("emptyFetches") or 0) + (1 if empty else 0)
         page_doc = {
@@ -155,22 +165,33 @@ def daily_crawl(table: Any, settings: dict[str, Any], cursor: dict[str, Any] | N
         page_doc["lastDigestKey"] = key
         prev_hash = str(page.get("lastHash") or "")
         if prev_hash and prev_hash != result.hash:
-            after = board_crawl.digest(text)
-            board_store.put_change(
-                table,
-                {
-                    "changeId": board_store.new_id(),
-                    "watchId": watch.get("watchId"),
-                    "url": url,
-                    "kind": _change_kind(url),
-                    "beforeKey": prev_key,
-                    "afterKey": key,
-                    "beforeDigest": board_crawl.digest(before),
-                    "afterDigest": after,
-                    "summary": _desk_summary(table, settings, before, text),
-                },
-            )
-            changes += 1
+            summary = _desk_summary(table, settings, before, text)
+            if board_intel_notes.summary_reports_no_change(summary):
+                _log_event(
+                    "info",
+                    tag="board_intel_change_skipped",
+                    reason="empty_summary",
+                    url=url[:120],
+                    summary=summary[:120],
+                )
+            else:
+                after = board_crawl.digest(text)
+                board_store.put_change(
+                    table,
+                    {
+                        "changeId": board_store.new_id(),
+                        "watchId": watch.get("watchId"),
+                        "watchName": str(watch.get("name") or "")[:200],
+                        "url": url,
+                        "kind": _change_kind(url),
+                        "beforeKey": prev_key,
+                        "afterKey": key,
+                        "beforeDigest": board_crawl.digest(before),
+                        "afterDigest": after,
+                        "summary": summary,
+                    },
+                )
+                changes += 1
         if str(watch.get("kind") or "") == "listingsIndex":
             try:
                 import board_catalog_discovery
@@ -251,12 +272,13 @@ def weekly_brief(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:
         )
     except Exception:
         holidays = {}
+    names = board_intel_notes.watch_names(table) if changes else {}
     brief = (
         "Write this week's market brief as Markdown ending with a fenced JSON block "
         '```json {"gaps":[{"category","district","competitorCount"}],'
         '"ideas":[{"title","why","effort"}],"prospects":[{"name","type","url"}]}```.\n\n'
         f"Changes this week ({len(changes)}):\n"
-        + "\n".join(f"- {c.get('summary')} ({c.get('url')})" for c in changes[:40])
+        + "\n".join(board_intel_notes.change_brief_line(c, names=names) for c in changes[:40])
         + "\n\nCompetitor reviews:\n"
         + "\n".join(f"- {r}" for r in reviews[:40])
         + "\n\nCatalog health:\n"
@@ -407,7 +429,9 @@ def latest_brief(table: Any) -> dict[str, Any] | None:
 def list_changes(table: Any, days: int = 7) -> list[dict[str, Any]]:
     days = max(1, min(30, int(days)))
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return [public_change(c) for c in board_store.list_changes(table, limit=200) if str(c.get("createdAt") or "") >= cutoff]
+    return [
+        public_change(c) for c in board_store.list_changes(table, limit=200) if str(c.get("createdAt") or "") >= cutoff
+    ]
 
 
 def op_list_watchlist(ctx: Any, _args: dict[str, Any]) -> dict[str, Any]:

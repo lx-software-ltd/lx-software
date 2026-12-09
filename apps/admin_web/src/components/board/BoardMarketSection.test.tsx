@@ -1,6 +1,6 @@
 import { fireEvent, render as rtlRender, screen, type RenderResult } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardChangeNote, BoardWatch } from "../../lib/boardModel";
 import { BoardMarketSection } from "./BoardMarketSection";
 
@@ -8,7 +8,7 @@ function render(ui: React.ReactElement): RenderResult {
   return rtlRender(<MemoryRouter initialEntries={["/siutindei?tab=board&section=market"]}>{ui}</MemoryRouter>);
 }
 
-const watches: BoardWatch[] = [
+const baseWatches: BoardWatch[] = [
   {
     watchId: "watch-1",
     name: "Kiztopia",
@@ -34,10 +34,11 @@ const watches: BoardWatch[] = [
   },
 ];
 
-const changes: BoardChangeNote[] = [
+const baseChanges: BoardChangeNote[] = [
   {
     changeId: "chg-1",
     watchId: "watch-1",
+    watchName: "Kiztopia",
     url: "https://kiztopia.example/pricing",
     kind: "pricing",
     summary: "Saturday class price rose from $280 to $320.",
@@ -46,11 +47,20 @@ const changes: BoardChangeNote[] = [
   },
 ];
 
+const marketState = vi.hoisted(() => ({
+  watches: [] as BoardWatch[],
+  changes: [] as BoardChangeNote[],
+}));
+
 vi.mock("../../hooks/useBoardMarket", () => ({
   useBoardMarket: () => ({
-    watches,
+    get watches() {
+      return marketState.watches;
+    },
     latestBrief: null,
-    changes,
+    get changes() {
+      return marketState.changes;
+    },
     isLoading: false,
     isError: false,
     error: null,
@@ -81,6 +91,11 @@ function expectNewTab(name: string, href: string) {
 }
 
 describe("BoardMarketSection page links", () => {
+  beforeEach(() => {
+    marketState.watches = structuredClone(baseWatches);
+    marketState.changes = structuredClone(baseChanges);
+  });
+
   it("opens watchlist pages and the candidate homepage in a new tab", () => {
     render(<BoardMarketSection />);
     expectNewTab("https://kiztopia.example/pricing", "https://kiztopia.example/pricing");
@@ -103,6 +118,70 @@ describe("BoardMarketSection page links", () => {
     render(<BoardMarketSection />);
     fireEvent.click(screen.getByText("Kiztopia"));
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
+  });
+
+  it("names the competitor on the change note", () => {
+    render(<BoardMarketSection />);
+    expect(screen.getByText(/Kiztopia · pricing/)).toBeInTheDocument();
+    expect(screen.getByText("Saturday class price rose from $280 to $320.")).toBeInTheDocument();
+  });
+
+  it("prefers the live watchlist name over a stale stored watchName", () => {
+    marketState.changes = [
+      {
+        changeId: "chg-stale",
+        watchId: "watch-1",
+        watchName: "Old Brand",
+        url: "https://kiztopia.example/pricing",
+        kind: "pricing",
+        summary: "Fees rose again.",
+      },
+    ];
+    render(<BoardMarketSection />);
+    expect(screen.getByText(/Kiztopia · pricing/)).toBeInTheDocument();
+    expect(screen.queryByText(/Old Brand · pricing/)).not.toBeInTheDocument();
+  });
+
+  it("falls back to the live watchlist when the note has no watchName", () => {
+    marketState.changes = [
+      {
+        changeId: "chg-legacy",
+        watchId: "watch-1",
+        url: "https://kiztopia.example/pricing",
+        kind: "other",
+        summary: "Page content changed.",
+      },
+    ];
+    render(<BoardMarketSection />);
+    expect(screen.getByText(/Kiztopia · other/)).toBeInTheDocument();
+  });
+
+  it("keeps a stored name when the watch is gone, and omits a name when neither exists", () => {
+    marketState.changes = [
+      {
+        changeId: "chg-gone-named",
+        watchId: "gone",
+        watchName: "Retired Lab",
+        url: "https://retired.example/",
+        kind: "features",
+        summary: "Feature list trimmed.",
+      },
+      {
+        changeId: "chg-gone-bare",
+        watchId: "gone-too",
+        url: "https://retired.example/pricing",
+        kind: "pricing",
+        summary: "Page content changed.",
+      },
+    ];
+    render(<BoardMarketSection />);
+    expect(screen.getByText(/Retired Lab · features/)).toBeInTheDocument();
+    expect(
+      screen.getByText((_text, element) =>
+        Boolean(element?.classList.contains("text-muted") && element.textContent?.startsWith("pricing · ")),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page content changed.")).toBeInTheDocument();
   });
 
   it("opens a change-note address in a new tab and marks the changed words", () => {

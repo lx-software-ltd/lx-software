@@ -281,9 +281,48 @@ class ChangeDetectionTests(BoardTestCase):
         self.assertEqual(len(changes), 1)
         self.assertEqual(changes[0]["kind"], "pricing")
         self.assertEqual(changes[0]["summary"], "Price went up.")
+        self.assertEqual(changes[0]["watchName"], "Kiztopia")
         public = board_intel.list_changes(self.table, 7)
         self.assertIn("Price $100", public[0]["beforeDigest"])
         self.assertIn("Price $120", public[0]["afterDigest"])
+        self.assertEqual(public[0]["watchName"], "Kiztopia")
+        self.assertEqual(
+            board_intel.change_brief_line(changes[0]),
+            "- Kiztopia: Price went up. (https://kiztopia.example/pricing)",
+        )
+
+    def test_empty_desk_summary_skips_the_change_note(self) -> None:
+        first = board_crawl.FetchResult(
+            status=200,
+            final_url="https://kiztopia.example/pricing",
+            content_type="text/html",
+            text="<html><body>Price $100 for Saturday swimming classes in Sha Tin this weekend and more details for parents.</body></html>",
+            hash="aaa",
+        )
+        second = board_crawl.FetchResult(
+            status=200,
+            final_url="https://kiztopia.example/pricing",
+            content_type="text/html",
+            text="<html><body>Price $100 for Saturday swimming classes in Sha Tin this weekend and more details for parents!</body></html>",
+            hash="bbb",
+        )
+        with (
+            patch("board_crawl.robots_allows", return_value=True),
+            patch("board_crawl.pace_host"),
+            patch("board_crawl.host_backed_off", return_value=False),
+            patch(
+                "board_intel._desk_summary",
+                return_value="No changes detected between the before and after content.",
+            ),
+            patch("board_crawl.fetch", side_effect=[first, second]),
+        ):
+            board_intel.daily_crawl(self.table, self.settings)
+            board_intel.daily_crawl(self.table, self.settings)
+        self.assertEqual(board_store.list_changes(self.table), [])
+        page = board_store.get_watch_page(
+            self.table, self.watch["watchId"], board_crawl.url_digest("https://kiztopia.example/pricing")
+        )
+        self.assertEqual((page or {}).get("lastHash"), "bbb")
 
     def test_empty_body_stops_after_two_fetches(self) -> None:
         empty = board_crawl.FetchResult(
@@ -558,6 +597,131 @@ class BriefTests(BoardTestCase):
         self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
         self.settings = _enable_staff(self.table)
         board_store.save_staff_override(self.table, "market-analyst", {"isActive": True})
+
+    def test_change_brief_line_names_the_competitor(self) -> None:
+        self.assertTrue(
+            board_intel.summary_reports_no_change("No changes detected between the before and after content.")
+        )
+        self.assertFalse(board_intel.summary_reports_no_change("Price went up."))
+        self.assertEqual(
+            board_intel.change_brief_line(
+                {
+                    "watchName": "Kiztopia",
+                    "summary": "Saturday class price rose.",
+                    "url": "https://kiztopia.example/pricing",
+                }
+            ),
+            "- Kiztopia: Saturday class price rose. (https://kiztopia.example/pricing)",
+        )
+        self.assertEqual(
+            board_intel.change_brief_line({"summary": "Page content changed."}),
+            "- Page content changed.",
+        )
+        watch = board_watch.add_watch(
+            self.table,
+            {"name": "Classbee", "kind": "competitor", "urls": ["https://classbee.example/"]},
+        )
+        # Live watchlist name wins over a stale stored watchName.
+        self.assertEqual(
+            board_intel.change_brief_line(
+                {
+                    "watchId": watch["watchId"],
+                    "watchName": "Old Brand",
+                    "summary": "New STEM camp listed.",
+                    "url": "https://classbee.example/",
+                },
+                names={str(watch["watchId"]): "Classbee"},
+            ),
+            "- Classbee: New STEM camp listed. (https://classbee.example/)",
+        )
+        # A deleted watch keeps the stored name.
+        self.assertEqual(
+            board_intel.change_brief_line(
+                {
+                    "watchId": "gone",
+                    "watchName": "Retired Lab",
+                    "summary": "Page content changed.",
+                    "url": "https://retired.example/",
+                },
+                names={},
+            ),
+            "- Retired Lab: Page content changed. (https://retired.example/)",
+        )
+        # Unknown watchId with no stored name: summary and URL only.
+        self.assertEqual(
+            board_intel.change_brief_line(
+                {
+                    "watchId": "gone",
+                    "summary": "Page content changed.",
+                    "url": "https://retired.example/",
+                },
+                names={},
+            ),
+            "- Page content changed. (https://retired.example/)",
+        )
+
+    def test_weekly_brief_bullets_include_competitor_names(self) -> None:
+        watch = board_watch.add_watch(
+            self.table,
+            {"name": "Kiztopia", "kind": "competitor", "urls": ["https://kiztopia.example/pricing"]},
+        )
+        board_store.put_change(
+            self.table,
+            {
+                "changeId": "chg-named",
+                "watchId": watch["watchId"],
+                "watchName": "Kiztopia",
+                "url": "https://kiztopia.example/pricing",
+                "kind": "pricing",
+                "summary": "Saturday class price rose from $280 to $320.",
+                "createdAt": board_store.now_iso(),
+            },
+        )
+        board_store.put_change(
+            self.table,
+            {
+                "changeId": "chg-legacy",
+                "watchId": watch["watchId"],
+                "url": "https://kiztopia.example/pricing",
+                "kind": "other",
+                "summary": "Page content changed.",
+                "createdAt": board_store.now_iso(),
+            },
+        )
+        captured: dict[str, Any] = {}
+
+        def _capture(*_args: Any, **kwargs: Any) -> dict[str, Any]:
+            captured.update(kwargs)
+            return {"taskId": "task-brief"}
+
+        with patch("board_staff.create_task", side_effect=_capture):
+            task = board_intel.weekly_brief(self.table, self.settings)
+        self.assertEqual((task or {}).get("taskId"), "task-brief")
+        brief = str(captured.get("brief") or "")
+        self.assertIn(
+            "Kiztopia: Saturday class price rose from $280 to $320.",
+            brief,
+        )
+        self.assertIn("Kiztopia: Page content changed.", brief)
+        # Renamed watch: live name wins over the stored watchName on the note.
+        board_watch.update_watch(self.table, watch["watchId"], {"name": "Kiztopia HK"})
+        board_store.put_change(
+            self.table,
+            {
+                "changeId": "chg-stale-name",
+                "watchId": watch["watchId"],
+                "watchName": "Kiztopia",
+                "url": "https://kiztopia.example/pricing",
+                "kind": "pricing",
+                "summary": "Fees rose again.",
+                "createdAt": board_store.now_iso(),
+            },
+        )
+        captured.clear()
+        with patch("board_staff.create_task", side_effect=_capture):
+            board_intel.weekly_brief(self.table, self.settings)
+        self.assertIn("Kiztopia HK: Fees rose again.", str(captured.get("brief") or ""))
+        self.assertNotIn("Kiztopia: Fees rose again.", str(captured.get("brief") or ""))
 
     def test_brief_json_creates_later_action_and_dedupes(self) -> None:
         task = board_staff.create_task(

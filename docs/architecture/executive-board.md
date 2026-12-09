@@ -1228,7 +1228,12 @@ app ids, social handles). Daily crawl
 UA `SiuTinDeiBoardBot/1.0 (+https://siutindei.com/bot)`, private /
 link-local hosts refused, digests ≤ 6 000 chars stored under `intel/`)
 normalises text before hashing so counters and dates do not create false
-changes; each change writes a `changes#` note with a one-line summary.
+changes; each change writes a `changes#` note with `watchName`, the URL,
+and a one-line summary when the desk finds a real difference (a summary
+that says nothing changed is skipped). The weekly brief bullet is
+`{name}: {summary} ({url})` when a name is known: the live watchlist
+name for that `watchId` wins, else stored `watchName`, else the summary
+and URL alone.
 Monday 04:00 HKT (`…-board-intel-weekly`) runs discovery (fixed EN / ZH
 target queries through `research`). A new host is filed as `candidate`
 only when the title or snippet reads as a catalogue of many providers'
