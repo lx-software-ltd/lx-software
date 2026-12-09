@@ -24,6 +24,10 @@ _SOURCE_LABELS = {
     "api": "admin upload",
 }
 
+# Keep the SES body readable when a statement yields dozens of rows.
+_INGESTED_LINES_IN_EMAIL = 40
+_INGESTED_DESCRIPTION_MAX = 120
+
 _sesv2: Any = None
 
 
@@ -124,6 +128,55 @@ def _repeated_filename_lines(doc: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _format_money(amount: Any) -> str:
+    try:
+        return f"{float(amount):.2f}"
+    except (TypeError, ValueError):
+        return "?"
+
+
+def _format_line_date(date_utc: Any) -> str:
+    text = str(date_utc or "").strip()
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        return text[:10]
+    return text or "?"
+
+
+def _format_ingested_line(row: dict[str, Any]) -> str:
+    description = str(row.get("description") or "").strip() or "(no description)"
+    if len(description) > _INGESTED_DESCRIPTION_MAX:
+        description = description[: _INGESTED_DESCRIPTION_MAX - 1] + "…"
+    line_type = str(row.get("type") or "").strip() or "?"
+    currency = str(row.get("currency") or "").strip() or "?"
+    return (
+        f"{_format_line_date(row.get('dateUtc'))} · {line_type} · "
+        f"{currency} {_format_money(row.get('grossAmount'))} · {description}"
+    )
+
+
+def _ingested_line_body(doc: dict[str, Any]) -> list[str]:
+    """Human-readable rows for what the successful parse appended."""
+    raw = doc.get("addedLineSummaries")
+    if not isinstance(raw, list):
+        return []
+    summaries = [row for row in raw if isinstance(row, dict)]
+    if not summaries:
+        return []
+    try:
+        added = int(doc.get("addedLines") or 0)
+    except (TypeError, ValueError):
+        added = len(summaries)
+    out = ["Ingested lines:"]
+    shown = summaries[:_INGESTED_LINES_IN_EMAIL]
+    for row in shown:
+        out.append(f"  - {_format_ingested_line(row)}")
+    # Prefer the job's line count so a missing summary cannot hide the gap.
+    remaining = max(added, len(summaries)) - len(shown)
+    if remaining > 0:
+        out.append(f"  … and {remaining} more")
+    return out
+
+
 def build_parse_notify_message(doc: dict[str, Any]) -> tuple[str, str] | None:
     """Return ``(subject, body)`` for a terminal parse job, or ``None``."""
     status = str(doc.get("status") or "").strip()
@@ -159,6 +212,7 @@ def build_parse_notify_message(doc: dict[str, Any]) -> tuple[str, str] | None:
         except (TypeError, ValueError):
             added = 0
         lines.append(f"Lines added: {added}")
+        lines.extend(_ingested_line_body(doc))
         lines.extend(repeated)
     else:
         err = str(doc.get("errorMessage") or "Statement parse failed").strip()
