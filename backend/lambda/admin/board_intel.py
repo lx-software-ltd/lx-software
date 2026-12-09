@@ -12,11 +12,17 @@ import board_actions
 import board_async
 import board_crawl
 import board_hk
+import board_intel_notes
 import board_staff
 import board_store
 import board_watch
 from contract_constants import BOARD_KEY, BOARD_STAFF_CRAWL_MAX_PAGES_PER_RUN
 from http_common import _log_event
+
+# Re-export note helpers so existing tests and callers keep one import path.
+change_brief_line = board_intel_notes.change_brief_line
+summary_reports_no_change = board_intel_notes.summary_reports_no_change
+watch_names = board_intel_notes.watch_names
 
 PAGES_PER_INVOKE = 40
 EMPTY_BODY_MIN_CHARS = 80
@@ -79,16 +85,6 @@ def _desk_summary(table: Any, settings: dict[str, Any], before: str, after: str)
     except Exception as exc:
         _log_event("warning", tag="board_intel_summary_failed", error=str(exc)[:200])
     return "Page content changed."
-
-
-def change_brief_line(change: dict[str, Any], *, names: dict[str, str] | None = None) -> str:
-    """One market-brief bullet: competitor name, desk summary, and URL."""
-    watch_id = str(change.get("watchId") or "")
-    name = str(change.get("watchName") or (names or {}).get(watch_id) or "").strip()
-    summary = str(change.get("summary") or "Page content changed.").strip() or "Page content changed."
-    url = str(change.get("url") or "").strip()
-    body = f"{name}: {summary}" if name else summary
-    return f"- {body} ({url})" if url else f"- {body}"
 
 
 def daily_crawl(table: Any, settings: dict[str, Any], cursor: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -169,23 +165,33 @@ def daily_crawl(table: Any, settings: dict[str, Any], cursor: dict[str, Any] | N
         page_doc["lastDigestKey"] = key
         prev_hash = str(page.get("lastHash") or "")
         if prev_hash and prev_hash != result.hash:
-            after = board_crawl.digest(text)
-            board_store.put_change(
-                table,
-                {
-                    "changeId": board_store.new_id(),
-                    "watchId": watch.get("watchId"),
-                    "watchName": str(watch.get("name") or "")[:200],
-                    "url": url,
-                    "kind": _change_kind(url),
-                    "beforeKey": prev_key,
-                    "afterKey": key,
-                    "beforeDigest": board_crawl.digest(before),
-                    "afterDigest": after,
-                    "summary": _desk_summary(table, settings, before, text),
-                },
-            )
-            changes += 1
+            summary = _desk_summary(table, settings, before, text)
+            if board_intel_notes.summary_reports_no_change(summary):
+                _log_event(
+                    "info",
+                    tag="board_intel_change_skipped",
+                    reason="empty_summary",
+                    url=url[:120],
+                    summary=summary[:120],
+                )
+            else:
+                after = board_crawl.digest(text)
+                board_store.put_change(
+                    table,
+                    {
+                        "changeId": board_store.new_id(),
+                        "watchId": watch.get("watchId"),
+                        "watchName": str(watch.get("name") or "")[:200],
+                        "url": url,
+                        "kind": _change_kind(url),
+                        "beforeKey": prev_key,
+                        "afterKey": key,
+                        "beforeDigest": board_crawl.digest(before),
+                        "afterDigest": after,
+                        "summary": summary,
+                    },
+                )
+                changes += 1
         if str(watch.get("kind") or "") == "listingsIndex":
             try:
                 import board_catalog_discovery
@@ -266,17 +272,13 @@ def weekly_brief(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:
         )
     except Exception:
         holidays = {}
-    names = {
-        str(watch.get("watchId") or ""): str(watch.get("name") or "")
-        for watch in board_watch.list_watchlist(table)
-        if watch.get("watchId")
-    }
+    names = board_intel_notes.watch_names(table) if changes else {}
     brief = (
         "Write this week's market brief as Markdown ending with a fenced JSON block "
         '```json {"gaps":[{"category","district","competitorCount"}],'
         '"ideas":[{"title","why","effort"}],"prospects":[{"name","type","url"}]}```.\n\n'
         f"Changes this week ({len(changes)}):\n"
-        + "\n".join(change_brief_line(c, names=names) for c in changes[:40])
+        + "\n".join(board_intel_notes.change_brief_line(c, names=names) for c in changes[:40])
         + "\n\nCompetitor reviews:\n"
         + "\n".join(f"- {r}" for r in reviews[:40])
         + "\n\nCatalog health:\n"

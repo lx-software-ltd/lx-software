@@ -503,16 +503,15 @@ export function BoardMarketSection() {
           <h3 className="h6 mb-3">Change notes</h3>
           {market.changes.length === 0 ? (
             <p className="text-muted small mb-0">
-              No changes this week. The 03:00 HKT crawl writes a note when a page hash changes.
+              No changes this week. The 03:00 HKT crawl writes a note when a page hash changes and the desk finds a real difference.
             </p>
           ) : (
             <ol className="list-unstyled mb-0">
               {market.changes.map((change) => {
                 const highlighted = highlightChangeText(change.beforeDigest ?? "", change.afterDigest ?? "");
-                const watchName =
-                  change.watchName?.trim() ||
-                  market.watches.find((watch) => watch.watchId === change.watchId)?.name ||
-                  "";
+                // Live watchlist name wins; stored watchName covers a deleted watch.
+                const liveName = market.watches.find((watch) => watch.watchId === change.watchId)?.name?.trim();
+                const watchName = liveName || change.watchName?.trim() || "";
                 const meta = [watchName, change.kind].filter(Boolean).join(" · ");
                 return (
                   <li key={change.changeId} className="border-bottom py-2">
