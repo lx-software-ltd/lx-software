@@ -509,10 +509,16 @@ export function BoardMarketSection() {
             <ol className="list-unstyled mb-0">
               {market.changes.map((change) => {
                 const highlighted = highlightChangeText(change.beforeDigest ?? "", change.afterDigest ?? "");
+                const watchName =
+                  change.watchName?.trim() ||
+                  market.watches.find((watch) => watch.watchId === change.watchId)?.name ||
+                  "";
+                const meta = [watchName, change.kind].filter(Boolean).join(" · ");
                 return (
                   <li key={change.changeId} className="border-bottom py-2">
                     <div className="small text-muted">
-                      {change.kind} · {change.url ? <WatchPageLink url={change.url} /> : "—"}
+                      {meta ? `${meta} · ` : null}
+                      {change.url ? <WatchPageLink url={change.url} /> : "—"}
                     </div>
                     <div>{change.summary}</div>
                     <details className="small mt-1">

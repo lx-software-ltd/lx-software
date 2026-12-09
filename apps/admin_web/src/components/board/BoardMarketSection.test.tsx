@@ -38,6 +38,7 @@ const changes: BoardChangeNote[] = [
   {
     changeId: "chg-1",
     watchId: "watch-1",
+    watchName: "Kiztopia",
     url: "https://kiztopia.example/pricing",
     kind: "pricing",
     summary: "Saturday class price rose from $280 to $320.",
@@ -103,6 +104,12 @@ describe("BoardMarketSection page links", () => {
     render(<BoardMarketSection />);
     fireEvent.click(screen.getByText("Kiztopia"));
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
+  });
+
+  it("names the competitor on the change note", () => {
+    render(<BoardMarketSection />);
+    expect(screen.getByText(/Kiztopia · pricing/)).toBeInTheDocument();
+    expect(screen.getByText("Saturday class price rose from $280 to $320.")).toBeInTheDocument();
   });
 
   it("opens a change-note address in a new tab and marks the changed words", () => {

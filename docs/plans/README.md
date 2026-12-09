@@ -53,3 +53,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-08-board-photo-cards.md`](2026-12-08-board-photo-cards.md) | Photo cards, Instagram carousels and a picture library for the board |
 | [`2026-12-08-board-content-guards.md`](2026-12-08-board-content-guards.md) | Photo cards name their catalog places; carousels publish inside the budget |
 | [`2026-12-08-messages-history-and-filters.md`](2026-12-08-messages-history-and-filters.md) | Plain WhatsApp history refusal, bold subscribed Page, mail-style channel chips |
+| [`2026-12-09-market-change-competitor-name.md`](2026-12-09-market-change-competitor-name.md) | Name the competitor on market change-note bullets |

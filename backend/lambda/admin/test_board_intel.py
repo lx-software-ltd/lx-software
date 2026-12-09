@@ -281,9 +281,15 @@ class ChangeDetectionTests(BoardTestCase):
         self.assertEqual(len(changes), 1)
         self.assertEqual(changes[0]["kind"], "pricing")
         self.assertEqual(changes[0]["summary"], "Price went up.")
+        self.assertEqual(changes[0]["watchName"], "Kiztopia")
         public = board_intel.list_changes(self.table, 7)
         self.assertIn("Price $100", public[0]["beforeDigest"])
         self.assertIn("Price $120", public[0]["afterDigest"])
+        self.assertEqual(public[0]["watchName"], "Kiztopia")
+        self.assertEqual(
+            board_intel.change_brief_line(changes[0]),
+            "- Kiztopia: Price went up. (https://kiztopia.example/pricing)",
+        )
 
     def test_empty_body_stops_after_two_fetches(self) -> None:
         empty = board_crawl.FetchResult(
@@ -558,6 +564,79 @@ class BriefTests(BoardTestCase):
         self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
         self.settings = _enable_staff(self.table)
         board_store.save_staff_override(self.table, "market-analyst", {"isActive": True})
+
+    def test_change_brief_line_names_the_competitor(self) -> None:
+        self.assertEqual(
+            board_intel.change_brief_line(
+                {
+                    "watchName": "Kiztopia",
+                    "summary": "No changes detected between the before and after content.",
+                    "url": "https://kiztopia.example/pricing",
+                }
+            ),
+            "- Kiztopia: No changes detected between the before and after content. (https://kiztopia.example/pricing)",
+        )
+        self.assertEqual(
+            board_intel.change_brief_line({"summary": "Page content changed."}),
+            "- Page content changed.",
+        )
+        watch = board_watch.add_watch(
+            self.table,
+            {"name": "Classbee", "kind": "competitor", "urls": ["https://classbee.example/"]},
+        )
+        resolved = board_intel.change_brief_line(
+            {
+                "watchId": watch["watchId"],
+                "summary": "New STEM camp listed.",
+                "url": "https://classbee.example/",
+            },
+            names={str(watch["watchId"]): "Classbee"},
+        )
+        self.assertEqual(resolved, "- Classbee: New STEM camp listed. (https://classbee.example/)")
+
+    def test_weekly_brief_bullets_include_competitor_names(self) -> None:
+        watch = board_watch.add_watch(
+            self.table,
+            {"name": "Kiztopia", "kind": "competitor", "urls": ["https://kiztopia.example/pricing"]},
+        )
+        board_store.put_change(
+            self.table,
+            {
+                "changeId": "chg-named",
+                "watchId": watch["watchId"],
+                "watchName": "Kiztopia",
+                "url": "https://kiztopia.example/pricing",
+                "kind": "pricing",
+                "summary": "No changes detected between the before and after content.",
+                "createdAt": board_store.now_iso(),
+            },
+        )
+        board_store.put_change(
+            self.table,
+            {
+                "changeId": "chg-legacy",
+                "watchId": watch["watchId"],
+                "url": "https://kiztopia.example/pricing",
+                "kind": "other",
+                "summary": "Page content changed.",
+                "createdAt": board_store.now_iso(),
+            },
+        )
+        captured: dict[str, Any] = {}
+
+        def _capture(*_args: Any, **kwargs: Any) -> dict[str, Any]:
+            captured.update(kwargs)
+            return {"taskId": "task-brief"}
+
+        with patch("board_staff.create_task", side_effect=_capture):
+            task = board_intel.weekly_brief(self.table, self.settings)
+        self.assertEqual((task or {}).get("taskId"), "task-brief")
+        brief = str(captured.get("brief") or "")
+        self.assertIn(
+            "Kiztopia: No changes detected between the before and after content.",
+            brief,
+        )
+        self.assertIn("Kiztopia: Page content changed.", brief)
 
     def test_brief_json_creates_later_action_and_dedupes(self) -> None:
         task = board_staff.create_task(
