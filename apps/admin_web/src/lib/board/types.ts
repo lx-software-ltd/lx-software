@@ -1046,7 +1046,8 @@ export type BoardWatchWrite = {
 
 export type BoardChangeNote = {
   readonly changeId: string;
-  readonly watchId?: string; readonly watchName?: string;
+  readonly watchId?: string;
+  readonly watchName?: string;
   readonly url?: string;
   readonly kind?: string;
   readonly summary?: string;
