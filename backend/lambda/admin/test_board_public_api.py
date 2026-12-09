@@ -1,10 +1,10 @@
-"""Scopes, redaction, and 60s notify coalesce for the public API key."""
+"""Scopes, redaction, and the 10-minute partner-key use mail."""
 
 from __future__ import annotations
 
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import board_public_api
@@ -26,23 +26,36 @@ class PathClassTests(unittest.TestCase):
         delegate_only = ["siutindei-board-delegate"]
         with patch.dict("os.environ", {"PUBLIC_API_WRITES_ENABLED": "true"}):
             for path in (reject, approve, cancel, focus, f"{base}/settings", f"{base}/boundaries"):
-                self.assertTrue(board_public_api.write_blocked("POST" if path != f"{base}/settings" and path != f"{base}/boundaries" else "PUT", path))
+                self.assertTrue(
+                    board_public_api.write_blocked(
+                        "POST" if path != f"{base}/settings" and path != f"{base}/boundaries" else "PUT", path
+                    )
+                )
             self.assertEqual(board_public_api.write_deny_reason("POST", reject, write_ctx, full), "owner_only")
             self.assertEqual(board_public_api.write_deny_reason("POST", approve, write_ctx, delegated), "owner_only")
-            self.assertEqual(board_public_api.write_deny_reason("PUT", f"{base}/settings", write_ctx, delegated), "owner_only")
-            self.assertEqual(board_public_api.write_deny_reason("PUT", f"{base}/boundaries", write_ctx, delegated), "owner_only")
-            self.assertEqual(board_public_api.write_deny_reason("PUT", f"{base}/tools", write_ctx, delegated), "owner_only")
+            self.assertEqual(
+                board_public_api.write_deny_reason("PUT", f"{base}/settings", write_ctx, delegated), "owner_only"
+            )
+            self.assertEqual(
+                board_public_api.write_deny_reason("PUT", f"{base}/boundaries", write_ctx, delegated), "owner_only"
+            )
+            self.assertEqual(
+                board_public_api.write_deny_reason("PUT", f"{base}/tools", write_ctx, delegated), "owner_only"
+            )
             self.assertEqual(board_public_api.write_deny_reason("POST", reject, write_ctx, delegate_only), "owner_only")
             self.assertEqual(board_public_api.write_deny_reason("POST", reject, write_ctx, ops_delegated), "owner_only")
             self.assertIsNone(board_public_api.write_deny_reason("POST", reject, write_ctx, delegated))
             self.assertIsNone(board_public_api.write_deny_reason("POST", focus, write_ctx, delegated))
             self.assertEqual(board_public_api.write_deny_reason("POST", focus, write_ctx, full), "owner_only")
             self.assertIsNone(board_public_api.write_deny_reason("POST", cancel, write_ctx, ops_delegated))
-            self.assertEqual(board_public_api.write_deny_reason("POST", cancel, write_ctx, ["siutindei-board-ops"]), "owner_only")
+            self.assertEqual(
+                board_public_api.write_deny_reason("POST", cancel, write_ctx, ["siutindei-board-ops"]), "owner_only"
+            )
             self.assertEqual(
                 board_public_api.write_deny_reason("POST", reject, {"keyId": "k-r", "write": "0"}, delegated),
                 "key_read_only",
             )
+
     def test_finance_and_ops_and_full(self) -> None:
         self.assertEqual(board_public_api.path_class("/v1/partner/finance"), "finance")
         self.assertEqual(board_public_api.path_class("/v1/partner/siutindei/board"), "siutindei-board-ops")
@@ -62,37 +75,21 @@ class PathClassTests(unittest.TestCase):
             board_public_api.path_class("/v1/partner/lx-software/linkedin/posts/li_abc"),
             "lxsoftware-linkedin",
         )
-        self.assertIsNone(
-            board_public_api.path_class("/v1/partner/lx-software/linkedin/posts/li_abc/approve")
-        )
-        self.assertIsNone(
-            board_public_api.path_class("/v1/partner/lx-software/linkedin/posts/li_abc/image")
-        )
+        self.assertIsNone(board_public_api.path_class("/v1/partner/lx-software/linkedin/posts/li_abc/approve"))
+        self.assertIsNone(board_public_api.path_class("/v1/partner/lx-software/linkedin/posts/li_abc/image"))
 
     def test_full_scope_covers_ops(self) -> None:
-        self.assertTrue(
-            board_public_api.path_allowed(
-                "/v1/partner/siutindei/board/staff", ["siutindei-board-full"]
-            )
-        )
-        self.assertFalse(
-            board_public_api.path_allowed("/v1/partner/siutindei/board/mail", ["siutindei-board-ops"])
-        )
+        self.assertTrue(board_public_api.path_allowed("/v1/partner/siutindei/board/staff", ["siutindei-board-full"]))
+        self.assertFalse(board_public_api.path_allowed("/v1/partner/siutindei/board/mail", ["siutindei-board-ops"]))
         self.assertFalse(board_public_api.path_allowed("/v1/partner/siutindei/board", ["finance"]))
         self.assertTrue(
-            board_public_api.path_allowed(
-                "/v1/partner/lx-software/linkedin/posts", ["lxsoftware-linkedin"]
-            )
+            board_public_api.path_allowed("/v1/partner/lx-software/linkedin/posts", ["lxsoftware-linkedin"])
         )
         self.assertFalse(
-            board_public_api.path_allowed(
-                "/v1/partner/lx-software/linkedin/posts", ["finance", "siutindei-board-full"]
-            )
+            board_public_api.path_allowed("/v1/partner/lx-software/linkedin/posts", ["finance", "siutindei-board-full"])
         )
         self.assertTrue(
-            board_public_api.path_allowed(
-                "/v1/partner/lx-software/linkedin/posts/li_abc", ["lxsoftware-linkedin"]
-            )
+            board_public_api.path_allowed("/v1/partner/lx-software/linkedin/posts/li_abc", ["lxsoftware-linkedin"])
         )
 
     def test_write_allowed_matrix(self) -> None:
@@ -103,9 +100,7 @@ class PathClassTests(unittest.TestCase):
         full_pii = ["siutindei-board-full", "siutindei-pii"]
         with patch.dict("os.environ", {"PUBLIC_API_WRITES_ENABLED": "true"}):
             self.assertIsNone(
-                board_public_api.write_deny_reason(
-                    "POST", "/v1/partner/siutindei/board/tasks", write_ctx, ops
-                )
+                board_public_api.write_deny_reason("POST", "/v1/partner/siutindei/board/tasks", write_ctx, ops)
             )
             linkedin = ["lxsoftware-linkedin"]
             posts = "/v1/partner/lx-software/linkedin/posts"
@@ -119,16 +114,12 @@ class PathClassTests(unittest.TestCase):
             self.assertFalse(board_public_api.write_blocked("DELETE", content_item))
             self.assertIsNone(board_public_api.write_deny_reason("DELETE", content_item, write_ctx, full))
             self.assertEqual(board_public_api.write_deny_reason("DELETE", content_item, write_ctx, ops), "scope")
-            self.assertEqual(board_public_api.write_deny_reason("DELETE", content_item, read_ctx, full), "key_read_only")
-            self.assertIsNone(
-                board_public_api.write_deny_reason("POST", posts, write_ctx, linkedin)
+            self.assertEqual(
+                board_public_api.write_deny_reason("DELETE", content_item, read_ctx, full), "key_read_only"
             )
-            self.assertIsNone(
-                board_public_api.write_deny_reason("PUT", posts + "/li_abc", write_ctx, linkedin)
-            )
-            self.assertIsNone(
-                board_public_api.write_deny_reason("DELETE", posts + "/li_abc", write_ctx, linkedin)
-            )
+            self.assertIsNone(board_public_api.write_deny_reason("POST", posts, write_ctx, linkedin))
+            self.assertIsNone(board_public_api.write_deny_reason("PUT", posts + "/li_abc", write_ctx, linkedin))
+            self.assertIsNone(board_public_api.write_deny_reason("DELETE", posts + "/li_abc", write_ctx, linkedin))
             self.assertEqual(
                 board_public_api.write_deny_reason("POST", posts, read_ctx, linkedin),
                 "key_read_only",
@@ -138,27 +129,19 @@ class PathClassTests(unittest.TestCase):
                 "scope",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "POST", posts + "/li_abc/approve", write_ctx, linkedin
-                ),
+                board_public_api.write_deny_reason("POST", posts + "/li_abc/approve", write_ctx, linkedin),
                 "not_allowlisted",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "POST", "/v1/partner/siutindei/board/tasks", read_ctx, ops
-                ),
+                board_public_api.write_deny_reason("POST", "/v1/partner/siutindei/board/tasks", read_ctx, ops),
                 "key_read_only",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "PUT", "/v1/partner/siutindei/board/charter", write_ctx, ops
-                ),
+                board_public_api.write_deny_reason("PUT", "/v1/partner/siutindei/board/charter", write_ctx, ops),
                 "scope",
             )
             self.assertTrue(
-                board_public_api.write_allowed(
-                    "PUT", "/v1/partner/siutindei/board/charter", write_ctx, full
-                )
+                board_public_api.write_allowed("PUT", "/v1/partner/siutindei/board/charter", write_ctx, full)
             )
             self.assertEqual(
                 board_public_api.write_deny_reason(
@@ -170,9 +153,7 @@ class PathClassTests(unittest.TestCase):
                 "owner_only",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "POST", "/v1/partner/siutindei/board/code/promote", write_ctx, full
-                ),
+                board_public_api.write_deny_reason("POST", "/v1/partner/siutindei/board/code/promote", write_ctx, full),
                 "owner_only",
             )
             self.assertEqual(
@@ -194,9 +175,7 @@ class PathClassTests(unittest.TestCase):
                 "owner_only",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "POST", "/v1/partner/siutindei/board/catalog/skip", write_ctx, full
-                ),
+                board_public_api.write_deny_reason("POST", "/v1/partner/siutindei/board/catalog/skip", write_ctx, full),
                 "owner_only",
             )
             self.assertEqual(
@@ -266,9 +245,7 @@ class PathClassTests(unittest.TestCase):
                 "owner_only",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "PUT", "/v1/partner/siutindei/board/tools", write_ctx, ops
-                ),
+                board_public_api.write_deny_reason("PUT", "/v1/partner/siutindei/board/tools", write_ctx, ops),
                 "owner_only",
             )
             self.assertEqual(
@@ -290,15 +267,11 @@ class PathClassTests(unittest.TestCase):
                 "owner_only",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "POST", "/v1/partner/siutindei/board/staff/tick", write_ctx, ops
-                ),
+                board_public_api.write_deny_reason("POST", "/v1/partner/siutindei/board/staff/tick", write_ctx, ops),
                 "owner_only",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "DELETE", "/v1/partner/siutindei/board/chat/ceo", write_ctx, full
-                ),
+                board_public_api.write_deny_reason("DELETE", "/v1/partner/siutindei/board/chat/ceo", write_ctx, full),
                 "owner_only",
             )
             self.assertEqual(
@@ -326,9 +299,7 @@ class PathClassTests(unittest.TestCase):
                 "owner_only",
             )
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "PUT", "/v1/partner/finance", write_ctx, ["finance"]
-                ),
+                board_public_api.write_deny_reason("PUT", "/v1/partner/finance", write_ctx, ["finance"]),
                 "finance_read_only",
             )
             self.assertEqual(
@@ -348,15 +319,11 @@ class PathClassTests(unittest.TestCase):
                     full_pii,
                 )
             )
-            self.assertFalse(
-                board_public_api.key_context_allows_write({"allowWrite": True})
-            )
+            self.assertFalse(board_public_api.key_context_allows_write({"allowWrite": True}))
             self.assertTrue(board_public_api.key_context_allows_write({"write": "1"}))
         with patch.dict("os.environ", {"PUBLIC_API_WRITES_ENABLED": "false"}):
             self.assertEqual(
-                board_public_api.write_deny_reason(
-                    "POST", "/v1/partner/siutindei/board/tasks", write_ctx, ops
-                ),
+                board_public_api.write_deny_reason("POST", "/v1/partner/siutindei/board/tasks", write_ctx, ops),
                 "writes_disabled",
             )
 
@@ -369,12 +336,8 @@ class PathClassTests(unittest.TestCase):
         ):
             self.assertFalse(board_public_api.path_allowed(path, ["siutindei-board-full"]))
             self.assertFalse(board_public_api.path_allowed(path, ["siutindei-pii"]))
-            self.assertTrue(
-                board_public_api.path_allowed(path, ["siutindei-board-full", "siutindei-pii"])
-            )
-        self.assertTrue(
-            board_public_api.path_allowed("/v1/partner/siutindei/board/mail", ["siutindei-board-full"])
-        )
+            self.assertTrue(board_public_api.path_allowed(path, ["siutindei-board-full", "siutindei-pii"]))
+        self.assertTrue(board_public_api.path_allowed("/v1/partner/siutindei/board/mail", ["siutindei-board-full"]))
 
 
 class RedactAndNotifyTests(BoardTestCase):
@@ -457,20 +420,29 @@ class RedactAndNotifyTests(BoardTestCase):
             ["owner@example.com", "+85291234567"],
         )
 
-    def test_write_notify_does_not_coalesce(self) -> None:
+    def test_one_partner_key_sends_one_mail_across_paths(self) -> None:
         settings = board_store.load_settings(self.table)
         settings["review"]["digestTo"] = "owner@example.com"
         board_store.save_settings(self.table, settings)
         sent: list[dict] = []
+        actors: list[str] = []
 
         def fake_send(table, plan, *, sent_by, index=True):
             sent.append(plan)
+            actors.append(sent_by)
             return {"ok": True}
 
         event = {
             "requestContext": {
                 "http": {"sourceIp": "203.0.113.9", "userAgent": "test"},
                 "requestId": "req-w1",
+            },
+            "headers": {},
+        }
+        other = {
+            "requestContext": {
+                "http": {"sourceIp": "203.0.113.10", "userAgent": "test"},
+                "requestId": "req-w2",
             },
             "headers": {},
         }
@@ -492,15 +464,27 @@ class RedactAndNotifyTests(BoardTestCase):
                 kind="write",
             )
             board_public_api.notify_key_use(
-                event,
+                other,
                 key_ctx=key_ctx,
-                path="/v1/partner/siutindei/board/tasks",
-                method="POST",
-                kind="write",
+                path="/v1/partner/finance",
+                method="GET",
             )
-        self.assertEqual(len(sent), 2)
+            board_public_api.notify_key_use(
+                event,
+                key_ctx={"keyId": "k-other", "label": "o", "scopes": "finance"},
+                path="/v1/partner/finance",
+                method="GET",
+            )
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(actors, ["partner-key", "partner-key", "partner-key"])
+        self.assertEqual(sent[0]["subject"], "Partner key used")
+        self.assertIn("A partner key was used (write).", sent[0]["text"])
+        self.assertIn("A partner key was used (allowed).", sent[1]["text"])
+        self.assertIn("product: lx-software\n", sent[0]["text"])
+        self.assertNotIn("public api", sent[0]["text"].lower())
+        self.assertNotIn("lxpk_", sent[0]["text"])
 
-    def test_notify_coalesces_within_60s(self) -> None:
+    def test_notify_coalesces_same_key_within_10_minutes(self) -> None:
         settings = board_store.load_settings(self.table)
         settings["review"]["digestTo"] = "owner@example.com"
         board_store.save_settings(self.table, settings)
@@ -524,9 +508,26 @@ class RedactAndNotifyTests(BoardTestCase):
         ):
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
-        self.assertEqual(len(sent), 1)
+            board_public_api.notify_key_use(
+                event, key_ctx=key_ctx, path="/v1/partner/finance", method="POST", kind="write"
+            )
+            board_public_api.notify_key_use(
+                event, key_ctx=key_ctx, path="/v1/partner/finance", method="POST", kind="write"
+            )
+            board_public_api.notify_key_use(
+                event,
+                key_ctx=key_ctx,
+                path="/v1/partner/finance",
+                method="POST",
+                kind="denied",
+                reason="revoked",
+            )
+        self.assertEqual(len(sent), 3)
+        self.assertIn("A partner key was used (write).", sent[1]["text"])
+        self.assertIn("A partner key was used (denied).", sent[2]["text"])
         self.assertEqual(sent[0]["to"], ["owner@example.com"])
         self.assertEqual(sent[0]["fromMailbox"], "hello")
+        self.assertEqual(sent[0]["subject"], "Partner key used")
 
     def test_denied_notify_keeps_empty_method(self) -> None:
         settings = board_store.load_settings(self.table)
@@ -553,6 +554,7 @@ class RedactAndNotifyTests(BoardTestCase):
                     "path": "",
                     "pathClass": "denied",
                     "method": "",
+                    "product": "findingalpha\nextra",
                     "requestContext": {
                         "requestId": "req-d1",
                         "http": {"sourceIp": "203.0.113.9"},
@@ -560,6 +562,9 @@ class RedactAndNotifyTests(BoardTestCase):
                 }
             )
         self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["subject"], "Partner key used")
+        self.assertIn("A partner key was used (denied).", sent[0]["text"])
+        self.assertIn("product: findingalpha extra\n", sent[0]["text"])
         self.assertIn("method: \n", sent[0]["text"])
         self.assertNotIn("method: GET", sent[0]["text"])
 
@@ -573,13 +578,62 @@ class RedactAndNotifyTests(BoardTestCase):
         )
         self.assertFalse(
             board_public_api.try_claim_notify_slot(
-                table, key_id="k1", path_cls="allowed:finance", source_ip="1.1.1.1", now=now
+                table, key_id="k1", path_cls="write:board", source_ip="9.9.9.9", now=now
+            )
+        )
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="write:board", source_ip="9.9.9.9", now=now, kind="write"
+            )
+        )
+        self.assertFalse(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="write:board", source_ip="9.9.9.9", now=now, kind="write"
+            )
+        )
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="denied:revoked", source_ip="9.9.9.9", now=now, kind="denied"
+            )
+        )
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
+                table,
+                key_id="k1",
+                path_cls="allowed:partner",
+                source_ip="1.1.1.1",
+                now=now,
+                product="findingalpha",
+            )
+        )
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k2", path_cls="allowed:finance", source_ip="1.1.1.1", now=now
             )
         )
         row = table.get_item(
             Key={
                 "pk": f"BOARD#{board_public_api.BOARD_KEY}#publicapi#notify",
-                "sk": "k1#allowed:finance#1.1.1.1",
+                "sk": "lx-software#allowed#k1",
             }
         )["Item"]
+        other = table.get_item(
+            Key={
+                "pk": f"BOARD#{board_public_api.BOARD_KEY}#publicapi#notify",
+                "sk": "findingalpha#allowed#k1",
+            }
+        )["Item"]
+        self.assertEqual(other["pathClass"], "allowed:partner")
         self.assertEqual(row["expiresAt"], int(now.timestamp()) + 86400)
+        almost = now + timedelta(minutes=10) - timedelta(seconds=1)
+        self.assertFalse(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="allowed:finance", source_ip="1.1.1.1", now=almost
+            )
+        )
+        opened = now + timedelta(minutes=10)
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="allowed:finance", source_ip="1.1.1.1", now=opened
+            )
+        )

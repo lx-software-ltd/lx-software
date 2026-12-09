@@ -1,4 +1,4 @@
-"""Public API-key board/finance path classes, redaction, and use-notify."""
+"""Board and finance path classes, redaction, and partner-key use mail."""
 
 from __future__ import annotations
 
@@ -45,16 +45,14 @@ FINANCE_PATHS = frozenset(
         "/v1/partner/fx/rates",
     }
 )
-BOARD_OPS_HEADS = frozenset(
-    {"staff", "tasks", "breakers", "review", "holds", "ramp", "tools"}
-)
+BOARD_OPS_HEADS = frozenset({"staff", "tasks", "breakers", "review", "holds", "ramp", "tools"})
 # Third-party contact / billing data that has no alias layer, so it cannot be
 # masked like mail; these heads need `siutindei-pii` on top of board-full.
 PII_HEADS = frozenset({"prospects", "outreach", "receivables"})
 WRITE_METHODS = frozenset({"PUT", "POST", "DELETE"})
-NOTIFY_COALESCE_SECONDS = 60
+NOTIFY_COALESCE_SECONDS = 600
 NOTIFY_ROW_TTL = timedelta(days=1)
-NOTIFY_SUBJECT = "Public API key used"
+NOTIFY_SUBJECT = "Partner key used"
 
 
 def parse_scopes(raw: Any) -> list[str]:
@@ -173,11 +171,23 @@ def write_blocked(method: str, path: str) -> bool:
         ["staff", "tick"],
     ):
         return True
-    if method == "POST" and head == "catalog" and len(rest) == 4 and rest[1] == "bulk" and tail in ("preview", "import"):
+    if (
+        method == "POST"
+        and head == "catalog"
+        and len(rest) == 4
+        and rest[1] == "bulk"
+        and tail in ("preview", "import")
+    ):
         return True
     if method == "POST" and rest == ["catalog", "candidates", "bulk"]:
         return True
-    if method == "POST" and head == "catalog" and len(rest) == 4 and rest[1] == "candidates" and tail in ("approve", "reject"):
+    if (
+        method == "POST"
+        and head == "catalog"
+        and len(rest) == 4
+        and rest[1] == "candidates"
+        and tail in ("approve", "reject")
+    ):
         return True
     if method == "POST" and head == "approvals" and len(rest) == 3 and tail in ("approve", "reject"):
         return True
@@ -200,9 +210,7 @@ def write_blocked(method: str, path: str) -> bool:
     return False
 
 
-def write_deny_reason(
-    method: str, path: str, key_ctx: dict[str, Any], scopes: list[str]
-) -> str | None:
+def write_deny_reason(method: str, path: str, key_ctx: dict[str, Any], scopes: list[str]) -> str | None:
     """None when the write is allowed; otherwise a stable ``public_api_denied`` reason."""
     if method not in WRITE_METHODS:
         return "not_write"
@@ -220,11 +228,7 @@ def write_deny_reason(
     if needed == SCOPE_LINKEDIN:
         return None if path_allowed(path, scopes) else "scope"
     if write_blocked(method, path):
-        if (
-            SCOPE_BOARD_DELEGATE in set(scopes)
-            and delegate_path(method, path)
-            and path_allowed(path, scopes)
-        ):
+        if SCOPE_BOARD_DELEGATE in set(scopes) and delegate_path(method, path) and path_allowed(path, scopes):
             return None
         return "owner_only"
     if not path_allowed(path, scopes):
@@ -232,9 +236,7 @@ def write_deny_reason(
     return None
 
 
-def write_allowed(
-    method: str, path: str, key_ctx: dict[str, Any], scopes: list[str]
-) -> bool:
+def write_allowed(method: str, path: str, key_ctx: dict[str, Any], scopes: list[str]) -> bool:
     return write_deny_reason(method, path, key_ctx, scopes) is None
 
 
@@ -252,9 +254,7 @@ def _user_agent(event: dict[str, Any]) -> str:
     return str(http.get("userAgent") or "")[:200]
 
 
-def redact_board_response(
-    path: str, response: dict[str, Any], scopes: list[str]
-) -> dict[str, Any]:
+def redact_board_response(path: str, response: dict[str, Any], scopes: list[str]) -> dict[str, Any]:
     """Strip owner PII and presigned URLs unless the key has the extra scopes."""
     have = set(scopes)
     try:
@@ -333,17 +333,11 @@ def _mask_mail_payload(body: dict[str, Any]) -> dict[str, Any]:
     pseud = board_pii.Pseudonymizer(table, own_domains=board_mail.own_domains())
     out = dict(body)
     if isinstance(out.get("threads"), list):
-        out["threads"] = [
-            board_mail.masked_thread(pseud, t) if isinstance(t, dict) else t
-            for t in out["threads"]
-        ]
+        out["threads"] = [board_mail.masked_thread(pseud, t) if isinstance(t, dict) else t for t in out["threads"]]
     if isinstance(out.get("thread"), dict):
         out["thread"] = board_mail.masked_thread(pseud, out["thread"])
     if isinstance(out.get("messages"), list):
-        out["messages"] = [
-            board_mail.masked_message(pseud, m) if isinstance(m, dict) else m
-            for m in out["messages"]
-        ]
+        out["messages"] = [board_mail.masked_message(pseud, m) if isinstance(m, dict) else m for m in out["messages"]]
     try:
         pseud.save()
     except Exception as exc:
@@ -351,33 +345,39 @@ def _mask_mail_payload(body: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _notify_sk(key_id: str, path_cls: str, source_ip: str) -> str:
-    ip = source_ip or "unknown"
-    return f"{key_id}#{path_cls}#{ip}"[:400]
+def _mail_product(product: str) -> str:
+    text = " ".join(str(product or "").split())[:40]
+    return text or "lx-software"
+
+
+def _notify_sk(key_id: str, product: str = "lx-software", kind: str = "allowed") -> str:
+    name = _mail_product(product)
+    use_kind = kind if kind in {"allowed", "write", "denied"} else "allowed"
+    prefix = f"{name}#{use_kind}#"
+    return f"{prefix}{key_id[: 400 - len(prefix)]}"
 
 
 def try_claim_notify_slot(
-    table: Any, *, key_id: str, path_cls: str, source_ip: str, now: datetime | None = None
+    table: Any,
+    *,
+    key_id: str,
+    path_cls: str,
+    source_ip: str,
+    now: datetime | None = None,
+    product: str = "lx-software",
+    kind: str = "allowed",
 ) -> bool:
-    """True when this (key, class, ip) has not mailed within the coalesce window."""
+    """True when this product, key, and kind have not mailed in the last 10 minutes."""
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(seconds=NOTIFY_COALESCE_SECONDS)).isoformat()
-    now_iso = now.isoformat()
-    # `expiresAt` is the table TTL attribute (epoch seconds); one row per
-    # (key, class, ip) would otherwise accumulate for every client address.
     ttl_epoch = int((now + NOTIFY_ROW_TTL).timestamp())
     try:
         table.update_item(
-            Key={
-                "pk": f"BOARD#{BOARD_KEY}#publicapi#notify",
-                "sk": _notify_sk(key_id, path_cls, source_ip),
-            },
-            UpdateExpression=(
-                "SET lastSentAt = :now, sourceIp = :ip, pathClass = :cls, expiresAt = :ttl"
-            ),
-            ConditionExpression="attribute_not_exists(lastSentAt) OR lastSentAt < :cutoff",
+            Key={"pk": f"BOARD#{BOARD_KEY}#publicapi#notify", "sk": _notify_sk(key_id, product, kind)},
+            UpdateExpression="SET lastSentAt = :now, sourceIp = :ip, pathClass = :cls, expiresAt = :ttl",
+            ConditionExpression="attribute_not_exists(lastSentAt) OR lastSentAt <= :cutoff",
             ExpressionAttributeValues={
-                ":now": now_iso,
+                ":now": now.isoformat(),
                 ":ip": source_ip or "unknown",
                 ":cls": path_cls,
                 ":cutoff": cutoff,
@@ -392,7 +392,6 @@ def try_claim_notify_slot(
             code = str((response.get("Error") or {}).get("Code") or "")
         if code == "ConditionalCheckFailedException" or "ConditionalCheckFailed" in type(exc).__name__:
             return False
-        # FakeTable raises ClientError-like; also treat condition failures from _evaluate
         if "conditional" in str(exc).lower():
             return False
         _log_event("warning", tag="public_api_notify_claim_failed", error=str(exc)[:200])
@@ -408,8 +407,9 @@ def notify_key_use(
     kind: str = "allowed",
     reason: str = "",
     path_cls: str | None = None,
+    product: str = "lx-software",
 ) -> None:
-    """Mail settings.review.digestTo. Fail open. Coalesce 60s per key/class/ip."""
+    """Mail settings.review.digestTo. Fail open. One mail per product, key, and kind per 10 minutes."""
     import board_mail
     import board_store
 
@@ -419,10 +419,13 @@ def notify_key_use(
     path_cls = path_cls or path_class(path) or "unknown"
     source_ip = _source_ip(event) or str(key_ctx.get("sourceIp") or "")
     table = board_store.records_table()
-    # Every write mails digestTo; reads stay coalesced 60s per (key, class, ip).
-    coalesce = kind not in ("write",)
-    if coalesce and not try_claim_notify_slot(
-        table, key_id=key_id, path_cls=f"{kind}:{path_cls}", source_ip=source_ip
+    if not try_claim_notify_slot(
+        table,
+        key_id=key_id,
+        path_cls=f"{kind}:{path_cls}",
+        source_ip=source_ip,
+        product=product,
+        kind=kind,
     ):
         _log_event(
             "info",
@@ -443,9 +446,10 @@ def notify_key_use(
     scopes = scopes_from_key_context(key_ctx)
     now = datetime.now(timezone.utc).isoformat()
     lines = [
-        f"A public API key was used ({kind}).",
+        f"A partner key was used ({kind}).",
         "",
         f"time: {now}",
+        f"product: {_mail_product(product)}",
         f"keyId: {key_id}",
         f"label: {key_ctx.get('label') or ''}",
         f"scopes: {','.join(scopes)}",
@@ -468,7 +472,7 @@ def notify_key_use(
                 "subject": NOTIFY_SUBJECT,
                 "text": "\n".join(lines) + "\n",
             },
-            sent_by="public-api-key",
+            sent_by="partner-key",
             index=False,
         )
         _log_event("info", tag="public_api_notify_sent", key_id=key_id, path_class=path_cls, kind=kind)
@@ -490,5 +494,6 @@ def handle_internal_notify(event: dict[str, Any]) -> dict[str, Any]:
         kind=str(event.get("kind") or "denied"),
         reason=str(event.get("reason") or ""),
         path_cls=str(event.get("pathClass") or "denied"),
+        product=str(event.get("product") or "lx-software"),
     )
     return {}

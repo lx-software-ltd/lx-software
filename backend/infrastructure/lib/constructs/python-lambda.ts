@@ -63,6 +63,11 @@ export interface PythonLambdaFactoryProps {
    * the function intentionally self-invokes (AdminApiFn async workers).
    */
   readonly recursiveLoop?: lambda.RecursiveLoop;
+  /**
+   * Fixed function name. Set this only for a new function whose callers
+   * invoke it by name. Changing it later replaces the function.
+   */
+  readonly functionName?: string;
 }
 
 function requirementsNeedPip(reqPath: string): boolean {
@@ -212,5 +217,6 @@ export function createPythonLambda(
     ...(props.recursiveLoop !== undefined
       ? { recursiveLoop: props.recursiveLoop }
       : {}),
+    ...(props.functionName !== undefined ? { functionName: props.functionName } : {}),
   });
 }
