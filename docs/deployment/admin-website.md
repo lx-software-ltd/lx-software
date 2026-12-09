@@ -420,11 +420,19 @@ board writes 1 req/s burst 5.
 
 Every partner-key use emails `settings.review.digestTo` from `hello@`.
 The subject is `Partner key used`. Reads, writes, and denied known keys
-(revoked, expired, or outside the CIDR list) share one mail per key per
-10 minutes, whichever use arrives first. A later use of that key inside
-the window does not send another mail. The mail names the key id and
-never the secret. Notification needs `digestTo` and
-`SiutindeiBoardMailSendingEnabled`; the request succeeds either way.
+(revoked, expired, or outside the CIDR list) share one mail per product
+and key per 10 minutes, whichever use arrives first. A later use of that
+same product and key inside the window does not send another mail. The
+mail names the key id and never the secret. Notification needs `digestTo`
+and `SiutindeiBoardMailSendingEnabled`; the request succeeds either way.
+
+`findingalpha`, `evolvesprouts`, and `siutindei` do not send this mail
+themselves. Their admin function invokes `PartnerKeyNotifyFn`, which
+keeps only a partner-key report and then invokes this function. The
+function ARN is the SSM parameter
+`/lxsoftware/partner-key-notify-function-arn`. Deploy this stack before
+a product stack that reads that parameter. The parameter is absent until
+this deploy, and a product deploy that cannot resolve it stops.
 Audit rows for key writes use `USER#apikey:<keyId>`.
 
 Mint a Cloud Agent key as `finance,siutindei-board-ops`, not

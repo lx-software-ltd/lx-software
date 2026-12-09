@@ -1,7 +1,7 @@
 # Plan: Partner key use mail
 
-**Status**: Sender landed in this change. The other products wait on a red-zone approval.
-**Zone**: yellow here. Wiring `findingalpha`, `evolvesprouts`, and `siutindei` is red.
+**Status**: The sender and the forwarder are in this change. Each product reports into the forwarder.
+**Zone**: yellow for the mailer. The invoke is infrastructure, approved for this report.
 
 ## Goal
 
@@ -26,7 +26,7 @@ Other products report a use into the same function. They do not copy it. The int
 
 - Subject `Partner key used`. The first line is `A partner key was used (<kind>).`
 - The body adds `product`. A newline in that field is folded into the same line.
-- The claim row is keyed only by key id. Path class and source IP stay on the row as attributes of the use that sent.
+- The claim row is keyed by product and key id. The same id in two products does not share a window. Path class and source IP stay on the row as attributes of the use that sent.
 - The quiet window is 600 seconds. A use 10 minutes after the sent mail may send again. A use one second earlier does not.
 - Writes use the same window. They no longer mail on every request.
 - The plaintext key is not a field. The mail names `keyId`.
@@ -37,20 +37,22 @@ The hook for a successful use stays in the request handler. The authorizer resul
 
 ## Other products
 
-Each product calls this function after a partner request is accepted. The call is an async invoke of `AdminApiFn`. Granting that invoke is `backend/infrastructure` here and in the caller. That zone is red. `siutindei` also marks `backend/src/app/auth/**` red, so its hook stays in the request handler, outside `auth`.
+Each product reports a use to `PartnerKeyNotifyFn`. That function builds `public_api_key_notify` and invokes `AdminApiFn`. A product role can invoke only the forwarder, so it cannot start a board worker. The forwarder's ARN is the SSM parameter `/lxsoftware/partner-key-notify-function-arn`. Deploy this stack first. A product deploy that cannot resolve the parameter stops.
 
-| Product | Yellow hook | Blocked by |
-| --- | --- | --- |
-| findingalpha | `backend/lambda/engine/public_api.py` `handle` | invoke permission |
-| evolvesprouts | the partner handler outside `backend/lambda/auth` | invoke permission |
-| siutindei | the partner handler outside `backend/src/app/auth` | invoke permission |
+The hook stays in the request handler. The authorizer result is cached, so a cache hit would hide later uses. `siutindei` `backend/src/app/auth/**` stays untouched.
 
-No write in those repositories until that permission is approved.
+| Product | Hook |
+| --- | --- |
+| findingalpha | `backend/lambda/engine/public_api.py` `handle` |
+| evolvesprouts | `require_api_token` in `backend/src/app/api/partner/token_auth.py` |
+| siutindei | `handle_partner_routes` in `backend/src/app/api/partner_routes.py` |
 
 ## Files
 
 - `backend/lambda/admin/board_public_api.py`
 - `backend/lambda/admin/test_board_public_api.py`
+- `backend/lambda/partner_key_notify/handler.py`
+- `backend/infrastructure/lib/partner-key-notify.ts`
 - `docs/deployment/admin-website.md`
 
 ## Invariants this change preserves
@@ -62,7 +64,7 @@ No write in those repositories until that permission is approved.
 
 ## Done when
 
-`python3 -m unittest test_board_public_api.py -v` in `backend/lambda/admin` passes. The mail tests show one message for two uses of one key, a second message for a different key, and a new claim 10 minutes later.
+`python3 -m unittest test_board_public_api.py -v` in `backend/lambda/admin` passes, and `python3 -m unittest test_handler.py -v` in `backend/lambda/partner_key_notify` passes. The mail tests show one message for two uses of one key, a second message for a different key or a different product, and a new claim 10 minutes later. `npm test` in `backend/infrastructure` shows the forwarder, the SSM parameter, and the invoke policy.
 
 ## Rollback
 
@@ -70,4 +72,4 @@ Revert the commit. Old claim rows expire by the one-day TTL. New rows are unused
 
 ## Open questions
 
-The cross-account invoke is waiting for approval. Until then, only partner keys presented to this API send the mail.
+None. The products share this account, so the invoke is an identity policy on the caller. `AdminApiFn` does not gain a resource-based permission.

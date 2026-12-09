@@ -1149,6 +1149,29 @@ describe("Siu Tin Dei parameter naming", () => {
     expect(withWrites.every(([id]) => id.startsWith("AdminApiFn"))).toBe(true);
   });
 
+  test("PartnerKeyNotifyFn publishes its ARN and can invoke only AdminApiFn", () => {
+    const notify = Object.entries(resourcesOfType("AWS::Lambda::Function")).find(([id]) =>
+      id.startsWith("PartnerKeyNotifyFn")
+    );
+    expect(notify).toBeDefined();
+    const variables = notify?.[1].Properties?.Environment?.Variables;
+    expect(JSON.stringify(variables?.ADMIN_API_FUNCTION_NAME)).toContain("AdminApiFn");
+    const skipped = (notify?.[1].Metadata?.checkov?.skip ?? []).map((item: { id: string }) => item.id);
+    expect(skipped).toEqual(expect.arrayContaining(["CKV_AWS_115", "CKV_AWS_117"]));
+
+    const [policy] = findPoliciesByConstructId("PartnerKeyNotifyInvokeAdminPolicy");
+    const actions = policyStatements(policy!).flatMap((statement) => asArray<string>(statement.Action));
+    expect(actions).toEqual(["lambda:InvokeFunction"]);
+    expect(JSON.stringify(policyStatements(policy!))).toContain("AdminApiFn");
+    expect(JSON.stringify(policyStatements(policy!))).not.toContain("dynamodb:");
+
+    const published = Object.values(resourcesOfType("AWS::SSM::Parameter")).find(
+      (parameter) => parameter.Properties?.Name === "/lxsoftware/partner-key-notify-function-arn"
+    );
+    expect(published).toBeDefined();
+    expect(JSON.stringify(published?.Properties?.Value)).toContain("PartnerKeyNotifyFn");
+  });
+
   test("production.json keys name parameters on the stack that defines them", () => {
     const raw = fs.readFileSync(
       path.join(__dirname, "../params/production.json"),

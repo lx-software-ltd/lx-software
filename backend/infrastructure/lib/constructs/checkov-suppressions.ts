@@ -69,6 +69,7 @@ export class CheckovSuppressionAspect implements cdk.IAspect {
         nodePath.endsWith("/InboundStatementMailFn/Resource") ||
         nodePath.endsWith("/PreTokenGenerationFn/Resource") ||
         nodePath.endsWith("/PublicApiKeyAuthorizerFn/Resource") ||
+        nodePath.endsWith("/PartnerKeyNotifyFn/Resource") ||
         nodePath.endsWith("/ReceivablesSchemaFn/Resource") ||
         nodePath.endsWith("/HttpEndpointFn/Resource");
 

@@ -22,6 +22,7 @@ import { buildAdminEnv } from "./admin-api-env";
 import { defineBoardSecrets } from "./board-secrets";
 import { defineBoardSchedules } from "./board-schedules";
 import { defineOutreachEvents, type OutreachEvents } from "./outreach-events";
+import { definePartnerKeyNotify } from "./partner-key-notify";
 
 export interface AdminApiResources {
   readonly adminFn: lambda.Function;
@@ -327,6 +328,7 @@ export function defineAdminApiFunction(
   }).attachToRole(publicApiKeyAuthorizerFn.role!);
 
   defineAdminApiAlarms(scope, { adminFn, publicApiKeyAuthorizerFn });
+  definePartnerKeyNotify(scope, { adminFn, sharedEncryptionKey, lambdaDeadLetterQueue });
 
 
   // Allow async-invocation DLQ writes from this function.

@@ -566,15 +566,32 @@ class RedactAndNotifyTests(BoardTestCase):
         )
         self.assertTrue(
             board_public_api.try_claim_notify_slot(
+                table,
+                key_id="k1",
+                path_cls="allowed:partner",
+                source_ip="1.1.1.1",
+                now=now,
+                product="findingalpha",
+            )
+        )
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
                 table, key_id="k2", path_cls="allowed:finance", source_ip="1.1.1.1", now=now
             )
         )
         row = table.get_item(
             Key={
                 "pk": f"BOARD#{board_public_api.BOARD_KEY}#publicapi#notify",
-                "sk": "k1",
+                "sk": "lx-software#k1",
             }
         )["Item"]
+        other = table.get_item(
+            Key={
+                "pk": f"BOARD#{board_public_api.BOARD_KEY}#publicapi#notify",
+                "sk": "findingalpha#k1",
+            }
+        )["Item"]
+        self.assertEqual(other["pathClass"], "allowed:partner")
         self.assertEqual(row["expiresAt"], int(now.timestamp()) + 86400)
         almost = now + timedelta(minutes=10) - timedelta(seconds=1)
         self.assertFalse(

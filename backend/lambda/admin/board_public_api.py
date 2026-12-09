@@ -345,25 +345,33 @@ def _mask_mail_payload(body: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _notify_sk(key_id: str) -> str:
-    return key_id[:400]
-
-
 def _mail_product(product: str) -> str:
     text = " ".join(str(product or "").split())[:40]
     return text or "lx-software"
 
 
+def _notify_sk(key_id: str, product: str = "lx-software") -> str:
+    name = _mail_product(product)
+    room = 400 - len(name) - 1
+    return f"{name}#{key_id[:room]}"
+
+
 def try_claim_notify_slot(
-    table: Any, *, key_id: str, path_cls: str, source_ip: str, now: datetime | None = None
+    table: Any,
+    *,
+    key_id: str,
+    path_cls: str,
+    source_ip: str,
+    now: datetime | None = None,
+    product: str = "lx-software",
 ) -> bool:
-    """True when this key has not mailed in the last 10 minutes."""
+    """True when this product and key have not mailed in the last 10 minutes."""
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(seconds=NOTIFY_COALESCE_SECONDS)).isoformat()
     ttl_epoch = int((now + NOTIFY_ROW_TTL).timestamp())
     try:
         table.update_item(
-            Key={"pk": f"BOARD#{BOARD_KEY}#publicapi#notify", "sk": _notify_sk(key_id)},
+            Key={"pk": f"BOARD#{BOARD_KEY}#publicapi#notify", "sk": _notify_sk(key_id, product)},
             UpdateExpression="SET lastSentAt = :now, sourceIp = :ip, pathClass = :cls, expiresAt = :ttl",
             ConditionExpression="attribute_not_exists(lastSentAt) OR lastSentAt <= :cutoff",
             ExpressionAttributeValues={
@@ -399,7 +407,7 @@ def notify_key_use(
     path_cls: str | None = None,
     product: str = "lx-software",
 ) -> None:
-    """Mail settings.review.digestTo. Fail open. One mail per key per 10 minutes."""
+    """Mail settings.review.digestTo. Fail open. One mail per product and key per 10 minutes."""
     import board_mail
     import board_store
 
@@ -409,7 +417,13 @@ def notify_key_use(
     path_cls = path_cls or path_class(path) or "unknown"
     source_ip = _source_ip(event) or str(key_ctx.get("sourceIp") or "")
     table = board_store.records_table()
-    if not try_claim_notify_slot(table, key_id=key_id, path_cls=f"{kind}:{path_cls}", source_ip=source_ip):
+    if not try_claim_notify_slot(
+        table,
+        key_id=key_id,
+        path_cls=f"{kind}:{path_cls}",
+        source_ip=source_ip,
+        product=product,
+    ):
         _log_event(
             "info",
             tag="public_api_notify_coalesced",
