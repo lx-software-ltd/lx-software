@@ -162,11 +162,16 @@ def _ingested_line_body(doc: dict[str, Any]) -> list[str]:
     summaries = [row for row in raw if isinstance(row, dict)]
     if not summaries:
         return []
+    try:
+        added = int(doc.get("addedLines") or 0)
+    except (TypeError, ValueError):
+        added = len(summaries)
     out = ["Ingested lines:"]
     shown = summaries[:_INGESTED_LINES_IN_EMAIL]
     for row in shown:
         out.append(f"  - {_format_ingested_line(row)}")
-    remaining = len(summaries) - len(shown)
+    # Prefer the job's line count so a missing summary cannot hide the gap.
+    remaining = max(added, len(summaries)) - len(shown)
     if remaining > 0:
         out.append(f"  … and {remaining} more")
     return out

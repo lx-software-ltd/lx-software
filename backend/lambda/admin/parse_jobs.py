@@ -53,7 +53,9 @@ def _iso_to_utc_time(s: Any) -> datetime | None:
         return None
 
 
-def _finalize_stuck_processing_job(table: Any, key: dict[str, str], doc: dict[str, Any]) -> dict[str, Any]:
+def _finalize_stuck_processing_job(
+    table: Any, key: dict[str, str], doc: dict[str, Any]
+) -> dict[str, Any]:
     """If processing exceeded the stuck threshold, mark failed (terminal for pollers)."""
     if doc.get("status") != "processing":
         return doc
@@ -134,32 +136,53 @@ def enqueue_parse_statement_async_job(
     return job_id
 
 
-def _path_finance_parse_job(event: dict[str, Any], path: str) -> tuple[str | None, str | None]:
+def _path_finance_parse_job(
+    event: dict[str, Any], path: str
+) -> tuple[str | None, str | None]:
     """House + job id from ``/finance/{house}/parse-statement/jobs/{jobId}``."""
     pp = event.get("pathParameters") or {}
     house_raw = pp.get("house")
     job_raw = pp.get("jobId")
-    if isinstance(house_raw, str) and house_raw.strip() and isinstance(job_raw, str) and job_raw.strip():
+    if (
+        isinstance(house_raw, str)
+        and house_raw.strip()
+        and isinstance(job_raw, str)
+        and job_raw.strip()
+    ):
         return house_raw.strip().lower(), job_raw.strip()
     parts = [p for p in path.split("/") if p]
-    if len(parts) == 5 and parts[0] == "finance" and parts[2] == "parse-statement" and parts[3] == "jobs":
+    if (
+        len(parts) == 5
+        and parts[0] == "finance"
+        and parts[2] == "parse-statement"
+        and parts[3] == "jobs"
+    ):
         return parts[1].lower(), parts[4]
     return None, None
 
 
-def _path_statement_book_parse_job(event: dict[str, Any], path: str, slug: str) -> str | None:
+def _path_statement_book_parse_job(
+    event: dict[str, Any], path: str, slug: str
+) -> str | None:
     """Job id from ``/{slug}/parse-statement/jobs/{jobId}``."""
     pp = event.get("pathParameters") or {}
     job_raw = pp.get("jobId")
     if isinstance(job_raw, str) and job_raw.strip():
         return job_raw.strip()
     parts = [p for p in path.split("/") if p]
-    if len(parts) == 4 and parts[0] == slug and parts[1] == "parse-statement" and parts[2] == "jobs":
+    if (
+        len(parts) == 4
+        and parts[0] == slug
+        and parts[1] == "parse-statement"
+        and parts[2] == "jobs"
+    ):
         return parts[3]
     return None
 
 
-def _path_siu_tin_dei_parse_job(event: dict[str, Any], path: str) -> str | None:
+def _path_siu_tin_dei_parse_job(
+    event: dict[str, Any], path: str
+) -> str | None:
     """Job id from ``/siutindei/parse-statement/jobs/{job_id}``."""
     return _path_statement_book_parse_job(event, path, "siutindei")
 
@@ -181,7 +204,10 @@ def _notify_parse_job_quietly(doc: dict[str, Any]) -> None:
 
 def _invoke_parse_statement_worker(payload: dict[str, Any]) -> None:
     """Fire-and-forget async invocation to PARSE_WORKER_FUNCTION_NAME (AdminApiFn)."""
-    fn_name = (os.environ.get("PARSE_WORKER_FUNCTION_NAME") or "").strip() or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+    fn_name = (
+        (os.environ.get("PARSE_WORKER_FUNCTION_NAME") or "").strip()
+        or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+    )
     if not fn_name:
         _handle_parse_statement_async_worker(payload)
         return
@@ -190,6 +216,7 @@ def _invoke_parse_statement_worker(payload: dict[str, Any]) -> None:
         InvocationType="Event",
         Payload=json.dumps(payload).encode("utf-8"),
     )
+
 
 
 _REPEAT_LIST_FIELDS = ("skippedExistingAssetKeys", "duplicateBasenames")
@@ -268,7 +295,9 @@ def _handle_parse_statement_async_worker(payload: dict[str, Any]) -> None:
         table.update_item(
             Key=key,
             UpdateExpression="SET #st = :proc, updatedAt = :u",
-            ConditionExpression=("#st = :pend OR (#st = :proc AND updatedAt < :stale)"),
+            ConditionExpression=(
+                "#st = :pend OR (#st = :proc AND updatedAt < :stale)"
+            ),
             ExpressionAttributeNames={"#st": "status"},
             ExpressionAttributeValues={
                 ":proc": "processing",
@@ -297,7 +326,11 @@ def _handle_parse_statement_async_worker(payload: dict[str, Any]) -> None:
     }
     mortgage_only = payload.get("mortgageOnly") is True
     raw_type = payload.get("lineTypeOnly")
-    line_type_only = raw_type.strip().lower() if isinstance(raw_type, str) and raw_type.strip() else None
+    line_type_only = (
+        raw_type.strip().lower()
+        if isinstance(raw_type, str) and raw_type.strip()
+        else None
+    )
     from parse_statement import _ParseStatementError, execute_parse_statement
 
     try:

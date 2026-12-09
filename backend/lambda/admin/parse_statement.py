@@ -38,18 +38,25 @@ class _ParseStatementError(Exception):
 
 
 def _added_line_summaries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Compact fields for the parse-job success email."""
+    """Compact fields for the parse-job success email.
+
+    Callers pass the normalized rows that were saved. Every dict row is kept so
+    the list length matches ``addedLines``; unknown amounts stay ``None`` and
+    the mail formatter renders them as ``?``.
+    """
     out: list[dict[str, Any]] = []
     for line in lines:
         if not isinstance(line, dict):
             continue
         gross = line.get("grossAmount")
-        if gross is None or isinstance(gross, bool) or not isinstance(gross, (int, float, str)):
-            continue
-        try:
+        amount: float | None
+        if isinstance(gross, bool) or gross is None:
+            amount = None
+        elif isinstance(gross, (int, float)):
             amount = float(gross)
-        except (TypeError, ValueError):
-            continue
+        else:
+            # Do not coerce strings; saved finance lines use numbers.
+            amount = None
         description = str(line.get("description") or "").strip()
         out.append(
             {
@@ -456,10 +463,11 @@ def execute_parse_statement(
     audit_target = f"{house}|{','.join(keys_ordered)}"[:1024]
     _audit(user_sub, "FINANCE_PARSE_STATEMENT", audit_target, audit_event)
 
+    saved_new = list(normalized.get("lines") or [])[-len(new_lines) :] if new_lines else []
     return {
         "data": normalized,
         "addedLines": len(new_lines),
-        "addedLineSummaries": _added_line_summaries(new_lines),
+        "addedLineSummaries": _added_line_summaries(saved_new),
         "sourceAssetKeys": list(fresh_keys),
         "sourceAssetKey": fresh_keys[0],
         "usage": {**parse_usage, "calls": parse_calls},

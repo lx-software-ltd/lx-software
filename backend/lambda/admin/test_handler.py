@@ -2167,6 +2167,7 @@ class TestParseRepeatsImportedBasename(unittest.TestCase):
         parser.assert_not_called()
         self.table.put_item.assert_not_called()
         self.assertEqual(result["addedLines"], 0)
+        self.assertEqual(result["addedLineSummaries"], [])
         self.assertEqual(result["skippedExistingAssetKeys"], [s3_key])
         self.assertEqual(result["duplicateBasenameContent"], "same")
 

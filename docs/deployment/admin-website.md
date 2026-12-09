@@ -1313,7 +1313,8 @@ once the job is queued, so the Assets copy is the one to re-parse. Set
 `CDK_PARAM_STATEMENT_PARSE_NOTIFY_EMAIL` environment secret) to get a mail from
 `statements@inbound.lx-software.com` when a parse job succeeds or fails. A
 success mail lists each ingested line (date, type, amount, description), capped
-when the statement is long.
+when the statement is long. Setting that parameter means the mailbox receives
+line-level financial detail from the statement, not only a job outcome.
 
 The Evolve Sprouts stack still owns its bucket, topic, queue, role and
 processor and must **not** call `SetActiveReceiptRuleSet` on its own set;

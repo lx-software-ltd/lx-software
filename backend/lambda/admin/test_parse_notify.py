@@ -160,6 +160,80 @@ class TestBuildMessage(unittest.TestCase):
         self.assertNotIn("Line 40", body)
         self.assertIn("… and 5 more", body)
 
+    def test_success_truncates_long_descriptions(self) -> None:
+        long_desc = "A" * 200
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "morrison",
+                    "jobId": "job-long-desc",
+                    "source": "api",
+                    "addedLines": 1,
+                    "addedLineSummaries": [
+                        {
+                            "dateUtc": "2026-11-01T00:00:00.000Z",
+                            "type": "income",
+                            "description": long_desc,
+                            "grossAmount": 10,
+                            "currency": "HKD",
+                        }
+                    ],
+                }
+            )
+        )
+        self.assertIn("A" * 119 + "…", body)
+        self.assertNotIn("A" * 120, body)
+
+    def test_success_and_more_uses_added_lines_count(self) -> None:
+        """Cap note follows Lines added even if a summary row is missing."""
+        summaries = [
+            {
+                "dateUtc": f"2026-01-{(i % 28) + 1:02d}T00:00:00.000Z",
+                "type": "expenditure",
+                "description": f"Line {i}",
+                "grossAmount": float(i + 1),
+                "currency": "GBP",
+            }
+            for i in range(40)
+        ]
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "lxSoftware",
+                    "jobId": "job-gap",
+                    "source": "api",
+                    "addedLines": 45,
+                    "addedLineSummaries": summaries,
+                }
+            )
+        )
+        self.assertIn("… and 5 more", body)
+
+    def test_success_shows_question_mark_for_unknown_amount(self) -> None:
+        _subject, body = _nn(
+            parse_notify.build_parse_notify_message(
+                {
+                    "status": "succeeded",
+                    "house": "morrison",
+                    "jobId": "job-q",
+                    "source": "api",
+                    "addedLines": 1,
+                    "addedLineSummaries": [
+                        {
+                            "dateUtc": "2026-11-01T00:00:00.000Z",
+                            "type": "income",
+                            "description": "Odd row",
+                            "grossAmount": None,
+                            "currency": "HKD",
+                        }
+                    ],
+                }
+            )
+        )
+        self.assertIn("HKD ? · Odd row", body)
+
     def test_failure_includes_error(self) -> None:
         subject, body = _nn(
             parse_notify.build_parse_notify_message(
@@ -295,6 +369,43 @@ class TestWorkerNotifyHook(unittest.TestCase):
 
         with patch("parse_notify.notify_parse_job_outcome", side_effect=RuntimeError("boom")):
             parse_jobs._notify_parse_job_quietly({"status": "failed", "jobId": "x", "house": "hillmarton"})
+
+
+class TestAddedLineSummaries(unittest.TestCase):
+    def test_keeps_row_when_amount_is_missing(self) -> None:
+        import parse_statement as parse_statement_mod
+
+        out = parse_statement_mod._added_line_summaries(
+            [
+                {
+                    "dateUtc": "2026-11-01T00:00:00.000Z",
+                    "type": "income",
+                    "description": "No amount",
+                    "grossAmount": None,
+                    "currency": "HKD",
+                }
+            ]
+        )
+        self.assertEqual(len(out), 1)
+        self.assertIsNone(out[0]["grossAmount"])
+        self.assertEqual(out[0]["description"], "No amount")
+
+    def test_does_not_coerce_string_amounts(self) -> None:
+        import parse_statement as parse_statement_mod
+
+        out = parse_statement_mod._added_line_summaries(
+            [
+                {
+                    "dateUtc": "2026-11-01T00:00:00.000Z",
+                    "type": "income",
+                    "description": "Text amount",
+                    "grossAmount": "12.5",
+                    "currency": "HKD",
+                }
+            ]
+        )
+        self.assertEqual(len(out), 1)
+        self.assertIsNone(out[0]["grossAmount"])
 
 
 if __name__ == "__main__":
