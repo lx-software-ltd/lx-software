@@ -475,10 +475,11 @@ class RedactAndNotifyTests(BoardTestCase):
                 path="/v1/partner/finance",
                 method="GET",
             )
-        self.assertEqual(len(sent), 2)
-        self.assertEqual(actors, ["partner-key", "partner-key"])
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(actors, ["partner-key", "partner-key", "partner-key"])
         self.assertEqual(sent[0]["subject"], "Partner key used")
         self.assertIn("A partner key was used (write).", sent[0]["text"])
+        self.assertIn("A partner key was used (allowed).", sent[1]["text"])
         self.assertIn("product: lx-software\n", sent[0]["text"])
         self.assertNotIn("public api", sent[0]["text"].lower())
         self.assertNotIn("lxpk_", sent[0]["text"])
@@ -507,7 +508,23 @@ class RedactAndNotifyTests(BoardTestCase):
         ):
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
-        self.assertEqual(len(sent), 1)
+            board_public_api.notify_key_use(
+                event, key_ctx=key_ctx, path="/v1/partner/finance", method="POST", kind="write"
+            )
+            board_public_api.notify_key_use(
+                event, key_ctx=key_ctx, path="/v1/partner/finance", method="POST", kind="write"
+            )
+            board_public_api.notify_key_use(
+                event,
+                key_ctx=key_ctx,
+                path="/v1/partner/finance",
+                method="POST",
+                kind="denied",
+                reason="revoked",
+            )
+        self.assertEqual(len(sent), 3)
+        self.assertIn("A partner key was used (write).", sent[1]["text"])
+        self.assertIn("A partner key was used (denied).", sent[2]["text"])
         self.assertEqual(sent[0]["to"], ["owner@example.com"])
         self.assertEqual(sent[0]["fromMailbox"], "hello")
         self.assertEqual(sent[0]["subject"], "Partner key used")
@@ -566,6 +583,21 @@ class RedactAndNotifyTests(BoardTestCase):
         )
         self.assertTrue(
             board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="write:board", source_ip="9.9.9.9", now=now, kind="write"
+            )
+        )
+        self.assertFalse(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="write:board", source_ip="9.9.9.9", now=now, kind="write"
+            )
+        )
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
+                table, key_id="k1", path_cls="denied:revoked", source_ip="9.9.9.9", now=now, kind="denied"
+            )
+        )
+        self.assertTrue(
+            board_public_api.try_claim_notify_slot(
                 table,
                 key_id="k1",
                 path_cls="allowed:partner",
@@ -582,13 +614,13 @@ class RedactAndNotifyTests(BoardTestCase):
         row = table.get_item(
             Key={
                 "pk": f"BOARD#{board_public_api.BOARD_KEY}#publicapi#notify",
-                "sk": "lx-software#k1",
+                "sk": "lx-software#allowed#k1",
             }
         )["Item"]
         other = table.get_item(
             Key={
                 "pk": f"BOARD#{board_public_api.BOARD_KEY}#publicapi#notify",
-                "sk": "findingalpha#k1",
+                "sk": "findingalpha#allowed#k1",
             }
         )["Item"]
         self.assertEqual(other["pathClass"], "allowed:partner")

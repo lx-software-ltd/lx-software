@@ -1149,11 +1149,12 @@ describe("Siu Tin Dei parameter naming", () => {
     expect(withWrites.every(([id]) => id.startsWith("AdminApiFn"))).toBe(true);
   });
 
-  test("PartnerKeyNotifyFn publishes its ARN and can invoke only AdminApiFn", () => {
+  test("PartnerKeyNotifyFn has a fixed name and can invoke only AdminApiFn", () => {
     const notify = Object.entries(resourcesOfType("AWS::Lambda::Function")).find(([id]) =>
       id.startsWith("PartnerKeyNotifyFn")
     );
     expect(notify).toBeDefined();
+    expect(notify?.[1].Properties?.FunctionName).toBe("lxsoftware-partner-key-notify");
     const variables = notify?.[1].Properties?.Environment?.Variables;
     expect(JSON.stringify(variables?.ADMIN_API_FUNCTION_NAME)).toContain("AdminApiFn");
     const skipped = (notify?.[1].Metadata?.checkov?.skip ?? []).map((item: { id: string }) => item.id);
@@ -1168,8 +1169,7 @@ describe("Siu Tin Dei parameter naming", () => {
     const published = Object.values(resourcesOfType("AWS::SSM::Parameter")).find(
       (parameter) => parameter.Properties?.Name === "/lxsoftware/partner-key-notify-function-arn"
     );
-    expect(published).toBeDefined();
-    expect(JSON.stringify(published?.Properties?.Value)).toContain("PartnerKeyNotifyFn");
+    expect(published).toBeUndefined();
   });
 
   test("production.json keys name parameters on the stack that defines them", () => {

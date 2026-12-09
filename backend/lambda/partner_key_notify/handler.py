@@ -14,7 +14,9 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _KINDS = frozenset({"allowed", "write", "denied"})
+_PRODUCTS = frozenset({"findingalpha", "evolvesprouts", "siutindei"})
 Invoke = Callable[[str, dict[str, Any]], None]
+_client: Any = None
 
 
 def _text(value: object, limit: int) -> str:
@@ -43,6 +45,10 @@ def notify_payload(event: dict[str, Any]) -> dict[str, Any] | None:
     key_id = "".join(str(event.get("keyId") or "").split())
     if not key_id:
         return None
+    product = _text(event.get("product"), 40)
+    if product not in _PRODUCTS:
+        logger.warning("partner_key_notify_unknown_product %s", product[:40])
+        return None
     kind = str(event.get("kind") or "allowed")
     if kind not in _KINDS:
         kind = "allowed"
@@ -59,7 +65,7 @@ def notify_payload(event: dict[str, Any]) -> dict[str, Any] | None:
         "path": _text(event.get("path"), 300),
         "pathClass": _text(event.get("pathClass"), 40) or "partner",
         "method": _text(event.get("method"), 16),
-        "product": _text(event.get("product"), 40) or "unknown",
+        "product": product,
         "requestContext": {
             "requestId": _text(event.get("requestId"), 80),
             "http": {"sourceIp": source_ip, "userAgent": user_agent},
@@ -77,14 +83,26 @@ def forward_partner_key_use(event: dict[str, Any], invoke: Invoke) -> bool:
     return True
 
 
-def _default_invoke(name: str, payload: dict[str, Any]) -> None:
-    import boto3
-    from botocore.config import Config
+def _lambda_client() -> Any:
+    global _client
+    if _client is None:
+        import boto3
+        from botocore.config import Config
 
-    boto3.client(
-        "lambda",
-        config=Config(connect_timeout=2, read_timeout=2, retries={"max_attempts": 1}),
-    ).invoke(
+        # standard mode counts the first call, so max_attempts 1 does not retry.
+        _client = boto3.client(
+            "lambda",
+            config=Config(
+                connect_timeout=2,
+                read_timeout=2,
+                retries={"max_attempts": 1, "mode": "standard"},
+            ),
+        )
+    return _client
+
+
+def _default_invoke(name: str, payload: dict[str, Any]) -> None:
+    _lambda_client().invoke(
         FunctionName=name,
         InvocationType="Event",
         Payload=json.dumps(payload).encode("utf-8"),

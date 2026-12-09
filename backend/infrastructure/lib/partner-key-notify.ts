@@ -3,12 +3,11 @@ import * as cdk from "aws-cdk-lib";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as kms from "aws-cdk-lib/aws-kms";
 import * as lambda from "aws-cdk-lib/aws-lambda";
-import * as ssm from "aws-cdk-lib/aws-ssm";
 import type * as sqs from "aws-cdk-lib/aws-sqs";
 import { createPythonLambda } from "./constructs/python-lambda";
 
-/** Other product stacks resolve this name. The value is the forwarder ARN. */
-export const PARTNER_KEY_NOTIFY_PARAMETER = "/lxsoftware/partner-key-notify-function-arn";
+/** Products invoke this name in the same account and region. */
+export const PARTNER_KEY_NOTIFY_FUNCTION_NAME = "lxsoftware-partner-key-notify";
 
 /**
  * A function whose only job is to forward a partner-key use into the admin
@@ -25,6 +24,7 @@ export function definePartnerKeyNotify(
 ): lambda.Function {
   const notifyFn = createPythonLambda(scope, "PartnerKeyNotifyFn", {
     entryDir: path.join(__dirname, "..", "..", "lambda", "partner_key_notify"),
+    functionName: PARTNER_KEY_NOTIFY_FUNCTION_NAME,
     timeout: cdk.Duration.seconds(10),
     memorySize: 256,
     environmentEncryptionKey: input.sharedEncryptionKey,
@@ -51,21 +51,5 @@ export function definePartnerKeyNotify(
       }),
     ],
   }).attachToRole(notifyFn.role!);
-
-  const parameter = new ssm.StringParameter(scope, "PartnerKeyNotifyFunctionArn", {
-    parameterName: PARTNER_KEY_NOTIFY_PARAMETER,
-    stringValue: notifyFn.functionArn,
-    description: "ARN of the function that accepts a partner-key use report.",
-  });
-  const cfnParameter = parameter.node.defaultChild as cdk.CfnResource;
-  cfnParameter.addMetadata("checkov", {
-    skip: [
-      {
-        id: "CKV_AWS_337",
-        comment:
-          "The value is a Lambda ARN, not a secret. Product stacks resolve it with a dynamic reference.",
-      },
-    ],
-  });
   return notifyFn;
 }

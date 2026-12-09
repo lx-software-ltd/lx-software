@@ -350,10 +350,11 @@ def _mail_product(product: str) -> str:
     return text or "lx-software"
 
 
-def _notify_sk(key_id: str, product: str = "lx-software") -> str:
+def _notify_sk(key_id: str, product: str = "lx-software", kind: str = "allowed") -> str:
     name = _mail_product(product)
-    room = 400 - len(name) - 1
-    return f"{name}#{key_id[:room]}"
+    use_kind = kind if kind in {"allowed", "write", "denied"} else "allowed"
+    prefix = f"{name}#{use_kind}#"
+    return f"{prefix}{key_id[: 400 - len(prefix)]}"
 
 
 def try_claim_notify_slot(
@@ -364,14 +365,15 @@ def try_claim_notify_slot(
     source_ip: str,
     now: datetime | None = None,
     product: str = "lx-software",
+    kind: str = "allowed",
 ) -> bool:
-    """True when this product and key have not mailed in the last 10 minutes."""
+    """True when this product, key, and kind have not mailed in the last 10 minutes."""
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(seconds=NOTIFY_COALESCE_SECONDS)).isoformat()
     ttl_epoch = int((now + NOTIFY_ROW_TTL).timestamp())
     try:
         table.update_item(
-            Key={"pk": f"BOARD#{BOARD_KEY}#publicapi#notify", "sk": _notify_sk(key_id, product)},
+            Key={"pk": f"BOARD#{BOARD_KEY}#publicapi#notify", "sk": _notify_sk(key_id, product, kind)},
             UpdateExpression="SET lastSentAt = :now, sourceIp = :ip, pathClass = :cls, expiresAt = :ttl",
             ConditionExpression="attribute_not_exists(lastSentAt) OR lastSentAt <= :cutoff",
             ExpressionAttributeValues={
@@ -407,7 +409,7 @@ def notify_key_use(
     path_cls: str | None = None,
     product: str = "lx-software",
 ) -> None:
-    """Mail settings.review.digestTo. Fail open. One mail per product and key per 10 minutes."""
+    """Mail settings.review.digestTo. Fail open. One mail per product, key, and kind per 10 minutes."""
     import board_mail
     import board_store
 
@@ -423,6 +425,7 @@ def notify_key_use(
         path_cls=f"{kind}:{path_cls}",
         source_ip=source_ip,
         product=product,
+        kind=kind,
     ):
         _log_event(
             "info",
