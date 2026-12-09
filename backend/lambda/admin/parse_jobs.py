@@ -403,4 +403,9 @@ def _handle_parse_statement_async_worker(payload: dict[str, Any]) -> None:
     if isinstance(usage, dict):
         ok_doc["usage"] = usage
     table.put_item(Item=_to_ddb_nested(ok_doc))
-    _notify_parse_job_quietly(ok_doc)
+    # Summaries feed the operator email only; keep the job row small.
+    summaries = result.get("addedLineSummaries")
+    notify_doc = ok_doc
+    if isinstance(summaries, list) and summaries:
+        notify_doc = {**ok_doc, "addedLineSummaries": summaries}
+    _notify_parse_job_quietly(notify_doc)
