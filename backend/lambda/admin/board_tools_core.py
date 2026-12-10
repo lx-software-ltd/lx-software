@@ -5,6 +5,7 @@ Families import this module. This module does not import the tool registry.
 
 from __future__ import annotations
 
+import contextvars
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -19,11 +20,14 @@ GLOBAL_MODE_CAP: dict[str, str] = {"readOnly": "read", "propose": "propose", "ac
 
 TOOL_LABELS: dict[str, str] = {str(t["id"]): str(t["label"]) for t in BOARD_TOOL_DEFINITIONS}
 
+
 class ToolPermissionError(RuntimeError):
     """The member is not allowed to run this operation at this level."""
 
+
 class InvalidArgumentsError(ValueError):
     """Arguments (from the model or an owner override) do not match the op schema."""
+
 
 @dataclass
 class ToolContext:
@@ -87,6 +91,7 @@ class ToolContext:
             out["seatId"] = self.seat_id
         return out
 
+
 @dataclass(frozen=True)
 class ToolOp:
     name: str
@@ -135,6 +140,7 @@ class ToolOp:
             },
         }
 
+
 @dataclass
 class ToolOutcome:
     status: str  # ok | error | pending_approval | held
@@ -180,6 +186,22 @@ class ToolOutcome:
         return out
 
 
+_loop_messages: contextvars.ContextVar[tuple[dict[str, Any], ...]] = contextvars.ContextVar(
+    "board_loop_messages",
+    default=(),
+)
+
+
+def finish_loop(messages: list[dict[str, Any]], **kwargs: Any) -> ToolLoopResult:
+    """Build a loop result and keep its transcript for a later answer-only retry."""
+    _loop_messages.set(tuple(dict(item) for item in messages))
+    return ToolLoopResult(**kwargs)
+
+
+def loop_messages() -> list[dict[str, Any]]:
+    return [dict(item) for item in _loop_messages.get()]
+
+
 @dataclass
 class ToolLoopResult:
     text: str
@@ -192,25 +214,30 @@ class ToolLoopResult:
     # remaining budget; the caller continues in a fresh step instead.
     yielded: bool = False
 
+
 def env_disabled() -> bool:
     """Deploy-time kill switch: ``BOARD_TOOLS_ENABLED=false`` on the Lambda."""
     from config import env_flag
 
     return not env_flag("BOARD_TOOLS_ENABLED", default=True)
 
+
 def tools_enabled(settings: dict[str, Any]) -> bool:
     if env_disabled():
         return False
     return bool((settings.get("tools") or {}).get("enabled", True))
 
+
 def global_cap(settings: dict[str, Any]) -> str:
     mode = str((settings.get("tools") or {}).get("globalMode") or "propose")
     return GLOBAL_MODE_CAP.get(mode, "propose")
+
 
 def configured_level(settings: dict[str, Any], tool_id: str, persona_id: str) -> str:
     matrix = (settings.get("tools") or {}).get("matrix") or {}
     level = str((matrix.get(tool_id) or {}).get(persona_id) or "off")
     return level if level in LEVEL_RANK else "off"
+
 
 def effective_level(
     settings: dict[str, Any],
@@ -231,15 +258,17 @@ def effective_level(
     cap = global_cap(settings)
     return configured if LEVEL_RANK[configured] <= LEVEL_RANK[cap] else cap
 
+
 def effective_matrix(settings: dict[str, Any]) -> dict[str, dict[str, str]]:
     matrix = (settings.get("tools") or {}).get("matrix") or {}
     return {
-        tool_id: {pid: effective_level(settings, tool_id, pid) for pid in cells}
-        for tool_id, cells in matrix.items()
+        tool_id: {pid: effective_level(settings, tool_id, pid) for pid in cells} for tool_id, cells in matrix.items()
     }
+
 
 def allows(level: str, required: str) -> bool:
     return LEVEL_RANK.get(level, 0) >= LEVEL_RANK.get(required, 0)
+
 
 def _str_param(description: str, *, max_len: int | None = None, enum: list[str] | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"type": "string", "description": description}
@@ -249,8 +278,10 @@ def _str_param(description: str, *, max_len: int | None = None, enum: list[str] 
         out["enum"] = enum
     return out
 
+
 def _int_param(description: str, *, minimum: int = 1, maximum: int = 20) -> dict[str, Any]:
     return {"type": "integer", "description": description, "minimum": minimum, "maximum": maximum}
+
 
 def _obj(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
     return {
@@ -260,12 +291,13 @@ def _obj(properties: dict[str, Any], required: list[str] | None = None) -> dict[
         "additionalProperties": False,
     }
 
-REASON_PARAM = _str_param(
-    "One sentence for the founder explaining why this action is needed now.", max_len=400
-)
+
+REASON_PARAM = _str_param("One sentence for the founder explaining why this action is needed now.", max_len=400)
+
 
 def _gh(fn: Callable[[dict[str, Any]], dict[str, Any]]) -> Callable[[ToolContext, dict[str, Any]], dict[str, Any]]:
     return lambda _ctx, args: fn(args)
+
 
 def _summ(template: str) -> Callable[[dict[str, Any]], str]:
     def _fmt(args: dict[str, Any]) -> str:
@@ -273,11 +305,14 @@ def _summ(template: str) -> Callable[[dict[str, Any]], str]:
             return template.format(**{k: _short(v) for k, v in args.items()})
         except (KeyError, IndexError, ValueError):
             return template.split("{")[0].strip() or template
+
     return _fmt
+
 
 def _short(value: Any, limit: int = 80) -> str:
     text = " ".join(str(value if value is not None else "").split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
 
 def _reply_guard(op_name: str, inner: Any = None):
     def _guard(ctx: ToolContext, args: dict[str, Any]) -> str | None:
@@ -290,7 +325,9 @@ def _reply_guard(op_name: str, inner: Any = None):
         thread = None
         thread_id = str(args.get("threadId") or "")
         if thread_id:
-            thread = board_store.get_mail_thread(ctx.table, thread_id) or board_store.get_meta_thread(ctx.table, thread_id)
+            thread = board_store.get_mail_thread(ctx.table, thread_id) or board_store.get_meta_thread(
+                ctx.table, thread_id
+            )
         import board_tools
 
         op = board_tools.REGISTRY.get(op_name)

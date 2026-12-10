@@ -47,7 +47,7 @@ Make the board's current output trustworthy: positions parse, post reach can be 
 ## Done when
 
 - A stand-up whose members reply with a JSON array keeps every proposed action. A reply that still does not parse after one retry is stored as "No position." and the transcript does not contain the raw JSON.
-- A published post's readout asks for current Graph metrics. A 400 is a config gap and is not the week's best post.
+- A published post's readout asks for current Graph metrics. A 400 is a config gap. The readout does not rank posts or call `meta_boost_post`. See `2026-12-10-board-phase-1-review.md`.
 - Digest spend is two decimal places, a preview object is not dumped as JSON, and a clipped line ends on a sentence when one fits.
 - Saving a brief longer than 12,000 characters returns a warning and the editor shows how many characters the board will see.
 - A chat completion with empty content and a reasoning field is asked once; the stored reply is not that trace.

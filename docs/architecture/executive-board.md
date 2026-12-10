@@ -1531,12 +1531,16 @@ it. The delete does not call Meta. It is conditional on that status, so a
 change between the read and the delete is refused. An ops-only key is
 refused. Idea, drafted, creative, scheduled and failed rows stay. Monday 09:00 HKT (`…-board-content-readout`) a
 `growth-specialist` task pulls post insights and `web_sessions` by
-campaign, writes `performance` per item and may `meta_boost_post` within
-caps. Facebook post insights request `post_media_view`. Instagram feed
-and reels request `views`, `reach`, and `saved`; a story omits `saved`
-because that metric rejects the whole call. A failed read is the
-`content:insights` configuration gap and is not scored as zero reach, so
-it is not chosen as the week's best post. The readout is skipped when none of the newest published rows was
+campaign, writes `performance` per item and does not call `meta_boost_post`.
+An automatic boost would spend against the ads caps once a read succeeds,
+which the organic-only rule forbids. Facebook post insights request
+`post_media_view` and that number stays `post_media_view`; it is not copied
+into `reach`, so a view count is not ranked against Instagram reach.
+Instagram feed and reels request `views`, `reach`, and `saved`; a story
+omits `saved` because that metric rejects the whole call. A failed read is
+the `content:insights` configuration gap and is not scored as zero reach.
+One successful post does not clear that gap while another post's read
+failed. The readout is skipped when none of the newest published rows was
 published in the last 7 days. A published week with Meta and GA4 unconfigured still notes
 the `content-readout` gap and does not open a task. **Content** section. `AdminApiFn` memory is 1536 MB and
 `requirements.txt` pins Pillow (Docker arm64 bundling). An x86-64

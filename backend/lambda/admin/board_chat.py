@@ -20,7 +20,7 @@ import board_context
 import board_personas
 import board_store
 import board_tools
-from board_tools_core import ToolContext
+from board_tools_core import ToolContext, loop_messages
 from contract_constants import (
     BOARD_CHAT_HISTORY_TURNS,
     BOARD_CHAT_JOB_STUCK_SECONDS,
@@ -37,7 +37,10 @@ from timeutil import utc_now
 
 THREAD_PAGE_SIZE = 100
 STATUS_CHATTER_REPLY = "I didn't produce an answer. Please send that again."
-_ANSWER_NUDGE = "Reply with the answer only. Do not include your reasoning."
+_ANSWER_NUDGE = (
+    "Reply with the answer only. Do not include your reasoning. "
+    "The tools already ran. Use their results. Do not say that nothing was done."
+)
 _SUGGEST_MEETING_RE = re.compile(r"^\s*SUGGEST_MEETING:\s*(\{.*\})\s*$", re.MULTILINE)
 
 CHAIR_CHAT_INSTRUCTIONS = (
@@ -253,7 +256,10 @@ def _drop_reasoning_trace(
     """Ask once when the reply is the model's deliberation, then drop the trace."""
     if not _reasoning_only(result):
         return result.text, result.usage
-    nudged = [*messages, {"role": "user", "content": _ANSWER_NUDGE}]
+    # The tool loop already ran. Ask again from that transcript, with no tools,
+    # so a filed approval is visible and is not filed a second time.
+    prior = loop_messages()
+    nudged = [*(prior or messages), {"role": "user", "content": _ANSWER_NUDGE}]
     try:
         completion = board_budget.board_completion(
             table=table,

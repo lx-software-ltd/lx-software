@@ -18,6 +18,15 @@ from openrouter_message import strip_code_fences
 NO_POSITION = "No position."
 
 
+def followup(messages: list[dict[str, Any]], bad: str, error: str) -> list[dict[str, Any]]:
+    """One completion: the bad reply is shown, and no tools are offered."""
+    return [
+        *messages,
+        {"role": "assistant", "content": (bad or "")[:8000]},
+        {"role": "user", "content": retry_prompt(error)},
+    ]
+
+
 def retry_prompt(error: str) -> str:
     detail = str(error or "invalid JSON")[:300]
     return (
@@ -84,7 +93,10 @@ def _try(text: str, agenda_len: int) -> tuple[dict[str, Any] | None, str]:
     coerced = _coerce(parsed)
     if coerced is None:
         return None, error or "Model response is not a positions object"
-    return normalize_positions(coerced, agenda_len=agenda_len), ""
+    data = normalize_positions(coerced, agenda_len=agenda_len)
+    if not any(str(item.get("position") or "").strip() for item in data["items"]):
+        return None, "The reply had no position text"
+    return data, ""
 
 
 def _load(text: str) -> tuple[Any, str]:
@@ -182,13 +194,10 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             ]
 
         def again(error: str) -> str:
-            follow = [*messages, {"role": "user", "content": retry_prompt(error)}]
-            second = meeting._member_call(
+            second = meeting._call(
                 table,
                 doc,
-                profile=profile,
-                phase="positions",
-                messages=follow,
+                messages=followup(messages, result.text, error),
                 json_mode=True,
                 max_tokens=1400,
                 tag="board_meeting_position_retry",

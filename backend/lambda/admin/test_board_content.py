@@ -312,14 +312,15 @@ class ContentTests(BoardTestCase):
         )
         live["platformPostId"] = "fb-best"
         board_store.put_content(self.table, live)
-        with patch.object(
-            board_tools,
-            "execute_call",
-            return_value=board_tools.ToolOutcome(status="held", result={"status": "held"}, summary="boost"),
-        ) as boost:
+        with patch.object(board_tools, "execute_call") as boost:
             perf = board_content.write_performance(self.table, self.settings)
         self.assertGreaterEqual(perf["updated"], 1)
-        self.assertTrue(boost.called)
+        self.assertFalse(boost.called)
+        self.assertIsNone(perf["boost"])
+        stored = board_store.get_content(self.table, live["contentId"])
+        assert stored is not None
+        self.assertEqual(stored["performance"]["metrics"]["post_media_view"], 120)
+        self.assertNotIn("reach", stored["performance"]["metrics"])
         fields = [kwargs.get("params", {}).get("fields", "") for _m, _p, kwargs in self.graph.calls]
         self.assertTrue(any("post_media_view" in str(item) for item in fields))
         self.assertFalse(any("post_impressions" in str(item) for item in fields))
@@ -353,6 +354,39 @@ class ContentTests(BoardTestCase):
         self.assertNotIn("reach", stored["performance"]["metrics"])
         gaps = board_config_gaps.list_config_gaps(self.table)
         self.assertTrue(any(row.get("gapId") == "content:insights" for row in gaps))
+
+    def test_one_failed_read_keeps_the_gap(self) -> None:
+        import board_config_gaps
+        import board_meta
+
+        facebook = board_content.upsert_item(
+            self.table,
+            {"channel": "facebook", "copyEn": "Unreadable", "template": "news", "fields": {"title": "Gap"}},
+            status="published",
+        )
+        facebook["platformPostId"] = "fb-gap"
+        board_store.put_content(self.table, facebook)
+        instagram = board_content.upsert_item(
+            self.table,
+            {"channel": "instagram", "copyEn": "Readable", "template": "news", "fields": {"title": "Reach"}},
+            status="published",
+        )
+        instagram["platformPostId"] = "ig-ok"
+        board_store.put_content(self.table, instagram)
+
+        def graph(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+            if "fb-gap" in path:
+                raise board_meta.MetaError("(#100) post_media_view refused", status=400)
+            return self.graph(method, path, **kwargs)
+
+        with patch("board_meta.graph", graph), patch.object(board_tools, "execute_call") as boost:
+            board_content.write_performance(self.table, self.settings)
+        self.assertFalse(boost.called)
+        gaps = board_config_gaps.list_config_gaps(self.table)
+        self.assertTrue(any(row.get("gapId") == "content:insights" for row in gaps))
+        stored = board_store.get_content(self.table, instagram["contentId"])
+        assert stored is not None
+        self.assertEqual(stored["performance"]["metrics"]["reach"], 40)
 
     def test_a_story_read_omits_saved(self) -> None:
         story = board_content.upsert_item(

@@ -481,9 +481,29 @@ class ReviewCompileTests(BoardTestCase):
             {"headline": {"tasks": {}, "holds": {}, "spend": {"staffUsd": 1.239, "budgetUsd": 20}}}
         )
         self.assertIn("Staff spend 1.24 / 20.00 USD.", lines)
+        self.assertEqual(
+            board_review._preview_blob("Hold the Stanley note until Friday."), "Hold the Stanley note until Friday."
+        )
+        self.assertEqual(
+            board_review._preview_blob({"text": "Suggested reply for the organiser."}),
+            "Suggested reply for the organiser.",
+        )
+        self.assertEqual(
+            board_review._preview_blob('{"text": "Suggested reply for the organiser."}'),
+            "Suggested reply for the organiser.",
+        )
         self.assertEqual(board_review._preview_blob({"raw": {"kept": False}}), "")
+        self.assertEqual(board_review._preview_blob('{"raw": {"kept": false}}'), "")
         clipped = board_review._clip("Alpha beta. Gamma delta. Epsilon zeta.", limit=24)
         self.assertEqual(clipped, "Alpha beta.")
+        money = "The spend was USD 2.06 after the change and then it kept going for a while indeed."
+        clipped_money = board_review._clip(money, limit=28)
+        self.assertIn("2.06", clipped_money)
+        self.assertFalse(clipped_money.endswith("USD 2."))
+        abbrev = "See e.g. the full catalog entry before deciding on the longer plan for the week ahead."
+        self.assertNotEqual(board_review._clip(abbrev, limit=12), "See e.g.")
+        url = "Open https://example.com/parents and read the whole page before you answer the founder today."
+        self.assertFalse(board_review._clip(url, limit=28).endswith("example."))
 
     def test_headline_duty_at_07_00(self) -> None:
         board_store.save_staff_override(self.table, "business-analyst", {"isActive": True})

@@ -1043,6 +1043,50 @@ class TestChat(BoardTestCase):
         self.assertEqual(job["message"]["text"], "(empty reply)")
         self.assertNotIn("private deliberation", job["message"]["text"])
 
+    def test_a_reasoning_retry_keeps_the_tool_results(self) -> None:
+        from types import SimpleNamespace
+
+        import board_tools_core
+
+        messages = [{"role": "user", "content": "File the approval"}]
+        board_tools_core.finish_loop(
+            [
+                {"role": "user", "content": "File the approval"},
+                {
+                    "role": "tool",
+                    "tool_call_id": "call-1",
+                    "content": '{"approvalId": "ap-1", "status": "pending_approval"}',
+                },
+            ],
+            text="",
+            usage={},
+            model="test/model",
+        )
+        result = SimpleNamespace(
+            text="",
+            usage={"promptTokens": 1, "completionTokens": 1, "totalTokens": 2, "cost": 0},
+            model="test/model",
+            completion=SimpleNamespace(
+                raw={"choices": [{"message": {"content": "", "reasoning": "private deliberation trace"}}]}
+            ),
+        )
+        seen: dict[str, Any] = {}
+
+        def fake(**kwargs: Any) -> Any:
+            seen.update(kwargs)
+            return SimpleNamespace(
+                raw={"choices": [{"message": {"content": "Filed for approval."}}]},
+                usage={"promptTokens": 1, "completionTokens": 1, "totalTokens": 2, "cost": 0},
+            )
+
+        with patch.object(board_budget, "board_completion", side_effect=fake):
+            text, _usage = board_chat._drop_reasoning_trace(self.table, {}, messages, result)
+        self.assertEqual(text, "Filed for approval.")
+        self.assertIn("tool", [message["role"] for message in seen["messages"]])
+        self.assertIn("already ran", seen["messages"][-1]["content"])
+        self.assertNotIn("private deliberation", json.dumps(seen["messages"]))
+        self.assertNotIn("tools", seen)
+
 
 class TestStatusChatter(unittest.TestCase):
     def test_a_repeated_status_cycle_is_dropped_and_a_real_answer_is_kept(self) -> None:
@@ -1432,6 +1476,39 @@ class TestMeetings(BoardTestCase):
         )
         self.assertEqual(len(board_store.list_meetings(self.table)), 1)
 
+    def test_a_position_retry_shows_the_bad_reply_without_tools(self) -> None:
+        real = self.openrouter
+
+        def call(req, timeout=None):
+            if not getattr(req, "data", None):
+                return real(req, timeout)
+            body = json.loads(req.data.decode("utf-8"))
+            self.openrouter.requests.append(body)
+            system = body["messages"][0]["content"]
+            user = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+            if "(CFO)" not in system:
+                return real(req, timeout)
+            if "could not be read as positions" in user:
+                self.assertNotIn("tools", body)
+                assistant = [m["content"] for m in body["messages"] if m.get("role") == "assistant"]
+                self.assertTrue(assistant)
+                self.assertIn("[", assistant[-1])
+                return _FakeResp(
+                    _completion({"items": [{"agendaIndex": 1, "position": "Recovered after the bad reply."}]})
+                )
+            if "For EACH agenda item" in user:
+                return _FakeResp(_completion('["ship it"]'))
+            return real(req, timeout)
+
+        with patch("openrouter_client.urlrequest.urlopen", call):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, body = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        positions = [t for t in body["turns"] if t["phase"] == "positions" and t.get("kind") != "tool"]
+        cfo = next(t for t in positions if t["personaId"] == "cfo")
+        self.assertIn("Recovered after the bad reply.", cfo["text"])
+        self.assertNotIn("ship it", cfo["text"])
+
 
 class TestBoardKeyRouting(unittest.TestCase):
     def test_missing_or_blank_board_key_is_this_board(self) -> None:
@@ -1536,7 +1613,17 @@ class TestNormalizers(unittest.TestCase):
         )
         self.assertEqual(named["items"][0]["position"], "Wait.")
         empty = board_meeting_positions.settle('{"items": []}', agenda_len=2)
-        self.assertEqual(empty["items"], [])
+        self.assertEqual([item["position"] for item in empty["items"]], ["No position.", "No position."])
+        strings = {"n": 0}
+
+        def again_strings(error: str) -> str:
+            strings["n"] += 1
+            self.assertIn("position", error)
+            return '{"items": [{"agendaIndex": 1, "position": "Recovered from strings."}]}'
+
+        recovered_strings = board_meeting_positions.settle('["ship it", "wait"]', agenda_len=1, again=again_strings)
+        self.assertEqual(strings["n"], 1)
+        self.assertEqual(recovered_strings["items"][0]["position"], "Recovered from strings.")
 
         def again(error: str) -> str:
             self.assertNotIn("garbage-token-xyz", error)
@@ -1547,6 +1634,13 @@ class TestNormalizers(unittest.TestCase):
         none = board_meeting_positions.settle("still no", agenda_len=2, again=lambda _error: "nope")
         self.assertEqual([item["position"] for item in none["items"]], ["No position.", "No position."])
         self.assertNotIn("still no", json.dumps(none))
+        follow = board_meeting_positions.followup(
+            [{"role": "user", "content": "For EACH agenda item"}],
+            '["ship it"]',
+            "The reply had no position text",
+        )
+        self.assertEqual(follow[-2], {"role": "assistant", "content": '["ship it"]'})
+        self.assertIn("previous reply", follow[-1]["content"])
 
     def test_parse_json_object_text_drops_think_blocks(self) -> None:
         parsed = openrouter_client.parse_json_object_text(

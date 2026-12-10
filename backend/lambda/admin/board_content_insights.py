@@ -18,11 +18,10 @@ FB_METRIC = "post_media_view"
 IG_FEED_METRICS = "views,reach,saved"
 IG_STORY_METRICS = "views,reach"
 _GAP_ID = "content:insights"
-_REACH_KEYS = ("reach", "post_total_media_view_unique", "post_media_view", "views")
 
 
 def write_performance(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
-    """Page, Instagram, web sessions, and one reach score per published post."""
+    """Page, Instagram, and web sessions, plus each published post's own metrics."""
     import board_content as content
     import board_meta
     import board_store
@@ -68,33 +67,23 @@ def write_performance(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
         campaigns = {"error": str(exc)[:200]}
         content._log_event("warning", tag="board_content_web_sessions_failed", error=str(exc)[:200])
     updated = 0
-    best: tuple[float, dict[str, Any]] | None = None
+    failed = False
     for row in board_store.list_content(table, "published", limit=80):
         pid = str(row.get("platformPostId") or "")
         if not pid or pid == "manual":
             continue
-        score = record(table, row)
+        if record(table, row) == "failed":
+            failed = True
         updated += 1
-        if score is None:
-            continue
-        if best is None or score > best[0]:
-            best = (score, row)
-    boost_out: dict[str, Any] | None = None
-    if best and best[1].get("platformPostId") and best[1].get("platformPostId") != "manual":
-        try:
-            outcome = board_tools.execute_call(
-                ctx,
-                board_tools.REGISTRY["meta_boost_post"],
-                {"postId": best[1]["platformPostId"], "reason": "weekly readout best post"},
-            )
-            boost_out = {"status": outcome.status, "result": outcome.result}
-        except Exception as exc:
-            boost_out = {"error": str(exc)[:200]}
-    return {"page": page, "ig": ig, "web": campaigns, "updated": updated, "boost": boost_out}
+    # One success must not hide a failure on another post. The organic-only
+    # rule means this readout never calls meta_boost_post.
+    if updated and not failed:
+        _clear_gap(table)
+    return {"page": page, "ig": ig, "web": campaigns, "updated": updated, "boost": None}
 
 
-def record(table: Any, row: dict[str, Any]) -> float | None:
-    """Write ``performance`` on ``row`` and return a reach score, or None when the read failed."""
+def record(table: Any, row: dict[str, Any]) -> str:
+    """Write ``performance`` on ``row``. Return ``failed`` when the read could not be stored."""
     import board_meta
 
     channel = str(row.get("channel") or "")
@@ -104,14 +93,13 @@ def record(table: Any, row: dict[str, Any]) -> float | None:
     except Exception as exc:
         _note_gap(table, channel, exc)
         _store(table, row, {"unavailable": True, "error": str(exc)[:200]})
-        return None
-    if "reach" not in metrics:
-        _note_gap(table, channel, "Graph returned no reach")
-        _store(table, row, {"unavailable": True, "error": "Graph returned no reach"})
-        return None
-    _clear_gap(table)
+        return "failed"
+    if not _usable(metrics):
+        _note_gap(table, channel, "Graph returned no view or reach count")
+        _store(table, row, {"unavailable": True, "error": "Graph returned no view or reach count"})
+        return "failed"
     _store(table, row, metrics)
-    return float(metrics["reach"])
+    return "ok"
 
 
 def _read(graph: Any, channel: str, pid: str) -> dict[str, float]:
@@ -153,12 +141,11 @@ def _flatten(payload: dict[str, Any]) -> dict[str, float]:
         number = _number(raw)
         if number is not None:
             out[name] = number
-    if "reach" not in out:
-        for key in _REACH_KEYS:
-            if key in out:
-                out["reach"] = out[key]
-                break
     return out
+
+
+def _usable(metrics: dict[str, float]) -> bool:
+    return any(key in metrics for key in ("reach", "post_media_view", "views"))
 
 
 def _number(value: Any) -> float | None:

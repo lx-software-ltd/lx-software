@@ -10,6 +10,7 @@ from typing import Any
 
 import board_hk
 import board_mail
+import board_review_clip
 import board_review_expiry
 import board_review_sample
 import board_staff
@@ -340,22 +341,11 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
 
 
 def _clip(text: Any, limit: int = DIGEST_TEXT_LIMIT) -> str:
-    raw = " ".join(str(text or "").split())
-    window = raw[: limit - 1]
-    stop = max(window.rfind(". "), window.rfind("! "), window.rfind("? "), window.rfind("."))
-    if len(raw) <= limit or stop < limit // 3:
-        return raw if len(raw) <= limit else window.rstrip() + "…"
-    return window[: stop + 1].rstrip()
+    return board_review_clip.clip(text, limit)
 
 
 def _preview_blob(value: Any) -> str:
-    if isinstance(value, str):
-        return _clip(value)
-    if not isinstance(value, dict):
-        return ""
-    keys = ("summary", "text", "body", "message", "preview")
-    picked = next((value.get(key) for key in keys if value.get(key)), "")
-    return _clip(picked) if picked else ""
+    return board_review_clip.preview(value, limit=DIGEST_TEXT_LIMIT)
 
 
 def _as_list(value: Any) -> list[Any]:
