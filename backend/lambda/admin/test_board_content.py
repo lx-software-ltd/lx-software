@@ -347,6 +347,8 @@ class ContentTests(BoardTestCase):
         self.assertEqual(perf["updated"], 1)
         self.assertFalse(boost.called)
         stored = board_store.get_content(self.table, live["contentId"])
+        self.assertIsNotNone(stored)
+        assert stored is not None
         self.assertTrue(stored["performance"]["metrics"]["unavailable"])
         self.assertNotIn("reach", stored["performance"]["metrics"])
         gaps = board_config_gaps.list_config_gaps(self.table)
