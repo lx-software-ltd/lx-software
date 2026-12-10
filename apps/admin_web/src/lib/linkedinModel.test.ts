@@ -12,6 +12,7 @@ import {
   escapeCommentary,
   guardrails,
   isLinkedInPostUrl,
+  linkedInAnalyticsUrn,
   linkedInAccessState,
   linkedInPlanSummary,
   linkedInShareUrl,
@@ -102,6 +103,16 @@ describe("linkedin guardrails", () => {
     expect(isLinkedInPostUrl("https://www.linkedin.com/feed/update/urn:li:share:1")).toBe(true);
     expect(isLinkedInPostUrl("https://linkedin.com/posts/example")).toBe(true);
     expect(isLinkedInPostUrl("https://example.com/post")).toBe(false);
+  });
+
+  it("reads a share or ugcPost id from the live address", () => {
+    expect(linkedInAnalyticsUrn("https://www.linkedin.com/feed/update/urn:li:share:9")).toBe("urn:li:share:9");
+    expect(linkedInAnalyticsUrn("https://www.linkedin.com/feed/update/urn%3Ali%3AugcPost%3A9")).toBe(
+      "urn:li:ugcPost:9",
+    );
+    expect(
+      linkedInAnalyticsUrn("https://www.linkedin.com/posts/example-member_activity-7123456789012345678-Ab12"),
+    ).toBe("");
   });
 
   it("builds a share-box link from the post text", () => {

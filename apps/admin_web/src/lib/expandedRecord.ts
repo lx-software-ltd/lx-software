@@ -16,6 +16,7 @@ const EXPANDED_PARAM_NAMES = new Set([
   "watch",
   "prospect",
   "linkedin-post",
+  "linkedin-posted",
   "linkedin-idea",
   "resume",
   "application",
