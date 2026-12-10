@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Callable
+from typing import Any, Callable, TypeGuard
 
 from contract_constants import BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS
 from openrouter_client import OpenRouterError, add_usage, parse_json_object_text
@@ -153,7 +153,7 @@ def _rows(parsed: Any, list_key: str) -> list[Any] | None:
     direct = parsed.get(list_key)
     if _usable(direct, list_key):
         return list(direct)
-    others = [value for key, value in parsed.items() if key != list_key and _usable(value, list_key)]
+    others = [value for value in parsed.values() if _usable(value, list_key) and value is not direct]
     if len(others) == 1:
         return list(others[0])
     if list_key == "conflicts" and isinstance(direct, list) and not direct and not others:
@@ -161,7 +161,7 @@ def _rows(parsed: Any, list_key: str) -> list[Any] | None:
     return None
 
 
-def _usable(value: Any, list_key: str) -> bool:
+def _usable(value: Any, list_key: str) -> TypeGuard[list[dict[str, Any]]]:
     if not isinstance(value, list) or not value or not all(isinstance(item, dict) for item in value):
         return False
     keys = _CONTENT[list_key]
