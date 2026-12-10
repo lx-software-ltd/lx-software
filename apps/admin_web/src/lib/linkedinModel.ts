@@ -199,7 +199,7 @@ export type LinkedInPost = {
   slotAt: string;
   guardrails: LinkedInGuardrail[];
   generation?: { model?: string; jobId?: string; voiceHash?: string } | null;
-  platform?: { url?: string; publishedAt?: string; urn?: string } | null;
+  platform?: { url?: string; publishedAt?: string; urn?: string; organizationId?: string } | null;
   manual?: { url?: string; postedAt?: string } | null;
   image?: LinkedInImage | null;
   /** Extra pictures. The drawn picture stays on `image`. Mirrors `public_media` in `linkedin_store.py`. */
