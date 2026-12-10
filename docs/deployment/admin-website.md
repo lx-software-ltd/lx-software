@@ -418,12 +418,26 @@ logged) and API Gateway caches verdicts **60 seconds** per key + source
 IP, so revocation takes up to that long. Throttles: GET 2 req/s burst 10;
 board writes 1 req/s burst 5.
 
-Every partner-key use emails `settings.review.digestTo` from `hello@`.
-The subject is `Partner key used`. Reads, writes, and denied known keys
+Every partner-key use emails `settings.review.digestTo` from
+`security@lx-software.com` (display name `LX Software`). The subject is
+`Partner key used`. Reads, writes, and denied known keys
 (revoked, expired, or outside the CIDR list) each send one mail per product
 and key per 10 minutes. A read does not silence a later write or denial.
 The mail names the key id and never the secret. Notification needs `digestTo`
 and `SiutindeiBoardMailSendingEnabled`; the request succeeds either way.
+The stack creates `LxSoftwareSecuritySendingIdentity` for `lx-software.com`
+under that same switch. Board replies stay on `SiutindeiBoardMailDomain`.
+After deploy, publish the three `LxSoftwareSecurityDkimCnameN` outputs and
+the `mail.lx-software.com` MAIL FROM records:
+
+```bash
+CLOUDFLARE_API_TOKEN=... python3 scripts/sync-ses-sending-dns.py \
+  --domain lx-software.com --zone lx-software.com --retry
+```
+
+Until those records are in place, SES refuses the message and the partner
+request still succeeds. Apex SPF on `lx-software.com` already includes
+`amazonses.com`.
 
 `findingalpha`, `evolvesprouts`, and `siutindei` do not send this mail
 themselves. Their admin function invokes `lxsoftware-partner-key-notify`

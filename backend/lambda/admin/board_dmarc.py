@@ -50,6 +50,7 @@ class _XmlElement(Protocol):
 
     def iter(self) -> Iterator[_XmlElement]: ...
 
+
 _SK_UNSAFE = re.compile(r"[^A-Za-z0-9._@+-]")
 _PATH_UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -620,7 +621,7 @@ def _dmarc_settings(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 def known_sender_domains(settings: dict[str, Any]) -> set[str]:
-    out = {"amazonses.com", board_mail.mail_domain()}
+    out = {"amazonses.com", board_mail.mail_domain(), "lx-software.com"}
     outreach = (os.environ.get("OUTREACH_SENDING_DOMAIN") or "partners.siutindei.com").strip().lower().rstrip(".")
     if outreach:
         out.add(outreach)
@@ -948,12 +949,7 @@ def evaluate(table: Any, settings: dict[str, Any], *, now: datetime | None = Non
                     }
                 )
                 continue
-            if (
-                not sender
-                and int(source.get("dkimPassSpfFail") or 0) > 0
-                and both == 0
-                and bad_disp == 0
-            ):
+            if not sender and int(source.get("dkimPassSpfFail") or 0) > 0 and both == 0 and bad_disp == 0:
                 findings.append(
                     {
                         "id": "forwarding_noise",
@@ -1073,9 +1069,7 @@ def evaluate(table: Any, settings: dict[str, Any], *, now: datetime | None = Non
                         "kind": "reports_silent",
                         "severity": "medium",
                         "fingerprint": "reports_silent:google",
-                        "summary": (
-                            f"no Google DMARC report for {age.days} days (last {_fmt_hkt(last_google)})"
-                        ),
+                        "summary": (f"no Google DMARC report for {age.days} days (last {_fmt_hkt(last_google)})"),
                         "evidence": {"lastGoogleReceivedAt": last_google, "silenceDays": silence_days},
                     }
                 )

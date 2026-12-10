@@ -454,7 +454,7 @@ class RedactAndNotifyTests(BoardTestCase):
         }
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("board_mail.send_plan", fake_send),
+            patch("partner_key_mail.send", fake_send),
         ):
             board_public_api.notify_key_use(
                 event,
@@ -504,7 +504,7 @@ class RedactAndNotifyTests(BoardTestCase):
         key_ctx = {"keyId": "k-n", "label": "n", "scopes": "finance"}
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("board_mail.send_plan", fake_send),
+            patch("partner_key_mail.send", fake_send),
         ):
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
@@ -526,7 +526,7 @@ class RedactAndNotifyTests(BoardTestCase):
         self.assertIn("A partner key was used (write).", sent[1]["text"])
         self.assertIn("A partner key was used (denied).", sent[2]["text"])
         self.assertEqual(sent[0]["to"], ["owner@example.com"])
-        self.assertEqual(sent[0]["fromMailbox"], "hello")
+        self.assertEqual(sent[0]["fromMailbox"], "security@lx-software.com")
         self.assertEqual(sent[0]["subject"], "Partner key used")
 
     def test_denied_notify_keeps_empty_method(self) -> None:
@@ -541,7 +541,7 @@ class RedactAndNotifyTests(BoardTestCase):
 
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("board_mail.send_plan", fake_send),
+            patch("partner_key_mail.send", fake_send),
         ):
             board_public_api.handle_internal_notify(
                 {
