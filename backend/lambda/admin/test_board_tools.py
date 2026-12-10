@@ -1062,7 +1062,11 @@ class TestMeetingTools(ToolsTestCase):
     def test_position_tool_calls_become_transcript_entries(self) -> None:
         scripted = MeetingScriptedOpenRouter()
         self.router.openrouter = scripted
-        status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        status, body = self.call(
+            "/v1/admin/siutindei/board/meetings",
+            "POST",
+            {"mode": "deepDive", "topic": "Provider onboarding"},
+        )
         self.assertEqual(status, 202)
         _, body = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
         self.assertEqual(body["meeting"]["status"], "succeeded")

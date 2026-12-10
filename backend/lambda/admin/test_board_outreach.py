@@ -229,6 +229,7 @@ class OutreachTests(BoardTestCase):
         outreach["capRaisedAt"] = board_hk.to_iso(board_hk.now_hkt() - timedelta(days=8))
         bounds["outreach"] = outreach
         self.settings["boundaries"] = board_store.normalize_boundaries(bounds)
+        self.settings["phase2"] = {**(self.settings.get("phase2") or {}), "pausedDuties": []}
         self.settings = board_store.save_settings(self.table, self.settings)
         today = board_hk.now_hkt().date()
         for offset in range(7):
