@@ -100,7 +100,7 @@ def check_budget(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
 # Low effort is a level every reasoning catalogue accepts or rejects cleanly.
 # A token cap on the trace is not: several models turn it into an effort, or ignore it.
 _LOW_EFFORT = {"effort": "low", "exclude": True}
-_CUT_OFF_RETRY_TOKENS = 6000
+CUT_OFF_RETRY_TOKENS = 6000
 
 
 def phase_thinks(mode: str, phase: str) -> bool:
@@ -293,9 +293,9 @@ def board_completion(
     if (
         think
         and str(completion.finish_reason or "") == "length"
-        and (last_tokens is None or int(last_tokens) < _CUT_OFF_RETRY_TOKENS)
+        and (last_tokens is None or int(last_tokens) < CUT_OFF_RETRY_TOKENS)
     ):
-        retry = send(last_payload, _CUT_OFF_RETRY_TOKENS, first=False)
+        retry = send(last_payload, CUT_OFF_RETRY_TOKENS, first=False)
         retry.usage = openrouter_client.add_usage(completion.usage, retry.usage)
         completion = retry
     if think and json_mode:

@@ -153,8 +153,11 @@ next. The SPA polls the meeting row.
   the meeting fails if the second reply is still not an object. The agenda,
   challenge and minutes retries share the 100-second phase timeout: the
   second call gets only the time still left, and with under a second left
-  there is no second call. The meeting error keeps a short extract of the
-  reply that could not be read. `persist`
+  there is no second call. A reply cut off at its limit (`finish_reason`
+  `length`) is asked again with 6000 tokens and a request for compact JSON;
+  a larger limit is not lowered. A minutes array holding one object is read
+  as that object. The meeting error keeps a short extract of the
+  reply that could not be read, and says when it was cut off. `persist`
   creates actions, appends the decision log, records usage.
 - Minutes schema: `headline`, `agenda[]`, `discussion[]` (`consensus`
   `agree|split|deferred`), `decisions[]`, `risks[]`, `actions[]`

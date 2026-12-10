@@ -14,8 +14,15 @@ import board_store
 from openrouter_client import OpenRouterError
 
 
-def _done(text: str) -> SimpleNamespace:
-    return SimpleNamespace(text=text, usage={"promptTokens": 1, "completionTokens": 1, "totalTokens": 2, "cost": 0.0})
+def _done(text: str, finish_reason: str = "stop") -> SimpleNamespace:
+    return SimpleNamespace(
+        text=text,
+        finish_reason=finish_reason,
+        usage={"promptTokens": 1, "completionTokens": 1, "totalTokens": 2, "cost": 0.0},
+    )
+
+
+_CUT = '[ {\n  "headline": "Day 8 post-launch: batch-one emails unconfirmed, three founder answers needed this w'
 
 
 _ITEM = {"title": "Launch date", "question": "When do we go live?", "whyNow": "Runway."}
@@ -124,7 +131,7 @@ class ChairReplyTests(unittest.TestCase):
         self.assertNotIn("not valid JSON", message)
 
     def test_a_minutes_array_is_named_as_an_array(self) -> None:
-        reply = '[{"headline": "not an object"}]'
+        reply = '[{"headline": "not an object"}, {"headline": "a second one"}]'
 
         def call(*, messages, **kwargs):  # noqa: ARG001
             return _done(reply)
@@ -134,6 +141,61 @@ class ChairReplyTests(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn("not an object", message)
         self.assertIn("headline", message)
+
+    def test_a_cut_off_reply_is_asked_again_with_a_larger_limit(self) -> None:
+        seen: list[dict] = []
+
+        def call(*, messages, **kwargs):
+            seen.append({"messages": messages, **kwargs})
+            if len(seen) == 1:
+                return _done(_CUT, "length")
+            return _done('{"headline": "Ship the beta."}')
+
+        data, _completion = board_meeting_json.read_phase(
+            call, [{"role": "user", "content": "Write the minutes"}], list_key=None, max_tokens=2200, tag="minutes"
+        )
+        self.assertEqual(data["headline"], "Ship the beta.")
+        self.assertEqual(seen[0]["max_tokens"], 2200)
+        self.assertEqual(seen[1]["max_tokens"], board_budget.CUT_OFF_RETRY_TOKENS)
+        prompt = seen[1]["messages"][-1]["content"]
+        self.assertIn("cut off", prompt)
+        self.assertIn("compact", prompt)
+
+    def test_a_cut_off_retry_does_not_lower_a_larger_limit(self) -> None:
+        seen: list[int] = []
+
+        def call(*, messages, max_tokens, **kwargs):  # noqa: ARG001
+            seen.append(max_tokens)
+            return _done(_CUT, "length") if len(seen) == 1 else _done('{"headline": "ok"}')
+
+        board_meeting_json.read_phase(call, [], list_key=None, max_tokens=8000, tag="minutes")
+        self.assertEqual(seen, [8000, 8000])
+
+    def test_a_reply_that_stays_cut_off_says_so(self) -> None:
+        def call(*, messages, **kwargs):  # noqa: ARG001
+            return _done(_CUT, "length")
+
+        with self.assertRaises(OpenRouterError) as caught:
+            board_meeting_json.read_phase(call, [], list_key=None, max_tokens=2200, tag="minutes")
+        message = str(caught.exception)
+        self.assertIn("cut off at the token limit", message)
+        self.assertIn("Day 8", message)
+
+    def test_an_invalid_reply_that_fits_keeps_its_limit(self) -> None:
+        seen: list[int] = []
+
+        def call(*, messages, max_tokens, **kwargs):  # noqa: ARG001
+            seen.append(max_tokens)
+            return _done("not json") if len(seen) == 1 else _done('{"headline": "ok"}')
+
+        board_meeting_json.read_phase(call, [], list_key=None, max_tokens=2200, tag="minutes")
+        self.assertEqual(seen, [2200, 2200])
+
+    def test_a_minutes_array_of_one_object_is_that_object(self) -> None:
+        self.assertEqual(
+            board_meeting_json.as_object('[{"headline": "Ship it."}]', list_key=None), {"headline": "Ship it."}
+        )
+        self.assertIsNone(board_meeting_json.as_object('[{"headline": "a"}, {"headline": "b"}]', list_key=None))
 
     def test_two_lists_are_asked_once(self) -> None:
         seen: list[str] = []

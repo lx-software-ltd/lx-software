@@ -84,22 +84,27 @@ def read_phase(
     data = as_object(completion.text, list_key=list_key)
     if data is not None:
         return data, completion
+    cut = _cut_off(completion)
     left = phase_seconds - (time.monotonic() - started)
     if left < 1.0:
-        raise OpenRouterError(failure_message(completion.text, list_key=list_key, late=True))
+        raise OpenRouterError(failure_message(completion.text, list_key=list_key, late=True, cut=cut))
     follow = [
         *messages,
         {"role": "assistant", "content": str(completion.text or "")},
-        {"role": "user", "content": retry_prompt(completion.text, list_key=list_key)},
+        {"role": "user", "content": retry_prompt(completion.text, list_key=list_key, cut=cut)},
     ]
     retry = dict(kwargs)
     retry["tag"] = str(kwargs.get("tag") or "board_meeting") + "_retry"
     retry["timeout"] = left
+    if cut:
+        import board_budget
+
+        retry["max_tokens"] = max(int(kwargs.get("max_tokens") or 0), board_budget.CUT_OFF_RETRY_TOKENS)
     second = call(messages=follow, **retry)
     data = as_object(second.text, list_key=list_key)
     second.usage = add_usage(completion.usage, second.usage)
     if data is None:
-        raise OpenRouterError(failure_message(second.text, list_key=list_key))
+        raise OpenRouterError(failure_message(second.text, list_key=list_key, cut=_cut_off(second)))
     return data, second
 
 
@@ -107,6 +112,8 @@ def as_object(text: str, *, list_key: str | None) -> dict[str, Any] | None:
     """An object this phase can use, or None when the reply should be asked again."""
     parsed = _load(text)
     if list_key is None:
+        if isinstance(parsed, list) and len(parsed) == 1 and isinstance(parsed[0], dict):
+            return parsed[0]
         return parsed if isinstance(parsed, dict) else None
     rows = _rows(parsed, list_key)
     if rows is None:
@@ -114,19 +121,26 @@ def as_object(text: str, *, list_key: str | None) -> dict[str, Any] | None:
     return {list_key: rows}
 
 
-def retry_prompt(text: str, *, list_key: str | None) -> str:
+def retry_prompt(text: str, *, list_key: str | None, cut: bool = False) -> str:
     shape = _SHAPES.get(list_key or "", _MINUTES_SHAPE)
+    problem = "it was cut off at the token limit before the JSON closed" if cut else _problem(text, list_key=list_key)
+    shorter = "Write compact JSON with no indentation, and keep every summary short. " if cut else ""
     return (
-        "Your previous reply could not be used (" + _problem(text, list_key=list_key) + "). "
-        "Return one JSON object only, and put the board's real answer in every field: " + shape + ". "
-        "Do not copy the field descriptions. No markdown and no prose outside the JSON."
+        "Your previous reply could not be used (" + problem + "). "
+        "Return one JSON object only, and put the board's real answer in every field: "
+        + shape
+        + ". "
+        + shorter
+        + "Do not copy the field descriptions. No markdown and no prose outside the JSON."
     )
 
 
-def failure_message(text: str, *, list_key: str | None, late: bool = False) -> str:
+def failure_message(text: str, *, list_key: str | None, late: bool = False, cut: bool = False) -> str:
     """What the meeting row stores when the reply still cannot be used."""
     problem = _problem(text, list_key=list_key)
-    if problem == "it was not an object":
+    if cut:
+        lead = "Model response was cut off at the token limit"
+    elif problem == "it was not an object":
         lead = "Model response payload is not an object"
     elif problem == "it was not valid JSON":
         lead = "Model response is not valid JSON"
@@ -139,6 +153,10 @@ def failure_message(text: str, *, list_key: str | None, late: bool = False) -> s
     if late:
         message += " No time left to ask again."
     return message[:500]
+
+
+def _cut_off(completion: Any) -> bool:
+    return str(getattr(completion, "finish_reason", "") or "") == "length"
 
 
 def _rows(parsed: Any, list_key: str) -> list[Any] | None:

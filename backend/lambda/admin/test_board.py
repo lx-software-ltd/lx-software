@@ -1417,7 +1417,7 @@ class TestMeetings(BoardTestCase):
             self._openrouter_when(
                 [
                     ("could not be used", minutes),
-                    ("Write the minutes", [{"headline": "not an object"}]),
+                    ("Write the minutes", [{"headline": "not an object"}, {"headline": "a second one"}]),
                 ]
             ),
         ):
@@ -1440,8 +1440,8 @@ class TestMeetings(BoardTestCase):
             "openrouter_client.urlrequest.urlopen",
             self._openrouter_when(
                 [
-                    ("could not be used", [{"headline": "not an object"}]),
-                    ("Write the minutes", [{"headline": "not an object"}]),
+                    ("could not be used", [{"headline": "not an object"}, {"headline": "a second one"}]),
+                    ("Write the minutes", [{"headline": "not an object"}, {"headline": "a second one"}]),
                 ]
             ),
         ):
@@ -1451,6 +1451,37 @@ class TestMeetings(BoardTestCase):
         self.assertEqual(meeting["meeting"]["status"], "failed")
         self.assertIn("not an object", meeting["meeting"]["errorMessage"])
         self.assertIn("headline", meeting["meeting"]["errorMessage"])
+
+    def test_minutes_cut_off_at_the_limit_are_asked_again_with_room(self) -> None:
+        real = self.openrouter
+        cut = '[ {\n  "headline": "Day 8 post-launch: batch-one emails unconfirmed, three founder answers needed this w'
+
+        def call(req, timeout=None):
+            if not getattr(req, "data", None):
+                return real(req, timeout)
+            body = json.loads(req.data.decode("utf-8"))
+            if not any("Write the minutes" in str(m.get("content") or "") for m in body["messages"]):
+                return real(req, timeout)
+            self.openrouter.requests.append(body)
+            if len([m for m in body["messages"] if m["role"] == "assistant"]) == 0:
+                payload = json.loads(_completion(cut))
+                payload["choices"][0]["finish_reason"] = "length"
+                return _FakeResp(json.dumps(payload).encode("utf-8"))
+            return _FakeResp(_completion({"headline": "Ship a closed beta in six weeks.", "actions": []}))
+
+        with patch("openrouter_client.urlrequest.urlopen", call):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual(meeting["meeting"]["minutes"]["headline"], "Ship a closed beta in six weeks.")
+        asked = [
+            r
+            for r in self.openrouter.requests
+            if any("Write the minutes" in m.get("content", "") for m in r["messages"])
+        ]
+        self.assertEqual([r["max_tokens"] for r in asked], [2200, board_budget.CUT_OFF_RETRY_TOKENS])
+        self.assertIn("cut off", asked[1]["messages"][-1]["content"])
 
     def test_a_misnamed_agenda_list_runs_the_standup(self) -> None:
         agenda = {
