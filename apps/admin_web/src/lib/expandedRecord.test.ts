@@ -6,6 +6,7 @@ describe("isRowExpandedParam", () => {
     expect(isRowExpandedParam("resume")).toBe(true);
     expect(isRowExpandedParam("application")).toBe(true);
     expect(isRowExpandedParam("linkedin-post")).toBe(true);
+    expect(isRowExpandedParam("linkedin-posted")).toBe(true);
     expect(isRowExpandedParam("section")).toBe(false);
   });
 });

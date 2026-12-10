@@ -429,6 +429,19 @@ export function isLinkedInPostUrl(url: string): boolean {
   return link.startsWith("https://www.linkedin.com/") || link.startsWith("https://linkedin.com/");
 }
 
+const ANALYTICS_URN = /urn:li:(?:share|ugcPost):\d+/;
+
+/** Share or ugcPost id in a live post address. An activity link has neither. */
+export function linkedInAnalyticsUrn(url: string): string {
+  let text = url;
+  try {
+    text = decodeURIComponent(url);
+  } catch {
+    text = url;
+  }
+  return text.match(ANALYTICS_URN)?.[0] ?? "";
+}
+
 function terms(
   settings: Pick<
     LinkedInDraftSettings,

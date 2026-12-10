@@ -1,34 +1,57 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { SAMPLE_LINKEDIN_POSTS, type LinkedInPost } from "../../lib/linkedinModel";
 import { LinkedInPublishedSection } from "./LinkedInPublishedSection";
 
-const { postedItems } = vi.hoisted(() => ({
+const { postedItems, act, writesEnabled } = vi.hoisted(() => ({
   postedItems: { current: null as LinkedInPost[] | null },
+  act: { isPending: false, error: null as Error | null, mutate: vi.fn(), mutateAsync: vi.fn() },
+  writesEnabled: { current: true },
 }));
 
 vi.mock("../../hooks/useLinkedIn", () => ({
   useLinkedIn: () => ({
     posts: { data: { items: postedItems.current ?? SAMPLE_LINKEDIN_POSTS }, isLoading: false },
+    overview: { data: { enabled: writesEnabled.current } },
+    act,
   }),
 }));
 
-function renderPosted() {
+function SearchProbe() {
+  const [params] = useSearchParams();
+  return <output>{params.toString()}</output>;
+}
+
+function renderPosted(path = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={client}>
         <LinkedInPublishedSection />
+        <SearchProbe />
       </QueryClientProvider>
     </MemoryRouter>,
   );
 }
 
+function installDialog() {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.open = false;
+  };
+}
+
 describe("LinkedIn posted reach", () => {
   afterEach(() => {
     postedItems.current = null;
+    writesEnabled.current = true;
+    act.mutateAsync.mockReset();
+    act.error = null;
   });
 
   it("groups impression thousands with a comma", () => {
@@ -134,5 +157,70 @@ describe("LinkedIn posted reach", () => {
     ];
     renderPosted();
     expect(screen.getByText("0 reactions · 0 comments · 10 impressions")).toBeInTheDocument();
+  });
+});
+
+describe("LinkedIn posted URL", () => {
+  afterEach(() => {
+    postedItems.current = null;
+    writesEnabled.current = true;
+    act.mutateAsync.mockReset();
+    act.error = null;
+  });
+
+  it("saves a share address and refuses an activity link", async () => {
+    const user = userEvent.setup();
+    act.mutateAsync.mockResolvedValue({});
+    renderPosted();
+    await user.click(screen.getByRole("button", { name: "Update LinkedIn URL", hidden: true }));
+    const field = screen.getByLabelText("LinkedIn URL");
+    expect(field).toHaveValue("https://www.linkedin.com/feed/update/urn:li:share:1");
+    await user.clear(field);
+    await user.type(field, "https://www.linkedin.com/posts/example-member_activity-7123456789012345678-Ab12");
+    await user.click(screen.getByRole("button", { name: "Update URL" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("urn:li:share:");
+    expect(act.mutateAsync).not.toHaveBeenCalled();
+    await user.clear(field);
+    await user.type(field, "https://www.linkedin.com/feed/update/urn%3Ali%3AugcPost%3A9");
+    await user.click(screen.getByRole("button", { name: "Update URL" }));
+    await waitFor(() =>
+      expect(act.mutateAsync).toHaveBeenCalledWith({
+        postId: "li_posted",
+        action: "mark-posted",
+        body: { url: "https://www.linkedin.com/feed/update/urn%3Ali%3AugcPost%3A9" },
+      }),
+    );
+  });
+
+  it("asks before leaving a changed address", async () => {
+    installDialog();
+    const user = userEvent.setup();
+    postedItems.current = [
+      SAMPLE_LINKEDIN_POSTS[1],
+      {
+        ...SAMPLE_LINKEDIN_POSTS[1],
+        postId: "li_other",
+        body: "Another live post.\n\nStill up.",
+        platform: { url: "https://www.linkedin.com/feed/update/urn:li:share:2", publishedAt: "2026-09-30T00:30:00.000Z", urn: "urn:li:share:2" },
+      },
+    ];
+    renderPosted();
+    await user.click(screen.getByText("The review that caught the outage started with one question."));
+    const field = screen.getByLabelText("LinkedIn URL");
+    await user.clear(field);
+    await user.type(field, "https://www.linkedin.com/feed/update/urn:li:share:8");
+    await user.click(screen.getByText("Another live post."));
+    expect(screen.getByRole("dialog", { name: "Discard unsaved edits?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("LinkedIn URL")).toHaveValue("https://www.linkedin.com/feed/update/urn:li:share:8");
+    await user.click(screen.getByText("Another live post."));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.getByLabelText("LinkedIn URL")).toHaveValue("https://www.linkedin.com/feed/update/urn:li:share:2");
+  });
+
+  it("drops an unknown posted-row id", async () => {
+    renderPosted("/?linkedin-posted=missing");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(""));
+    expect(screen.queryByLabelText("LinkedIn URL")).toBeNull();
   });
 });

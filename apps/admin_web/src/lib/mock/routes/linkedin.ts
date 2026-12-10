@@ -10,6 +10,7 @@ import {
   RECOMMENDED_LINKEDIN_VOICE,
   STYLE_EXAMPLE_MAX,
   isLinkedInPostUrl,
+  linkedInAnalyticsUrn,
   LINKEDIN_MIXED_MEDIA_ERROR,
   LINKEDIN_POST_MEDIA_MAX,
   LINKEDIN_TOO_MANY_PICTURES_ERROR,
@@ -509,10 +510,21 @@ export function handleLinkedIn(ctx: MockCtx): Response | null {
   if (path.endsWith("/mark-posted") && method === "POST" && index >= 0) {
     const url = String(parseBody(ctx.init).url ?? "");
     if (!isLinkedInPostUrl(url)) return json({ message: "Paste the linkedin.com URL of the live post." }, 400);
+    const current = state.linkedin.posts[index];
+    const nextUrn = linkedInAnalyticsUrn(url);
+    const previousUrn = linkedInAnalyticsUrn(`${current.platform?.urn ?? ""} ${current.platform?.url ?? ""}`);
+    const changed = nextUrn !== previousUrn;
+    const now = new Date().toISOString();
     state.linkedin.posts[index] = {
-      ...state.linkedin.posts[index],
+      ...current,
       status: "published",
-      platform: { url, publishedAt: new Date().toISOString() },
+      manual: { url, postedAt: changed || !current.manual?.postedAt ? now : current.manual.postedAt },
+      platform: {
+        url,
+        publishedAt: changed || !current.platform?.publishedAt ? now : current.platform.publishedAt,
+        ...(nextUrn ? { urn: nextUrn } : {}),
+      },
+      metrics: changed ? null : current.metrics,
     };
     return json({ item: state.linkedin.posts[index] });
   }

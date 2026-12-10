@@ -845,6 +845,9 @@ reactions, and comments are read when the analytics app is connected. That pass
 also fills older profile posts and posts marked posted from a LinkedIn URL that
 contains a share or ugcPost URN. **Mark posted** records the current
 destination, so a company page selected in Settings is read as a page.
+Posted → **Update LinkedIn URL** saves a replacement address on a row that
+is already published. Saving a different share or ugcPost id clears the
+stored counts so the next pass reads the live post.
 The pass runs after the due-post mail. Each tick updates at most five page
 reaction counts and eight profile posts, and stops after about 75 seconds.
 Connecting analytics queues one pass immediately. An expired access token is

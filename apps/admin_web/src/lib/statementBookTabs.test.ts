@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultStatementBookTab } from "./statementBookTabs";
+import { defaultStatementBookTab, rowParamForStatementTab } from "./statementBookTabs";
 
 describe("defaultStatementBookTab", () => {
   it("opens Executive Board on Siu Tin Dei when no tab is requested", () => {
@@ -24,6 +24,15 @@ describe("defaultStatementBookTab", () => {
   it("opens LinkedIn on LX Software when that tab is requested", () => {
     expect(defaultStatementBookTab(false, "?tab=linkedin", { linkedIn: true })).toBe("linkedin");
     expect(defaultStatementBookTab(false, "", { linkedIn: true })).toBe("dashboard");
+  });
+
+  it("keeps the posted-row parameter while LinkedIn Posted is open", () => {
+    expect(rowParamForStatementTab("linkedin", "lx-software", "?tab=linkedin&section=published")).toBe(
+      "linkedin-posted",
+    );
+    expect(rowParamForStatementTab("linkedin", "lx-software", "?tab=linkedin&section=ideas")).toBe("linkedin-idea");
+    expect(rowParamForStatementTab("linkedin", "lx-software", "?tab=linkedin&section=drafts")).toBe("linkedin-post");
+    expect(rowParamForStatementTab("linkedin", "lx-software", "?tab=linkedin&section=calendar")).toBeNull();
   });
 
   it("opens Resume on LX Software when that tab is requested", () => {

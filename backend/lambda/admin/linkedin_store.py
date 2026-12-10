@@ -1090,24 +1090,9 @@ def archive_post(table: Any, post_id: str) -> dict[str, Any]:
 
 
 def mark_posted(table: Any, post_id: str, url: str) -> dict[str, Any]:
-    doc = get_post(table, post_id)
-    if not doc:
-        raise LinkedInError("post not found")
-    if str(doc.get("status") or "") == "archived":
-        raise LinkedInError("That post is archived.")
-    link = str(url or "").strip()
-    if not link.startswith("https://www.linkedin.com/") and not link.startswith("https://linkedin.com/"):
-        raise LinkedInError("Paste the linkedin.com URL of the live post.")
-    now = board_store.now_iso()
-    connection = load_connection(table)
-    org = str(connection.get("organizationId") or "") if connection.get("channel") == "page" else ""
-    doc["status"] = "published"
-    doc["manual"] = {"postedAt": now, "url": link}
-    doc["slotAt"] = str(doc.get("slotAt") or "") or now
-    doc["platform"] = {"url": link, "publishedAt": now, **({"organizationId": org} if org else {})}
-    if org:
-        doc["channel"] = "page"
-    return put_post(table, doc)
+    import linkedin_relink
+
+    return linkedin_relink.mark_posted(table, post_id, url)
 
 
 def public_media(rows: Any) -> list[dict[str, str]]:

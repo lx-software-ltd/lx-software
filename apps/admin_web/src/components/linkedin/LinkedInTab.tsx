@@ -36,6 +36,7 @@ export function LinkedInTab() {
       next.set("tab", "linkedin");
       next.set("section", id);
       if (id !== "drafts") next.delete("linkedin-post");
+      if (id !== "published") next.delete("linkedin-posted");
       if (id !== "ideas") next.delete("linkedin-idea");
       return next;
     }, { replace: true });

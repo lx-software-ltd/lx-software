@@ -18,3 +18,21 @@ export function defaultStatementBookTab(
   if (hasExecutiveBoard) return "board";
   return "dashboard";
 }
+
+/** Row-editor query parameter for the open statement-book tab. */
+export function rowParamForStatementTab(tab: StatementBookTab, bookKey: string, search: string): string | null {
+  if (tab === "expenses" || tab === "gains") return `${bookKey}-line`;
+  const section = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("section");
+  if (tab === "linkedin") {
+    if (section === "ideas") return "linkedin-idea";
+    if (section === "published") return "linkedin-posted";
+    if (section === "calendar" || section === "settings") return null;
+    return "linkedin-post";
+  }
+  if (tab === "resume") {
+    if (section === "tracker") return "application";
+    if (section === "tailor" || section === "settings") return null;
+    return "resume";
+  }
+  return null;
+}

@@ -10,7 +10,7 @@ import { useStatementBook } from "../hooks/useStatementBook";
 import { adminTabButtonId } from "../lib/adminTabs";
 import { isRowExpandedParam } from "../lib/expandedRecord";
 import { defaultFiscalYearIdForNowUtc, type FiscalYearId } from "../lib/fiscalYearFinance";
-import { defaultStatementBookTab, type StatementBookTab } from "../lib/statementBookTabs";
+import { defaultStatementBookTab, rowParamForStatementTab, type StatementBookTab } from "../lib/statementBookTabs";
 import {
   LX_SOFTWARE_BOOK_KEY,
   SIU_TIN_DEI_BOOK_KEY,
@@ -39,22 +39,6 @@ const RESUME_TAB: AdminTabItem<StatementBookTab> = {
   id: "resume",
   label: "Resume",
 };
-
-function rowParamForTab(tab: StatementBookTab, bookKey: string, search: string): string | null {
-  if (tab === "expenses" || tab === "gains") return `${bookKey}-line`;
-  const section = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("section");
-  if (tab === "linkedin") {
-    if (section === "ideas") return "linkedin-idea";
-    if (section === "calendar" || section === "published" || section === "settings") return null;
-    return "linkedin-post";
-  }
-  if (tab === "resume") {
-    if (section === "tracker") return "application";
-    if (section === "tailor" || section === "settings") return null;
-    return "resume";
-  }
-  return null;
-}
 
 const ExecutiveBoardTab = lazy(() =>
   import("../components/board/ExecutiveBoardTab").then((m) => ({ default: m.ExecutiveBoardTab })),
@@ -103,7 +87,7 @@ export function StatementBookPage({
   const setTab = (id: StatementBookTab) => {
     const params = new URLSearchParams(location.search);
     params.set("tab", id);
-    const keep = rowParamForTab(id, bookKey, params.toString());
+    const keep = rowParamForStatementTab(id, bookKey, params.toString());
     for (const key of [...params.keys()]) {
       if (key !== keep && isRowExpandedParam(key)) params.delete(key);
     }
@@ -116,7 +100,7 @@ export function StatementBookPage({
   useEffect(() => {
     if (tab === "board") return;
     const params = new URLSearchParams(location.search);
-    const keep = rowParamForTab(tab, bookKey, location.search);
+    const keep = rowParamForStatementTab(tab, bookKey, location.search);
     let changed = false;
     for (const key of [...params.keys()]) {
       if (key !== keep && isRowExpandedParam(key)) {
