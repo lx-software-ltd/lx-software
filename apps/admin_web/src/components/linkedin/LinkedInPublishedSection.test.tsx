@@ -6,17 +6,22 @@ import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { SAMPLE_LINKEDIN_POSTS, type LinkedInPost } from "../../lib/linkedinModel";
 import { LinkedInPublishedSection } from "./LinkedInPublishedSection";
 
-const { postedItems, act, writesEnabled } = vi.hoisted(() => ({
+const { postedItems, markPosted, writesEnabled, postsError } = vi.hoisted(() => ({
   postedItems: { current: null as LinkedInPost[] | null },
-  act: { isPending: false, error: null as Error | null, mutate: vi.fn(), mutateAsync: vi.fn() },
+  markPosted: { isPending: false, error: null as Error | null, mutate: vi.fn(), mutateAsync: vi.fn() },
   writesEnabled: { current: true },
+  postsError: { current: false },
 }));
 
 vi.mock("../../hooks/useLinkedIn", () => ({
   useLinkedIn: () => ({
-    posts: { data: { items: postedItems.current ?? SAMPLE_LINKEDIN_POSTS }, isLoading: false },
+    posts: {
+      data: { items: postedItems.current ?? SAMPLE_LINKEDIN_POSTS },
+      isLoading: false,
+      isError: postsError.current,
+    },
     overview: { data: { enabled: writesEnabled.current } },
-    act,
+    markPosted,
   }),
 }));
 
@@ -50,8 +55,9 @@ describe("LinkedIn posted reach", () => {
   afterEach(() => {
     postedItems.current = null;
     writesEnabled.current = true;
-    act.mutateAsync.mockReset();
-    act.error = null;
+    postsError.current = false;
+    markPosted.mutateAsync.mockReset();
+    markPosted.error = null;
   });
 
   it("groups impression thousands with a comma", () => {
@@ -164,30 +170,31 @@ describe("LinkedIn posted URL", () => {
   afterEach(() => {
     postedItems.current = null;
     writesEnabled.current = true;
-    act.mutateAsync.mockReset();
-    act.error = null;
+    postsError.current = false;
+    markPosted.mutateAsync.mockReset();
+    markPosted.error = null;
   });
 
   it("saves a share address and refuses an activity link", async () => {
     const user = userEvent.setup();
-    act.mutateAsync.mockResolvedValue({});
+    markPosted.mutateAsync.mockResolvedValue({});
     renderPosted();
     await user.click(screen.getByRole("button", { name: "Update LinkedIn URL", hidden: true }));
     const field = screen.getByLabelText("LinkedIn URL");
     expect(field).toHaveValue("https://www.linkedin.com/feed/update/urn:li:share:1");
+    expect(screen.getByRole("button", { name: "Update URL" })).toBeDisabled();
     await user.clear(field);
     await user.type(field, "https://www.linkedin.com/posts/example-member_activity-7123456789012345678-Ab12");
     await user.click(screen.getByRole("button", { name: "Update URL" }));
     expect(screen.getByRole("alert")).toHaveTextContent("urn:li:share:");
-    expect(act.mutateAsync).not.toHaveBeenCalled();
+    expect(markPosted.mutateAsync).not.toHaveBeenCalled();
     await user.clear(field);
     await user.type(field, "https://www.linkedin.com/feed/update/urn%3Ali%3AugcPost%3A9");
     await user.click(screen.getByRole("button", { name: "Update URL" }));
     await waitFor(() =>
-      expect(act.mutateAsync).toHaveBeenCalledWith({
+      expect(markPosted.mutateAsync).toHaveBeenCalledWith({
         postId: "li_posted",
-        action: "mark-posted",
-        body: { url: "https://www.linkedin.com/feed/update/urn%3Ali%3AugcPost%3A9" },
+        url: "https://www.linkedin.com/feed/update/urn%3Ali%3AugcPost%3A9",
       }),
     );
   });
@@ -222,5 +229,11 @@ describe("LinkedIn posted URL", () => {
     renderPosted("/?linkedin-posted=missing");
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(""));
     expect(screen.queryByLabelText("LinkedIn URL")).toBeNull();
+  });
+
+  it("keeps an open row when the posts request fails", async () => {
+    postsError.current = true;
+    renderPosted("/?linkedin-posted=li_posted");
+    expect(screen.getByLabelText("LinkedIn URL")).toBeInTheDocument();
   });
 });

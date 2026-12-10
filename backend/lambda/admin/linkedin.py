@@ -22,6 +22,7 @@ import linkedin_gallery
 import linkedin_image
 import linkedin_metrics
 import linkedin_plan
+import linkedin_relink
 import linkedin_store
 import linkedin_video
 from http_common import _audit, _json_response, _log_event, _parse_json_body
@@ -203,7 +204,7 @@ def _post_action(event: dict[str, Any], post_id: str, action: str, user_sub: str
             doc = linkedin_store.archive_post(table, post_id)
         elif action == "mark-posted":
             body = _parse_json_body(event)
-            doc = linkedin_store.mark_posted(table, post_id, str(body.get("url") or ""))
+            doc = linkedin_relink.mark_posted(table, post_id, str(body.get("url") or ""))
         elif action == "regenerate":
             return _regenerate(event, table, post_id, user_sub)
         else:

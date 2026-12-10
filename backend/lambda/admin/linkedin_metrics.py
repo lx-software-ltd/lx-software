@@ -16,15 +16,14 @@ A denied social-actions read is stored and not retried.
 
 from __future__ import annotations
 
-import re
 import time
-import urllib.parse
 from datetime import datetime, timedelta
 from typing import Any
 
 import board_async
 import board_store
 import linkedin_api
+import linkedin_relink
 import linkedin_store
 from ddb_convert import _from_ddb_nested
 from http_common import _log_event
@@ -37,7 +36,7 @@ from linkedin_member_analytics import (
     _read_member_analytics,
     _social_metrics,
 )
-from linkedin_store import HKT
+from linkedin_store import HKT, PostConflict
 
 # One analytics post can still make three eight-second calls after the budget check.
 # 75 seconds plus that remainder stays far under the 300-second Lambda limit.
@@ -46,7 +45,6 @@ REACTION_CAP = 5
 BACKFILL_CAP = 8
 POST_LIMIT = 400
 _PAGE_SIZE = 100
-_SHARE_URN = re.compile(r"urn:li:(?:share|ugcPost):\d+")
 
 
 def _platform(row: dict[str, Any]) -> dict[str, Any]:
@@ -60,17 +58,15 @@ def _previous(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _share_urn(platform: dict[str, Any]) -> str:
-    stored = str(platform.get("urn") or "")
-    if _SHARE_URN.fullmatch(stored):
-        return stored
-    text = urllib.parse.unquote(f"{stored} {platform.get('url') or ''}")
-    found = _SHARE_URN.search(text)
-    return found.group(0) if found else ""
+    return linkedin_relink.platform_share_urn(platform)
 
 
 def _is_page(row: dict[str, Any], connection: dict[str, Any]) -> bool:
-    if row.get("channel") == "page":
+    channel = str(row.get("channel") or "")
+    if channel == "page":
         return True
+    if channel == "profile":
+        return False
     manual = row.get("manual")
     org = str(connection.get("organizationId") or "")
     return isinstance(manual, dict) and connection.get("channel") == "page" and bool(org)
@@ -175,15 +171,25 @@ def _apply_impressions(
 
 
 def _save(table: Any, row: dict[str, Any], metrics: dict[str, Any], share_urn: str) -> None:
+    """Write counts for the live id. A concurrent relink wins; stale counts are dropped."""
     post_id = str(row["postId"])
-    stored = str(_platform(row).get("urn") or "")
-    if share_urn and share_urn != stored:
-        doc = linkedin_store.get_post(table, post_id) or dict(row)
-        doc["platform"] = {**_platform(doc), "urn": share_urn}
-        doc["metrics"] = metrics
-        linkedin_store.put_post(table, doc)
+    doc = linkedin_store.get_post(table, post_id, consistent=True)
+    if not doc:
         return
-    linkedin_store.save_post_metrics(table, post_id, metrics)
+    platform = _platform(doc)
+    latest = _share_urn(platform)
+    if share_urn and latest and share_urn != latest:
+        return
+    urn_to_store = latest or share_urn
+    if urn_to_store and urn_to_store != str(platform.get("urn") or ""):
+        doc["platform"] = {**platform, "urn": urn_to_store}
+    doc["metrics"] = metrics
+    revision = doc.get("revision")
+    expected = str(revision) if revision is not None else ""
+    try:
+        linkedin_store.put_post(table, doc, expected_revision=expected)
+    except PostConflict:
+        return
 
 
 def _published_rows(table: Any, limit: int) -> list[dict[str, Any]]:

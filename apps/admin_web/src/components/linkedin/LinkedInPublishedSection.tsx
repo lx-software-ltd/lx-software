@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useExpandedRecord } from "../../hooks/useExpandedRecord";
 import { useLinkedIn } from "../../hooks/useLinkedIn";
 import { getAdminApiErrorMessage } from "../../lib/apiAdminClient";
@@ -67,15 +67,18 @@ function errorText(err: unknown): string | null {
 
 export function LinkedInPublishedSection() {
   const linkedIn = useLinkedIn();
-  const posts = (linkedIn.posts.data?.items ?? []).filter((row) => row.status === "published");
+  const posts = useMemo(
+    () => (linkedIn.posts.data?.items ?? []).filter((row) => row.status === "published"),
+    [linkedIn.posts.data?.items],
+  );
   const enabled = linkedIn.overview.data?.enabled ?? false;
   const { expandedId, request, toggle, acceptPending, cancelPending, confirmOpen } = useExpandedRecord("linkedin-posted");
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
-    if (!expandedId || linkedIn.posts.isLoading) return;
+    if (!expandedId || linkedIn.posts.isLoading || linkedIn.posts.isError) return;
     if (!posts.some((row) => row.postId === expandedId)) request(null, false);
-  }, [expandedId, linkedIn.posts.isLoading, posts, request]);
+  }, [expandedId, linkedIn.posts.isLoading, linkedIn.posts.isError, posts, request]);
 
   return (
     <>
@@ -90,15 +93,15 @@ export function LinkedInPublishedSection() {
                 post={row}
                 enabled={enabled}
                 expanded={expandedId === row.postId}
-                saving={linkedIn.act.isPending}
-                error={errorText(linkedIn.act.error)}
+                saving={linkedIn.markPosted.isPending}
+                error={errorText(linkedIn.markPosted.error)}
                 onDirty={setDirty}
                 onToggle={() => toggle(row.postId, dirty, () => setDirty(false), () => setDirty(false))}
                 onUpdate={() => {
                   if (expandedId !== row.postId) request(row.postId, dirty);
                 }}
                 onSave={async (url) => {
-                  await linkedIn.act.mutateAsync({ postId: row.postId, action: "mark-posted", body: { url } });
+                  await linkedIn.markPosted.mutateAsync({ postId: row.postId, url });
                   setDirty(false);
                   request(null, false);
                 }}
@@ -219,10 +222,10 @@ function PostedUrlEditor({
       error={localError ?? error}
       submitLabel="Update URL"
       isSaving={saving}
-      disabled={!enabled}
+      disabled={!enabled || !dirty}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!enabled) return;
+        if (!enabled || !dirty) return;
         const link = url.trim();
         if (!isLinkedInPostUrl(link)) {
           setLocalError("Paste the linkedin.com URL of the live post.");

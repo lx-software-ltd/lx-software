@@ -138,6 +138,14 @@ export function useLinkedIn() {
       }),
     onSuccess: refresh,
   });
+  const markPosted = useMutation({
+    mutationFn: ({ postId, url }: { postId: string; url: string }) =>
+      adminFetchJson<{ item: LinkedInPost }>(`/v1/admin/lx-software/linkedin/posts/${postId}/mark-posted`, {
+        method: "POST",
+        body: JSON.stringify({ url }),
+      }),
+    onSuccess: refresh,
+  });
   const createIdea = useMutation({
     mutationFn: (body: { text: string; pillar: string }) =>
       adminFetchJson<{ item: LinkedInIdea }>("/v1/admin/lx-software/linkedin/ideas", {
@@ -326,6 +334,7 @@ export function useLinkedIn() {
     updatePost,
     starPost,
     act,
+    markPosted,
     createIdea,
     deleteIdea,
     generate,

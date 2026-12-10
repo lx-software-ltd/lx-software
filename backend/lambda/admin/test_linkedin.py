@@ -1260,7 +1260,11 @@ class LinkedInHttpTests(unittest.TestCase):
 
     def test_idea_create_and_delete_are_audited(self) -> None:
         created = http_call(
-            _event("/v1/admin/lx-software/linkedin/ideas", "POST", {"text": "A lesson about reviews.", "pillar": "leadership"}),
+            _event(
+                "/v1/admin/lx-software/linkedin/ideas",
+                "POST",
+                {"text": "A lesson about reviews.", "pillar": "leadership"},
+            ),
             None,
         )
         self.assertEqual(created["statusCode"], 201)
@@ -2164,7 +2168,7 @@ class LinkedInHttpTests(unittest.TestCase):
         self.assertIsNone(stored.get("metrics"))
 
     def test_a_hand_marked_page_post_uses_page_impressions(self) -> None:
-        doc = self._published_profile(urn="urn:li:share:8")
+        doc = self._published_profile(urn="urn:li:share:8", channel="page")
         doc["manual"] = {
             "postedAt": doc["platform"]["publishedAt"],
             "url": "https://www.linkedin.com/feed/update/urn:li:share:8",
@@ -3112,7 +3116,9 @@ class LinkedInImageTests(unittest.TestCase):
         with patch("board_async.try_invoke_event", return_value=True) as invoke:
             created = http_call(
                 _event(
-                    "/v1/admin/lx-software/linkedin/posts", "POST", {"body": "The lift queue was the bottleneck.\n\nOne lesson."}
+                    "/v1/admin/lx-software/linkedin/posts",
+                    "POST",
+                    {"body": "The lift queue was the bottleneck.\n\nOne lesson."},
                 ),
                 None,
             )
@@ -3135,7 +3141,9 @@ class LinkedInImageTests(unittest.TestCase):
         self.assertEqual(response["statusCode"], 202)
         self.assertEqual(queued.call_args.args[0], {"internal": "linkedin_image_brief", "postId": item["postId"]})
         self.assertEqual(_body(response)["item"]["image"]["brief"]["status"], "pending")
-        again = http_call(_event(f"/v1/admin/lx-software/linkedin/posts/{item['postId']}/image/brief", "POST", {}), None)
+        again = http_call(
+            _event(f"/v1/admin/lx-software/linkedin/posts/{item['postId']}/image/brief", "POST", {}), None
+        )
         self.assertEqual(again["statusCode"], 409)
         written = (
             {
@@ -3522,7 +3530,9 @@ class LinkedInImageTests(unittest.TestCase):
             with patch("board_store.records_table", return_value=self.table):
                 with patch("board_async.try_invoke_event", return_value=True):
                     created = http_call(
-                        _event("/v1/admin/lx-software/linkedin/posts", "POST", {"body": "A short hook.\n\nOne lesson."}),
+                        _event(
+                            "/v1/admin/lx-software/linkedin/posts", "POST", {"body": "A short hook.\n\nOne lesson."}
+                        ),
                         None,
                     )
                     post_id = _body(created)["item"]["postId"]

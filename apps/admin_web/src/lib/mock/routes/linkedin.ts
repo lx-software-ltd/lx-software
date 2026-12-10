@@ -511,20 +511,62 @@ export function handleLinkedIn(ctx: MockCtx): Response | null {
     const url = String(parseBody(ctx.init).url ?? "");
     if (!isLinkedInPostUrl(url)) return json({ message: "Paste the linkedin.com URL of the live post." }, 400);
     const current = state.linkedin.posts[index];
+    const wasPublished = current.status === "published";
     const nextUrn = linkedInAnalyticsUrn(url);
     const previousUrn = linkedInAnalyticsUrn(`${current.platform?.urn ?? ""} ${current.platform?.url ?? ""}`);
+    if (wasPublished && !nextUrn) {
+      return json({ message: "Paste a linkedin.com URL that contains urn:li:share: or urn:li:ugcPost:." }, 400);
+    }
     const changed = nextUrn !== previousUrn;
     const now = new Date().toISOString();
+    const hadManual = Boolean(current.manual);
+    if (wasPublished && !changed) {
+      const platform = {
+        ...current.platform,
+        url,
+        publishedAt: current.platform?.publishedAt || now,
+        ...(nextUrn ? { urn: nextUrn } : {}),
+      };
+      state.linkedin.posts[index] = {
+        ...current,
+        platform,
+        ...(hadManual ? { manual: { ...current.manual!, url, postedAt: current.manual?.postedAt || now } } : {}),
+      };
+      return json({ item: state.linkedin.posts[index] });
+    }
+    if (wasPublished) {
+      const channel = current.channel === "page" || current.channel === "profile" ? current.channel : "profile";
+      const org = current.platform?.organizationId || "";
+      state.linkedin.posts[index] = {
+        ...current,
+        status: "published",
+        channel,
+        platform: {
+          url,
+          publishedAt: current.platform?.publishedAt || now,
+          ...(nextUrn ? { urn: nextUrn } : {}),
+          ...(org ? { organizationId: org } : {}),
+        },
+        ...(hadManual ? { manual: { url, postedAt: current.manual?.postedAt || now } } : {}),
+        metrics: null,
+      };
+      return json({ item: state.linkedin.posts[index] });
+    }
+    const connection = state.linkedin.connection;
+    const org = connection.channel === "page" ? connection.organizationId : "";
     state.linkedin.posts[index] = {
       ...current,
       status: "published",
-      manual: { url, postedAt: changed || !current.manual?.postedAt ? now : current.manual.postedAt },
+      ...(org ? { channel: "page" as const } : {}),
+      manual: { url, postedAt: now },
       platform: {
         url,
-        publishedAt: changed || !current.platform?.publishedAt ? now : current.platform.publishedAt,
+        publishedAt: now,
         ...(nextUrn ? { urn: nextUrn } : {}),
+        ...(org ? { organizationId: org } : {}),
       },
-      metrics: changed ? null : current.metrics,
+      slotAt: current.slotAt || now,
+      metrics: null,
     };
     return json({ item: state.linkedin.posts[index] });
   }
