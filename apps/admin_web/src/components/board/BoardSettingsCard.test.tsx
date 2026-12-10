@@ -1,7 +1,40 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_BOARD_BOUNDARIES, type BoardOverview } from "../../lib/boardModel";
 import { boardOverviewFixture } from "../../lib/mock/fixtures";
 import { BoardSettingsCard } from "./BoardSettingsCard";
+
+function overviewWithTarget(qualifiedPerWeek: number): BoardOverview {
+  return {
+    ...boardOverviewFixture,
+    settings: {
+      ...boardOverviewFixture.settings,
+      boundaries: {
+        ...DEFAULT_BOARD_BOUNDARIES,
+        outreach: {
+          districtsFirst: ["Southern"],
+          typesEnabled: ["provider"],
+          targets: { qualifiedPerWeek },
+        },
+      },
+    },
+  };
+}
+
+function renderCard(overview: BoardOverview = boardOverviewFixture) {
+  const onSave = vi.fn();
+  render(
+    <BoardSettingsCard
+      overview={overview}
+      members={boardOverviewFixture.members}
+      isSaving={false}
+      onSave={onSave}
+      onRefreshRepo={vi.fn()}
+      isRefreshingRepo={false}
+    />,
+  );
+  return onSave;
+}
 
 const members = boardOverviewFixture.members;
 
@@ -48,6 +81,10 @@ describe("BoardSettingsCard", () => {
     const dmarcAt = operations?.textContent?.indexOf("DMARC") ?? -1;
     expect(dmarcAt).toBeGreaterThan(digestAt);
     expect(operations).not.toHaveTextContent("Models (OpenRouter slugs)");
+    const partnershipsAt = operations?.textContent?.indexOf("Partnerships") ?? -1;
+    const catalogAt = operations?.textContent?.indexOf("Catalog") ?? -1;
+    expect(partnershipsAt).toBeGreaterThan(-1);
+    expect(catalogAt).toBeGreaterThan(partnershipsAt);
 
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     expect(onSave).toHaveBeenCalledWith(
@@ -112,6 +149,66 @@ describe("BoardSettingsCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     expect(onSave).toHaveBeenLastCalledWith(
       expect.objectContaining({ phase2: expect.objectContaining({ minutesPerWeek: 0 }) }),
+    );
+  });
+
+  it("saves the weekly partnerships target without dropping the rest of outreach", () => {
+    const onSave = renderCard(overviewWithTarget(50));
+    const target = screen.getByLabelText("Qualified partnerships per week");
+    expect(target).toHaveValue(50);
+    expect(target).toHaveAttribute("placeholder", "15");
+
+    fireEvent.change(target, { target: { value: "40" } });
+    expect(target).toHaveValue(40);
+    fireEvent.change(target, { target: { value: "501" } });
+    fireEvent.change(target, { target: { value: "-1" } });
+    expect(target).toHaveValue(40);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        boundaries: expect.objectContaining({
+          outreach: expect.objectContaining({
+            districtsFirst: ["Southern"],
+            typesEnabled: ["provider"],
+            targets: { qualifiedPerWeek: 40 },
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("keeps 0 and treats a blank partnerships target as the default", () => {
+    const onSave = renderCard(overviewWithTarget(50));
+    const target = screen.getByLabelText("Qualified partnerships per week");
+
+    fireEvent.change(target, { target: { value: "0" } });
+    expect(target).toHaveValue(0);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        boundaries: expect.objectContaining({
+          outreach: expect.objectContaining({
+            districtsFirst: ["Southern"],
+            targets: { qualifiedPerWeek: 0 },
+          }),
+        }),
+      }),
+    );
+
+    fireEvent.change(target, { target: { value: "" } });
+    expect(target).toHaveValue(null);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        boundaries: expect.objectContaining({
+          outreach: expect.objectContaining({
+            districtsFirst: ["Southern"],
+            typesEnabled: ["provider"],
+            targets: {},
+          }),
+        }),
+      }),
     );
   });
 });
