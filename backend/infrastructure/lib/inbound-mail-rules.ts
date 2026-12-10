@@ -3,7 +3,8 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import type * as lambda from "aws-cdk-lib/aws-lambda";
 import * as ses from "aws-cdk-lib/aws-ses";
 import * as cr from "aws-cdk-lib/custom-resources";
-import { sesSendFromDomainStatement } from "./ses-send";
+import { PARTNER_KEY_FROM } from "./shared-contracts";
+import { sesSendFromAddressStatement, sesSendFromDomainStatement } from "./ses-send";
 
 /**
  * Evolve Sprouts invoice receipt rule plus activation of the shared rule set.
@@ -126,9 +127,8 @@ export function defineBoardMailSending(
 ) {
   const { adminFn, boardMailDomain, boardMailSendingEnabled } = input;
   // Sending identity for SiutindeiBoardMailDomain, created only once the owner flips
-  // SiutindeiBoardMailSendingEnabled (DNS must carry the DKIM CNAMEs first). The send
-  // policy is scoped to that single identity so the board can never send
-  // from anything but the company domain.
+  // SiutindeiBoardMailSendingEnabled (DNS must carry the DKIM CNAMEs first). Board
+  // replies stay on that domain. Partner-key mail uses a separate address identity.
   const hasBoardMailSending = new cdk.CfnCondition(scope, "HasSiutindeiBoardMailSending", {
     expression: cdk.Fn.conditionEquals(
       boardMailSendingEnabled.valueAsString,
@@ -147,9 +147,26 @@ export function defineBoardMailSending(
     },
   });
   boardMailIdentity.cfnOptions.condition = hasBoardMailSending;
+  // Address identity, not the lx-software.com domain. A verified parent domain
+  // would also cover every subdomain that has no identity of its own, including
+  // inbound.lx-software.com, which already sends parse notices. Easy DKIM does
+  // not apply to an address: SES signs as amazonses.com, and DMARC alignment
+  // is the MAIL FROM host below.
+  const securityMailIdentity = new ses.CfnEmailIdentity(scope, "LxSoftwareSecuritySendingIdentity", {
+    emailIdentity: PARTNER_KEY_FROM,
+    mailFromAttributes: {
+      mailFromDomain: "mail.lx-software.com",
+      behaviorOnMxFailure: "USE_DEFAULT_VALUE",
+    },
+  });
+  securityMailIdentity.cfnOptions.condition = hasBoardMailSending;
   const boardMailSendPolicy = new iam.Policy(scope, "SiutindeiBoardMailSendPolicy", {
       statements: [
         sesSendFromDomainStatement(boardMailDomain.valueAsString),
+        // This statement is on the admin function role. It allows any code in
+        // that function to pass From security@lx-software.com. send_plan accepts
+        // the address only when sent_by is partner-key.
+        sesSendFromAddressStatement(PARTNER_KEY_FROM),
         // Mail header health: is the identity verified, are we out of the
         // sandbox. GetAccount only supports Resource *.
         new iam.PolicyStatement({

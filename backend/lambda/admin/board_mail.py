@@ -46,14 +46,13 @@ from contract_constants import (
     BOARD_MAIL_LIST_MAX_THREADS,
     BOARD_MAIL_MAX_RECIPIENTS,
     BOARD_MAIL_SUBJECT_MAX_LEN,
+    PARTNER_KEY_FROM,
 )
 from http_common import _log_event, _utc_iso_z
 
 SNIPPET_CHARS = 200
 ATTACHMENT_TEXT_MAX_CHARS = 20000
-# Across all attachments of one message. Body (BOARD_MAIL_BODY_MAX_CHARS) +
-# this budget keeps a stored item well under DynamoDB's 400 KB item limit.
-ATTACHMENT_TEXT_TOTAL_MAX_CHARS = 60000
+ATTACHMENT_TEXT_TOTAL_MAX_CHARS = 60000  # With the body, this stays under DynamoDB's 400 KB item limit.
 MAX_ATTACHMENTS = 20
 MAX_ADDRESSES_PER_HEADER = 50
 _PDF_CONTENT_TYPES = frozenset({"application/pdf", "application/x-pdf"})
@@ -919,14 +918,15 @@ def resolve_recipients(pseud: board_pii.Pseudonymizer, values: Any) -> list[str]
     return out
 
 
-def resolve_mailbox(value: Any) -> str:
-    """``billing`` or ``billing@siutindei.com`` → ``billing@siutindei.com``."""
+def resolve_mailbox(value: Any, *, partner: bool = False) -> str:
     text = board_pii.normalize_email(str(value or ""))
     if not text:
         raise MailError("fromMailbox is required (e.g. hello@" + mail_domain() + ").")
     if "@" not in text:
         text = f"{text}@{mail_domain()}"
-    if not text.endswith(f"@{mail_domain()}") or text.startswith("unknown@"):
+    if text == PARTNER_KEY_FROM and not partner:
+        raise MailError("Only partner-key mail may use this mailbox.")
+    if text != PARTNER_KEY_FROM and (not text.endswith("@" + mail_domain()) or text.startswith("unknown@")):
         raise MailError(f"Mail can only be sent from a {mail_domain()} mailbox.")
     if not board_pii.EMAIL_RE.fullmatch(text):
         raise MailError(f"'{value}' is not a valid mailbox.")
@@ -1050,7 +1050,7 @@ def send_plan(table: Any, plan: dict[str, Any], *, sent_by: str, index: bool = T
             "Email sending is switched off for this deployment (SiutindeiBoardMailSendingEnabled). "
             "The founder can send it manually from their mail client."
         )
-    from_mailbox = resolve_mailbox(plan.get("fromMailbox"))
+    from_mailbox = resolve_mailbox(plan.get("fromMailbox"), partner=sent_by == "partner-key")
     to = [board_pii.normalize_email(a) for a in (plan.get("to") or []) if a]
     cc = [board_pii.normalize_email(a) for a in (plan.get("cc") or []) if a]
     if not to:
@@ -1059,21 +1059,21 @@ def send_plan(table: Any, plan: dict[str, Any], *, sent_by: str, index: bool = T
     if not text:
         raise MailError("The message body is empty.")
     msg = EmailMessage()
-    msg["From"] = formataddr(("siutindei", from_mailbox))
+    from_name = "LX Software Security" if from_mailbox == PARTNER_KEY_FROM else "siutindei"
+    msg["From"] = formataddr((from_name, from_mailbox))
     msg["To"] = ", ".join(to)
     if cc:
         msg["Cc"] = ", ".join(cc)
-    # Header values are collapsed to one line: the email library rejects CR/LF
-    # (ValueError) and a stray line break must never become an extra header.
     msg["Subject"] = _single_line(plan.get("subject"), BOARD_MAIL_SUBJECT_MAX_LEN) or "(no subject)"
-    msg["Message-ID"] = make_msgid(domain=mail_domain())
+    msg["Message-ID"] = make_msgid(domain=from_mailbox.split("@", 1)[1])
     in_reply_to = _clean_msgid(plan.get("inReplyTo"))
     if in_reply_to:
         msg["In-Reply-To"] = in_reply_to
     references = " ".join(r for r in (_clean_msgid(x) for x in (plan.get("references") or [])) if r)
     if references:
         msg["References"] = references
-    msg["X-Siutindei-Board"] = _single_line(sent_by, 80)
+    if from_mailbox != PARTNER_KEY_FROM:
+        msg["X-Siutindei-Board"] = _single_line(sent_by, 80)
     msg.set_content(text)
     html_body = plan.get("html")
     if isinstance(html_body, str) and html_body.strip():

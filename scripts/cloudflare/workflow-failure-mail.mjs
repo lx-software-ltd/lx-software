@@ -14,13 +14,15 @@
  * authorisation. STATE records failing or ok after a send. A redelivery
  * after that write sends nothing. A failed send leaves the record unchanged.
  *
- * The sender is an address on lx-software.com. The recipient and the secret
- * come from Worker bindings, not from this file.
+ * The sender is an address on lx-software.com. The display name is
+ * LX Software CI. The recipient and the secret come from Worker bindings,
+ * not from this file.
  *
  * Publish: python3 scripts/cloudflare/publish-workflow-failure-mail.py apply
  */
 
 export const SENDER_DOMAIN = "lx-software.com";
+export const FROM_NAME = "LX Software CI";
 export const MAX_BODY_BYTES = 2000000;
 const FAILURES = new Set(["failure", "timed_out", "startup_failure"]);
 const SIGNATURE_PREFIX = "sha256=";
@@ -162,7 +164,7 @@ export function messageFor(payload, env, kind = "failure") {
   const subject = `${label}: ${repo} ${workflow}`.replace(/[\r\n]+/g, " ").slice(0, 180);
   return {
     to: env.MAIL_TO,
-    from: env.MAIL_FROM,
+    from: { email: env.MAIL_FROM, name: FROM_NAME },
     subject,
     text: `${lines.join("\n")}\n`,
   };

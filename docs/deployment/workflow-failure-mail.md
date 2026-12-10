@@ -27,7 +27,7 @@ The token needs these permissions, under the names in Cloudflare's API token ref
 | Account | Email Sending Read |
 | Zone `lx-software.com` | Zone Read |
 
-`MAIL_TO` must already be a verified Email Routing destination. `MAIL_FROM` is one address at `lx-software.com`. `WEBHOOK_SECRET` is at least 16 characters and contains no spaces. Keep it in a password manager. None of these values go in git.
+`MAIL_TO` must already be a verified Email Routing destination. `MAIL_FROM` is one address at `lx-software.com`. The message display name is `LX Software CI`. `WEBHOOK_SECRET` is at least 16 characters and contains no spaces. Keep it in a password manager. None of these values go in git.
 
 ## Publish
 

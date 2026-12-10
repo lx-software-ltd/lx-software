@@ -402,6 +402,8 @@ class TestMailRoutes(MailTestCase):
         self.assertEqual(sent["Destination"]["ToAddresses"], ["owner@example.com"])
         raw = self.ses.last_raw()
         self.assertEqual(raw["Subject"], board_mail.SELFTEST_SUBJECT)
+        self.assertTrue(str(raw["Message-ID"]).endswith("@siutindei.com>"))
+        self.assertTrue(raw["X-Siutindei-Board"])
         self.assertIn("hello@siutindei.com", raw.get_content())
         # A test never lands in the company mail index.
         self.assertEqual(board_store.list_mail_threads(self.table), [])
@@ -435,6 +437,76 @@ class TestMailRoutes(MailTestCase):
         status, body = self.call("/v1/admin/siutindei/board/mail/selftest", "POST", {})
         self.assertEqual(status, 502)
         self.assertIn("no usable email", body["message"])
+        self.assertEqual(self.ses.sent, [])
+
+    def test_partner_key_send_uses_security_display_name(self) -> None:
+        out = board_mail.send_plan(
+            self.table,
+            {
+                "fromMailbox": "security@lx-software.com",
+                "to": ["owner@example.com"],
+                "subject": "Partner key used",
+                "text": "A partner key was used (allowed).\n",
+            },
+            sent_by="partner-key",
+            index=False,
+        )
+        self.assertEqual(out["from"], "security@lx-software.com")
+        self.assertEqual(self.ses.sent[0]["FromEmailAddress"], "security@lx-software.com")
+        self.assertEqual(self.ses.sent[0]["Destination"]["ToAddresses"], ["owner@example.com"])
+        raw = self.ses.last_raw()
+        self.assertEqual(raw["From"], "LX Software Security <security@lx-software.com>")
+        self.assertEqual(raw["Subject"], "Partner key used")
+        self.assertTrue(str(raw["Message-ID"]).endswith("@lx-software.com>"))
+        self.assertIsNone(raw["X-Siutindei-Board"])
+        with self.assertRaises(board_mail.MailError) as caught:
+            board_mail.send_plan(
+                self.table,
+                {
+                    "fromMailbox": "security@lx-software.com",
+                    "to": ["owner@example.com"],
+                    "subject": "Partner key used",
+                    "text": "nope",
+                },
+                sent_by="coo",
+                index=False,
+            )
+        self.assertIn("Only partner-key mail may use this mailbox.", str(caught.exception))
+        self.assertEqual(len(self.ses.sent), 1)
+
+    def test_partner_key_refusal_logs_the_ses_resource(self) -> None:
+        from botocore.exceptions import ClientError
+
+        role = "arn:aws:sts::<ACCOUNT_ID>:assumed-role/" + ("A" * 80) + "/fn"
+        resource = "arn:aws:ses:ap-southeast-1:<ACCOUNT_ID>:identity/security@lx-software.com"
+        message = f"User: {role} is not authorized to perform: ses:SendEmail on resource: {resource}"
+        self.assertGreater(len(message), 200)
+        self.ses.fail_with = ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": message}},
+            "SendEmail",
+        )
+        logged: list[dict[str, Any]] = []
+
+        def capture(level: str, **kwargs: Any) -> None:
+            logged.append(kwargs)
+
+        with patch.object(board_mail, "_log_event", capture):
+            with self.assertRaises(board_mail.MailError) as caught:
+                board_mail.send_plan(
+                    self.table,
+                    {
+                        "fromMailbox": "security@lx-software.com",
+                        "to": ["owner@example.com"],
+                        "subject": "Partner key used",
+                        "text": "A partner key was used (allowed).\n",
+                    },
+                    sent_by="partner-key",
+                    index=False,
+                )
+        self.assertIn("AccessDeniedException", str(caught.exception))
+        failed = next(row for row in logged if row.get("tag") == "board_mail_send_failed")
+        self.assertEqual(failed["resource"], resource)
+        self.assertEqual(failed["frm"], "security@lx-software.com")
         self.assertEqual(self.ses.sent, [])
 
     def test_thread_detail_owner_and_board_views(self) -> None:
