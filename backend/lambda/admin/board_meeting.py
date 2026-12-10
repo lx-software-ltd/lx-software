@@ -1,14 +1,8 @@
-"""Executive Board: meeting engine.
+"""Executive Board meeting engine.
 
-A meeting is a chain of phases, each run in its own async self-invocation of
-AdminApiFn so no single invocation approaches the Lambda timeout:
-
-    prepare -> agenda -> positions -> [challenge] -> synthesis -> persist
-
-Each phase claims the meeting row with a conditional update (idempotent
-against duplicate deliveries), does its LLM calls, stores the resulting
-"turns", advances ``phase`` and invokes the next phase. The SPA polls
-``GET /siutindei/board/meetings/{id}`` and renders the transcript live.
+Each phase runs in its own async invocation so none approaches the Lambda
+timeout: prepare, agenda, positions, an optional challenge, synthesis, persist.
+The phase claims the meeting, stores turns, and starts the next one.
 """
 
 from __future__ import annotations
@@ -23,6 +17,7 @@ import board_actions
 import board_async
 import board_budget
 import board_context
+import board_meeting_json
 import board_meeting_positions
 import board_personas
 import board_store
@@ -41,7 +36,7 @@ from contract_constants import (
     BOARD_REPO_SNAPSHOT_STALE_SECONDS,
 )
 from http_common import _audit, _json_response, _log_event, _parse_json_body, _utc_iso_z
-from openrouter_client import OpenRouterError, add_usage, parse_json_object_text
+from openrouter_client import OpenRouterError, add_usage
 from runtime import logger
 
 PHASES_BY_MODE: dict[str, tuple[str, ...]] = {
@@ -433,12 +428,16 @@ def _call(
     temperature: float = 0.4,
     tag: str,
     think: bool = False,
+    timeout: float | None = None,
 ) -> Any:
+    # A chair retry passes the seconds still left. The first call keeps the phase timeout.
+    seconds = BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS if timeout is None else max(1.0, float(timeout))
     return board_budget.board_completion(
         table=table,
         messages=messages,
         model=_meeting_model(doc),
-        timeout=BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS,
+        timeout=max(1, int(seconds)),
+        wall_clock_seconds=None if timeout is None else seconds,
         json_mode=json_mode,
         temperature=temperature,
         max_tokens=max_tokens,
@@ -541,10 +540,9 @@ def _phase_agenda(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         {"role": "system", "content": str(doc.get("contextPackText") or "")},
         {"role": "user", "content": "\n".join(instructions)},
     ]
-    completion = _call(
-        table, doc, messages=messages, json_mode=True, max_tokens=900, temperature=0.3, tag="board_meeting_agenda"
+    raw, completion = board_meeting_json.chair_object(
+        lambda **kw: _call(table, doc, **kw), doc, messages, list_key="items", tag="board_meeting_agenda", tokens=900
     )
-    raw = parse_json_object_text(completion.text)
     items = normalize_agenda(raw.get("items"), topic=topic)
     if not items:
         raise MeetingError("The chair did not produce a usable agenda")
@@ -784,16 +782,15 @@ def _phase_challenge(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             ),
         },
     ]
-    completion = _call(
-        table,
+    raw, completion = board_meeting_json.chair_object(
+        lambda **kw: _call(table, doc, **kw),
         doc,
-        messages=messages,
-        json_mode=True,
-        temperature=0.3,
+        messages,
+        list_key="conflicts",
         tag="board_meeting_challenge",
-        **board_budget.phase_budget(str(doc.get("mode") or ""), "challenge", 900),
+        tokens=900,
+        phase="challenge",
     )
-    raw = parse_json_object_text(completion.text)
     conflicts = normalize_conflicts(raw.get("conflicts"), persona_ids=set(profiles))
     lines = ["**Points of contention**"]
     for c in conflicts:
@@ -958,16 +955,15 @@ def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             ),
         },
     ]
-    completion = _call(
-        table,
+    raw, completion = board_meeting_json.chair_object(
+        lambda **kw: _call(table, doc, **kw),
         doc,
-        messages=messages,
-        json_mode=True,
-        temperature=0.3,
+        messages,
+        list_key=None,
         tag="board_meeting_synthesis",
-        **board_budget.phase_budget(str(doc.get("mode") or ""), "synthesis", 2200),
+        tokens=2200,
+        phase="synthesis",
     )
-    raw = parse_json_object_text(completion.text)
     minutes = normalize_minutes(
         raw,
         agenda=doc.get("agenda") or [],

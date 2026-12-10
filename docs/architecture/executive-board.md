@@ -127,22 +127,34 @@ next. The SPA polls the meeting row.
   time. A reply cut off at the ceiling is retried once at 6000 tokens inside
   the same deadline, and both calls count toward the daily budget. A 400 is
   sent again with reasoning off only when the provider says reasoning is
-  unsupported. On these JSON calls a prose trace is dropped; a fenced JSON
-  object is kept. Stand-up minutes stay at 2200 with reasoning off. Agendas,
+  unsupported. On these JSON calls a prose trace is dropped, including one
+  that starts with `[` and is not JSON. A JSON object or array is kept,
+  including one that follows a short preface or a fence. Stand-up minutes
+  stay at 2200 with reasoning off. Agendas,
   positions, rebuttals and manager reviews stay off too. The shared reply
   reader is unchanged, so the statement parser still sees a reasoning field
   when the content is empty. Chat does not: a reply whose content is empty
   and whose reasoning is not is dropped, and the member is asked once for
   the answer. A second trace is stored as an empty reply.
 - `prepare` builds the context pack (0 LLM calls). `agenda` is one chair
-  call (`{items: [{title, question, whyNow}]}`). `positions` runs every
+  call (`{items: [{title, question, whyNow}]}`, a JSON array of those
+  items, or an object whose only usable list sits under another name).
+  An empty agenda, blank fields, or two lists are asked once. `positions` runs every
   active member in parallel (`maxParallelPersonaCalls`), each answering
   every item from their mandate and able to call tools. A position reply
   may be a JSON array or an object whose list is named `positions`. A reply
   that still does not parse is asked once, then stored as "No position."
   The raw text is not kept. `challenge` lets
-  the chair list disagreements and each member rebut once. `synthesis` is
-  one chair call in strict JSON mode producing the minutes; `persist`
+  the chair list disagreements (`{conflicts: [...]}`, a JSON array of
+  those conflicts, or one list under another name). An empty conflict list
+  is kept. Each member rebuts once. `synthesis` is
+  one chair call in strict JSON mode producing the minutes. A minutes reply
+  that is not an object is asked once, with that reply in the thread, and
+  the meeting fails if the second reply is still not an object. The agenda,
+  challenge and minutes retries share the 100-second phase timeout: the
+  second call gets only the time still left, and with under a second left
+  there is no second call. The meeting error keeps a short extract of the
+  reply that could not be read. `persist`
   creates actions, appends the decision log, records usage.
 - Minutes schema: `headline`, `agenda[]`, `discussion[]` (`consensus`
   `agree|split|deferred`), `decisions[]`, `risks[]`, `actions[]`

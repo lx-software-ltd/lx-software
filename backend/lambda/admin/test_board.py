@@ -1358,6 +1358,203 @@ class TestMeetings(BoardTestCase):
         self.assertNotIn("garbage-token-xyz", cfo["text"])
         self.assertNotIn("garbage-token-xyz", json.dumps(cfo["data"]))
 
+    def _openrouter_when(self, replies: list[tuple[str, Any]]):
+        real = self.openrouter
+
+        def call(req, timeout=None):
+            if not getattr(req, "data", None):
+                return real(req, timeout)
+            body = json.loads(req.data.decode("utf-8"))
+            user = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+            for needle, content in replies:
+                if needle in user:
+                    self.openrouter.requests.append(body)
+                    return _FakeResp(_completion(content))
+            return real(req, timeout)
+
+        return call
+
+    def test_an_array_agenda_runs_the_standup(self) -> None:
+        agenda = [
+            {"title": "Launch date", "question": "When do we go live?", "whyNow": "Runway."},
+            {"title": "Pricing", "question": "What take rate?", "whyNow": "Revenue."},
+            {"title": "Providers", "question": "How many providers first?", "whyNow": "Supply."},
+        ]
+        with patch("openrouter_client.urlrequest.urlopen", self._openrouter_when([("Draft the agenda", agenda)])):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual([item["title"] for item in meeting["meeting"]["agenda"]], [item["title"] for item in agenda])
+        agenda_calls = [r for r in self.openrouter.requests if "Draft the agenda" in r["messages"][-1]["content"]]
+        self.assertEqual(len(agenda_calls), 1)
+
+    def test_an_array_challenge_runs_the_deep_dive(self) -> None:
+        conflicts = [
+            {
+                "topic": "Beta scope",
+                "summary": "CTO and CPO disagree on scope.",
+                "askedOf": ["cto", "cpo"],
+                "question": "What is the minimum?",
+            }
+        ]
+        with patch(
+            "openrouter_client.urlrequest.urlopen",
+            self._openrouter_when([("most consequential disagreements", conflicts)]),
+        ):
+            status, body = self.call(
+                "/v1/admin/siutindei/board/meetings", "POST", {"mode": "deepDive", "topic": "Provider onboarding"}
+            )
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual([t["phase"] for t in meeting["turns"]].count("challenge"), 3)
+
+    def test_minutes_that_are_an_array_are_asked_once(self) -> None:
+        minutes = {"headline": "Ship a closed beta in six weeks.", "actions": []}
+        with patch(
+            "openrouter_client.urlrequest.urlopen",
+            self._openrouter_when(
+                [
+                    ("could not be used", minutes),
+                    ("Write the minutes", [{"headline": "not an object"}]),
+                ]
+            ),
+        ):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual(meeting["meeting"]["minutes"]["headline"], "Ship a closed beta in six weeks.")
+        asked = [
+            r
+            for r in self.openrouter.requests
+            if any("Write the minutes" in m.get("content", "") for m in r["messages"])
+        ]
+        self.assertEqual(len(asked), 2)
+        self.assertEqual(asked[1]["messages"][-2]["role"], "assistant")
+        self.assertIn("not an object", asked[1]["messages"][-2]["content"])
+
+    def test_minutes_that_stay_an_array_fail_the_meeting(self) -> None:
+        with patch(
+            "openrouter_client.urlrequest.urlopen",
+            self._openrouter_when(
+                [
+                    ("could not be used", [{"headline": "not an object"}]),
+                    ("Write the minutes", [{"headline": "not an object"}]),
+                ]
+            ),
+        ):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "failed")
+        self.assertIn("not an object", meeting["meeting"]["errorMessage"])
+        self.assertIn("headline", meeting["meeting"]["errorMessage"])
+
+    def test_a_misnamed_agenda_list_runs_the_standup(self) -> None:
+        agenda = {
+            "agenda": [
+                {"title": "Launch date", "question": "When do we go live?", "whyNow": "Runway."},
+                {"title": "Pricing", "question": "What take rate?", "whyNow": "Revenue."},
+                {"title": "Providers", "question": "How many providers first?", "whyNow": "Supply."},
+            ]
+        }
+        with patch("openrouter_client.urlrequest.urlopen", self._openrouter_when([("Draft the agenda", agenda)])):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual(
+            [item["title"] for item in meeting["meeting"]["agenda"]],
+            [item["title"] for item in agenda["agenda"]],
+        )
+        agenda_calls = [
+            r
+            for r in self.openrouter.requests
+            if any("Draft the agenda" in m.get("content", "") for m in r["messages"])
+        ]
+        self.assertEqual(len(agenda_calls), 1)
+
+    def test_an_empty_agenda_is_asked_once(self) -> None:
+        good = {
+            "items": [
+                {"title": "Launch date", "question": "When do we go live?", "whyNow": "Runway."},
+                {"title": "Pricing", "question": "What take rate?", "whyNow": "Revenue."},
+                {"title": "Providers", "question": "How many providers first?", "whyNow": "Supply."},
+            ]
+        }
+        with patch(
+            "openrouter_client.urlrequest.urlopen",
+            self._openrouter_when([("could not be used", good), ("Draft the agenda", [])]),
+        ):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual(meeting["meeting"]["agenda"][0]["title"], "Launch date")
+        asked = [
+            r
+            for r in self.openrouter.requests
+            if any("Draft the agenda" in m.get("content", "") for m in r["messages"])
+        ]
+        self.assertEqual(len(asked), 2)
+        self.assertNotIn('""', asked[1]["messages"][-1]["content"])
+
+    def test_prose_before_an_agenda_array_is_read(self) -> None:
+        agenda = [
+            {"title": "Launch date", "question": "When do we go live?", "whyNow": "Runway."},
+            {"title": "Pricing", "question": "What take rate?", "whyNow": "Revenue."},
+            {"title": "Providers", "question": "How many providers first?", "whyNow": "Supply."},
+        ]
+        with patch(
+            "openrouter_client.urlrequest.urlopen",
+            self._openrouter_when([("Draft the agenda", "Here is the agenda.\n" + json.dumps(agenda))]),
+        ):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual([item["title"] for item in meeting["meeting"]["agenda"]], [item["title"] for item in agenda])
+
+    def test_agenda_prose_keeps_the_reply_on_the_meeting(self) -> None:
+        prose = "I would rather discuss pricing in prose."
+        with patch(
+            "openrouter_client.urlrequest.urlopen",
+            self._openrouter_when([("could not be used", prose), ("Draft the agenda", prose)]),
+        ):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "failed")
+        error = meeting["meeting"]["errorMessage"]
+        self.assertIn("not valid JSON", error)
+        self.assertIn("pricing", error)
+        self.assertNotIn("not an object", error)
+
+    def test_a_misnamed_conflict_list_runs_the_deep_dive(self) -> None:
+        conflicts = {
+            "disagreements": [
+                {
+                    "topic": "Beta scope",
+                    "summary": "CTO and CPO disagree on scope.",
+                    "askedOf": ["cto", "cpo"],
+                    "question": "What is the minimum?",
+                }
+            ]
+        }
+        with patch(
+            "openrouter_client.urlrequest.urlopen",
+            self._openrouter_when([("most consequential disagreements", conflicts)]),
+        ):
+            status, body = self.call(
+                "/v1/admin/siutindei/board/meetings", "POST", {"mode": "deepDive", "topic": "Provider onboarding"}
+            )
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        self.assertEqual([t["phase"] for t in meeting["turns"]].count("challenge"), 3)
+
     def test_action_status_and_note_update(self) -> None:
         self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
         _, body = self.call("/v1/admin/siutindei/board/actions")

@@ -58,3 +58,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-10-board-that-drives.md`](2026-12-10-board-that-drives.md) | Review of the Executive Board so far, and the programme to make it simpler, quicker and able to set strategy. Phase 1 is in pull request 813 |
 | [`2026-12-10-board-phase-1-fixes.md`](2026-12-10-board-phase-1-fixes.md) | Board phase 1: positions, post reach, digest, brief warning, chat traces, listing ids, repeated actions, directory one-liner |
 | [`2026-12-10-board-phase-1-review.md`](2026-12-10-board-phase-1-review.md) | Phase 1 review: no automatic boost, plain-text digests, retries that keep the work already done |
+| [`2026-12-10-board-meeting-json.md`](2026-12-10-board-meeting-json.md) | Agenda and challenge accept a JSON array or one misnamed list; a bad reply is asked once inside the phase timeout |
