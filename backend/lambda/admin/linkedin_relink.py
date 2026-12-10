@@ -31,8 +31,8 @@ def mark_posted(table: Any, post_id: str, url: str) -> dict[str, Any]:
     link = str(url or "").strip()
     if not link.startswith("https://www.linkedin.com/") and not link.startswith("https://linkedin.com/"):
         raise LinkedInError("Paste the linkedin.com URL of the live post.")
-    previous = doc.get("platform") if isinstance(doc.get("platform"), dict) else {}
-    manual = doc.get("manual") if isinstance(doc.get("manual"), dict) else {}
+    previous = _g if isinstance(_g := doc.get("platform"), dict) else {}
+    manual = _g if isinstance(_g := doc.get("manual"), dict) else {}
     previous_urn = share_urn(f"{previous.get('urn') or ''} {previous.get('url') or ''}")
     next_urn = share_urn(link)
     changed = next_urn != previous_urn
