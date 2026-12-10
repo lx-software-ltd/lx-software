@@ -562,7 +562,7 @@ def _brief_put(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:
     if len(raw) > BOARD_MAX_BRIEF_LEN:
         return _json_response(400, {"message": f"markdown must be at most {BOARD_MAX_BRIEF_LEN} characters"})
     table = board_store.records_table()
-    saved = board_store.save_brief(table, markdown=raw.strip(), owner_sub=user_sub)
+    saved = board_personas.brief_for_owner(board_store.save_brief(table, markdown=raw.strip(), owner_sub=user_sub))
     _audit(user_sub, "BOARD_BRIEF_PUT", "brief", event)
     return _json_response(200, {"brief": saved})
 

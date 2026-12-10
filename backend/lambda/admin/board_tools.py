@@ -62,6 +62,7 @@ from board_tools_core import (
     effective_level,
     effective_matrix,
     env_disabled,
+    finish_loop,
     global_cap,
     tools_enabled,
 )
@@ -198,34 +199,9 @@ def build_registry() -> dict[str, ToolOp]:
     return {op.name: op for op in ops}
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 # ---------------------------------------------------------------------------
 # Levels
 # ---------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -233,141 +209,7 @@ def build_registry() -> dict[str, ToolOp]:
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
-
-
-
-
-
 # --- board operations -------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 REGISTRY: dict[str, ToolOp] = build_registry()
@@ -560,6 +402,7 @@ def tools_preamble(ops: list[tuple[ToolOp, str]]) -> str:
 # Execution and audit
 # ---------------------------------------------------------------------------
 
+
 def _truncate_json(value: Any, limit: int) -> str:
     text = json.dumps(value, ensure_ascii=False, default=str)
     if len(text) <= limit:
@@ -652,7 +495,9 @@ def _check_value(key: str, value: Any, spec: dict[str, Any]) -> tuple[Any, str]:
     return value, ""
 
 
-def _validate_against(args: dict[str, Any], schema: dict[str, Any], *, prefix: str = "") -> tuple[dict[str, Any], list[str]]:
+def _validate_against(
+    args: dict[str, Any], schema: dict[str, Any], *, prefix: str = ""
+) -> tuple[dict[str, Any], list[str]]:
     props: dict[str, Any] = _g if isinstance(_g := schema.get("properties"), dict) else {}
     problems: list[str] = []
     out: dict[str, Any] = {}
@@ -691,7 +536,9 @@ def validate_arguments(op: ToolOp, args: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
-_SENSITIVE_ARG_KEYS = frozenset({"to", "cc", "recipientId", "contact", "providerEmail", "providerPhone", "parentContact"})
+_SENSITIVE_ARG_KEYS = frozenset(
+    {"to", "cc", "recipientId", "contact", "providerEmail", "providerPhone", "parentContact"}
+)
 
 
 def mask_arguments(ctx: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -867,9 +714,7 @@ def execute_call(ctx: ToolContext, op: ToolOp, arguments: dict[str, Any]) -> Too
         try:
             import board_staff as _staff_help
 
-            summary = _staff_help.summarize_help_request(
-                prepared=_staff_help.prepare_help_request(ctx, arguments)
-            )
+            summary = _staff_help.summarize_help_request(prepared=_staff_help.prepare_help_request(ctx, arguments))
         except Exception:
             logging.getLogger(__name__).debug("suppressed", exc_info=True)
     approval_id = ""
@@ -961,13 +806,19 @@ def execute_call(ctx: ToolContext, op: ToolOp, arguments: dict[str, Any]) -> Too
             },
             summary=f"Scheduled {summary} (executes {execute_at} unless vetoed)",
         )
-    elif op.name == "staff_assign" and isinstance(
-        reused_assign := _reuse_staff_assign(ctx, op, arguments), dict
-    ) and reused_assign:
+    elif (
+        op.name == "staff_assign"
+        and isinstance(reused_assign := _reuse_staff_assign(ctx, op, arguments), dict)
+        and reused_assign
+    ):
         outcome = ToolOutcome(status="ok", result=reused_assign, summary="Attached to an open task")
     elif guard_reason and op.name == "code_merge_staging" and _is_terminal_merge_guard(guard_reason):
         outcome = ToolOutcome(status="refused", result={"error": guard_reason}, summary=summary)
-    elif op.is_write and ctx.actor != "hold" and (level != "act" or guard_reason or (_should_always_propose(op, ctx, arguments) and ctx.actor == "persona")):
+    elif (
+        op.is_write
+        and ctx.actor != "hold"
+        and (level != "act" or guard_reason or (_should_always_propose(op, ctx, arguments) and ctx.actor == "persona"))
+    ):
         approval = create_approval(ctx, op, arguments, summary=summary, downgrade_reason=guard_reason)
         approval_id = str(approval["approvalId"])
         # Architect issue comments stay a proposal, and the proposal does not
@@ -1038,7 +889,9 @@ def execute_call(ctx: ToolContext, op: ToolOp, arguments: dict[str, Any]) -> Too
                 outcome = ToolOutcome(status="error", result={"error": str(exc)[:500]}, summary=summary)
             else:
                 _log_event("error", tag="board_tool_crashed", op=op.name, error=str(exc)[:300])
-                outcome = ToolOutcome(status="error", result={"error": f"Tool failed: {str(exc)[:200]}"}, summary=summary)
+                outcome = ToolOutcome(
+                    status="error", result={"error": f"Tool failed: {str(exc)[:200]}"}, summary=summary
+                )
     outcome.duration_ms = int((time.monotonic() - started) * 1000)
     outcome.approval_id = approval_id or outcome.approval_id
     audit = mask_arguments(ctx, {"arguments": arguments, "summary": summary})
@@ -1247,6 +1100,7 @@ def create_approval(
 # The loop
 # ---------------------------------------------------------------------------
 
+
 def _completion_hit_length_limit(completion: ChatCompletion | None) -> bool:
     return bool(completion and str(getattr(completion, "finish_reason", "") or "") == "length")
 
@@ -1343,17 +1197,11 @@ def run_tool_loop(
     require_op: str | None = None,
     yield_below_seconds: int = 0,
 ) -> ToolLoopResult:
-    """Call the model, execute any requested tools, repeat, then return the final text.
+    """Call the model, run requested tools, then return the final text.
 
-    Falls back to a single plain completion when the member has no tools.
-    The final answer is always produced by a call where the model was not
-    allowed to request more tools, so the loop terminates deterministically.
-    ``require_op`` sets OpenAI ``tool_choice`` to that function (staff last
-    step: force ``task_finish`` so the seat cannot stall in prose).
-    ``yield_below_seconds`` (staff steps) stops after a tool round when less
-    than that much of ``max_seconds`` is left, returning ``yielded=True`` with
-    no final call: the next step starts with a full budget instead of a
-    deliverable-sized completion being cut by the wall clock and lost.
+    No tools means one plain completion. The last call cannot request tools.
+    ``require_op`` forces that function. ``yield_below_seconds`` stops a staff
+    step early so the next step gets a full budget.
     """
     seats = None
     if ctx.seat_id:
@@ -1383,7 +1231,14 @@ def run_tool_loop(
             tag=tag,
             wall_clock_seconds=_loop_wall_clock(ctx, float(max_seconds), timeout),
         )
-        return ToolLoopResult(text=completion.text, usage=completion.usage, model=completion.model, rounds=1, completion=completion)
+        return finish_loop(
+            messages,
+            text=completion.text,
+            usage=completion.usage,
+            model=completion.model,
+            rounds=1,
+            completion=completion,
+        )
 
     by_name = {op.name: op for op, _lvl in ops}
     schemas = [op.schema() for op, _lvl in ops]
@@ -1466,9 +1321,13 @@ def run_tool_loop(
         convo.append(completion.assistant_message(tool_calls))
         for index, tc in enumerate(tool_calls):
             if index >= calls_left:
-                convo.append(_tool_message(tc, {"error": "Call budget for this reply is exhausted; answer with what you have."}))
+                convo.append(
+                    _tool_message(tc, {"error": "Call budget for this reply is exhausted; answer with what you have."})
+                )
             elif time.monotonic() >= ctx.deadline:
-                convo.append(_tool_message(tc, {"error": "Time budget for this reply is exhausted; answer with what you have."}))
+                convo.append(
+                    _tool_message(tc, {"error": "Time budget for this reply is exhausted; answer with what you have."})
+                )
             else:
                 convo.append(_run_one(ctx, by_name, tc, calls))
         if any(c.get("op") == "task_finish" and c.get("status") == "ok" for c in calls):
@@ -1483,10 +1342,15 @@ def run_tool_loop(
                 logging.getLogger(__name__).debug("suppressed", exc_info=True)
 
     if final is None and yielded:
-        return ToolLoopResult(text="", usage=usage, model=model, calls=calls, rounds=rounds, yielded=True)
+        return finish_loop(convo, text="", usage=usage, model=model, calls=calls, rounds=rounds, yielded=True)
     if final is None:
         if stop_reason:
-            convo.append({"role": "system", "content": f"No more tool calls are possible: {stop_reason} Answer with what you have."})
+            convo.append(
+                {
+                    "role": "system",
+                    "content": f"No more tool calls are possible: {stop_reason} Answer with what you have.",
+                }
+            )
         rounds += 1
         # The answer call may run past the loop budget, but only up to the
         # OpenRouter timeout; the sums in the module header rely on that.
@@ -1498,7 +1362,7 @@ def run_tool_loop(
             allow_floor_overrun=True,
         )
         if timeout_s <= 0:
-            return ToolLoopResult(text="", usage=usage, model=model, calls=calls, rounds=rounds)
+            return finish_loop(convo, text="", usage=usage, model=model, calls=calls, rounds=rounds)
         final = _board_completion_with_length_retry(
             ctx=ctx,
             messages=convo,
@@ -1513,7 +1377,9 @@ def run_tool_loop(
             wall_clock_seconds=_loop_wall_clock(ctx, left, timeout_s),
         )
         usage = add_usage(usage, final.usage)
-    return ToolLoopResult(text=final.text, usage=usage, model=final.model, calls=calls, rounds=rounds, completion=final)
+    return finish_loop(
+        convo, text=final.text, usage=usage, model=final.model, calls=calls, rounds=rounds, completion=final
+    )
 
 
 _PROSE_FC_RE = re.compile(r"!function_call:\s*")
@@ -1646,12 +1512,7 @@ def _run_one(
     ):
         return _tool_message(
             tc,
-            {
-                "error": (
-                    "a blocking approval is pending in this step; "
-                    "wait for the founder before calling task_finish"
-                )
-            },
+            {"error": ("a blocking approval is pending in this step; wait for the founder before calling task_finish")},
         )
     bound = replace(ctx, llm_tool_call_id=str(tc.id or ""))
     try:
@@ -1674,6 +1535,7 @@ def _tool_message(tc: ToolCall, result: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Owner decisions on approvals
 # ---------------------------------------------------------------------------
+
 
 def decide_approval(
     table: Any,
@@ -1703,9 +1565,7 @@ def decide_approval(
         if isinstance(arguments_override, dict):
             arguments.update(arguments_override)
         if op is not None:
-            arguments = validate_arguments(
-                op, _clean_arguments(arguments, limit=_argument_char_limit(op.name))
-            )
+            arguments = validate_arguments(op, _clean_arguments(arguments, limit=_argument_char_limit(op.name)))
     next_status = "approved" if approve else "rejected"
     if not board_store.claim_approval_decision(table, approval_id, status=next_status):
         raise ValueError("Approval was decided by someone else a moment ago")
@@ -1756,7 +1616,9 @@ def decide_approval(
     if outcome.status == "ok":
         decided.update({"status": "executed", "result": outcome.result})
     else:
-        decided.update({"status": "failed", "errorMessage": str(outcome.result.get("error") or "Execution failed")[:500]})
+        decided.update(
+            {"status": "failed", "errorMessage": str(outcome.result.get("error") or "Execution failed")[:500]}
+        )
     board_store.put_approval(table, decided)
     _resume_waiting_staff(table, settings, decided)
     return decided

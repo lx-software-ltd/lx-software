@@ -69,6 +69,7 @@ class FakeAurora:
         self.organisations: list[dict[str, Any]] = []
         self.sqls: list[str] = []
         self.parameters: list[list[dict[str, Any]] | None] = []
+        self.activity_ids: set[str] = set()
         # When > 0, the next invoice INSERT loses a race: a competing row with
         # the same number lands first and the statement fails with 23505.
         self.race_invoice_inserts = 0
@@ -206,7 +207,18 @@ class FakeAurora:
                 sub = next((x for x in self.subs if x["id"] == inv.get("subscription_id")), None) or {}
                 rows.append(
                     {
-                        **{k: inv.get(k) for k in ("id", "number", "amount_hkd", "status", "due_on", "fps_reference", "subscription_id")},
+                        **{
+                            k: inv.get(k)
+                            for k in (
+                                "id",
+                                "number",
+                                "amount_hkd",
+                                "status",
+                                "due_on",
+                                "fps_reference",
+                                "subscription_id",
+                            )
+                        },
                         "organization_id": sub.get("organization_id"),
                         "payer_contact": sub.get("payer_contact"),
                     }
@@ -264,6 +276,11 @@ class FakeAurora:
             return rows
         if "from v_board_organisations" in low:
             return [dict(row) for row in self.organisations]
+        if "from v_board_activities" in low:
+            wanted = str(p.get("id") or "")
+            if wanted and wanted in self.activity_ids:
+                return [{"activity_id": wanted}]
+            return []
         if "from v_provider_pipeline" in low:
             rows = list(self.pipeline)
             if p.get("status"):
@@ -621,6 +638,7 @@ class TestProductViews(ReceivablesTestCase):
             self.assertIn("v_", sql.lower())
 
     def test_flag_listing_writes_action_not_catalog(self) -> None:
+        self.db.activity_ids.add("act-99")
         ctx = self._ctx("cpo", actor="owner")
         out = execute_call(
             ctx,
@@ -631,6 +649,18 @@ class TestProductViews(ReceivablesTestCase):
         actions = board_store.list_actions(self.table)
         self.assertTrue(any(a.get("title") == "Review listing act-99" for a in actions))
         self.assertFalse(any("update" in s.lower() or "insert" in s.lower() for s in self.db.sqls))
+
+    def test_an_unknown_listing_is_refused_before_approval(self) -> None:
+        ctx = self._ctx("cpo", actor="persona")
+        out = execute_call(
+            ctx,
+            REGISTRY["product_flag_listing"],
+            {"listingId": "missing-1", "reason": "Invented id."},
+        )
+        self.assertEqual(out.status, "error")
+        self.assertIn("does not exist", str(out.result.get("error")))
+        self.assertEqual(board_store.list_actions(self.table), [])
+        self.assertEqual([a for a in board_store.list_approvals(self.table) if a.get("status") == "pending"], [])
 
     def test_context_pack_mentions_receivables(self) -> None:
         due = (date.today() - timedelta(days=10)).isoformat()

@@ -3,6 +3,7 @@ import { AdminEditorSection, DateTimeDisplay } from "../ui";
 import { BoardMarkdown } from "./BoardMarkdown";
 import type { BoardBrief } from "../../lib/boardModel";
 import { BOARD_MAX_BRIEF_LEN } from "../../lib/contracts/generated";
+import { briefPackWarning } from "../../lib/board/briefPack";
 
 export type BoardBriefEditorProps = {
   readonly brief: BoardBrief;
@@ -36,6 +37,7 @@ export function BoardBriefEditor({ brief, isSaving, errorMessage, onSave }: Boar
   const [isPreview, setIsPreview] = useState(false);
 
   const isDirty = markdown !== brief.markdown;
+  const packWarning = briefPackWarning(markdown);
 
   return (
     <AdminEditorSection
@@ -60,6 +62,11 @@ export function BoardBriefEditor({ brief, isSaving, errorMessage, onSave }: Boar
         </>
       }
     >
+      {packWarning ? (
+        <div className="alert alert-warning py-2 small" role="status">
+          {packWarning}
+        </div>
+      ) : null}
       <ul className="nav nav-pills nav-sm mb-2 small">
         <li className="nav-item">
           <button type="button" className={`nav-link py-1 ${isPreview ? "" : "active"}`} onClick={() => setIsPreview(false)}>Write</button>

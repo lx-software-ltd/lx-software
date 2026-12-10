@@ -570,7 +570,7 @@ class TestSqlFileAndSmokeCli(unittest.TestCase):
         self.assertIn("listing_events_daily", text)
         self.assertRegex(text, r"IF NOT EXISTS \(SELECT 1 FROM pg_roles WHERE rolname = 'board_api'\)")
         self.assertIn(
-            "GRANT SELECT ON v_board_catalog_health, v_board_organisations, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;",
+            "GRANT SELECT ON v_board_catalog_health, v_board_organisations, v_board_activities, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;",
             text,
         )
         self.assertIn("GRANT SELECT ON listing_plans, listing_subscriptions, invoices, payments TO board_api;", text)
