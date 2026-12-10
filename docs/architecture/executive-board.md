@@ -1346,7 +1346,8 @@ from the sequence as saved at that moment.
 
 Daily `…-board-targets` (08:00 HKT) compares qualified prospects this
 ISO week with `boundaries.outreach.targets.qualifiedPerWeek` (missing stays
-15; 0 opens no qualify task)
+15; 0 opens no qualify task). The owner sets it in Settings → Partnerships
+(0 to 500). A blank field saves as 15.
 and opens `prospector` tasks for the shortfall and for due touches.
 After two finished qualify tasks (not cancelled ones) that each stored
 fewer prospects than they were asked for, no qualify task opens that day

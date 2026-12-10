@@ -383,6 +383,8 @@ A key that also has `siutindei-board-delegate` may reject (not approve),
 dismiss a task, and `POST …/settings/focus`. Each of those needs a note
 except focus. Focus accepts only `districtsFirst`, `typesEnabled`,
 `qualifiedPerWeek`, `microBatchEnabled`, and `autoImport: false`.
+The owner sets the same weekly number in the console under Settings →
+Partnerships. That save is the owner-only `PUT /settings`.
 `PUT settings` stays owner-only, so caps, holds and the tool matrix do not
 move. The decision is stored on the row and as a board update naming the key.
 
