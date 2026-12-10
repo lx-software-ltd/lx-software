@@ -412,7 +412,6 @@ def notify_key_use(
     """Mail settings.review.digestTo. Fail open. One mail per product, key, and kind per 10 minutes."""
     import board_mail
     import board_store
-    import partner_key_mail
 
     key_id = str(key_ctx.get("keyId") or "").strip()
     if not key_id:
@@ -464,10 +463,10 @@ def notify_key_use(
     if reason:
         lines.append(f"reason: {reason}")
     try:
-        partner_key_mail.send(
+        board_mail.send_plan(
             table,
             {
-                "fromMailbox": partner_key_mail.PARTNER_KEY_FROM,
+                "fromMailbox": "security@lx-software.com",
                 "to": [digest_to],
                 "cc": [],
                 "subject": NOTIFY_SUBJECT,

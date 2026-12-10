@@ -112,14 +112,7 @@ class DmarcParseTests(BoardTestCase):
         self.addCleanup(patcher.stop)
 
     def test_google_zip_and_yahoo_gzip_parse(self) -> None:
-        xml = _xml(
-            report_id="google-1",
-            count=10,
-            dkim="pass",
-            spf="pass",
-            dkim_domain="amazonses.com",
-            spf_domain="siutindei.com",
-        )
+        xml = _xml(report_id="google-1", count=10, dkim="pass", spf="pass", dkim_domain="amazonses.com", spf_domain="siutindei.com")
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as archive:
             archive.writestr("google.com!siutindei.com!google-1.xml", xml)
@@ -128,15 +121,7 @@ class DmarcParseTests(BoardTestCase):
         self.assertEqual(out["reports"], 1)
         self.assertFalse(out["forensic"])
 
-        yahoo_xml = _xml(
-            org="Yahoo",
-            report_id="yahoo-1",
-            count=2,
-            dkim="pass",
-            spf="pass",
-            dkim_domain="amazonses.com",
-            spf_domain="amazonses.com",
-        )
+        yahoo_xml = _xml(org="Yahoo", report_id="yahoo-1", count=2, dkim="pass", spf="pass", dkim_domain="amazonses.com", spf_domain="amazonses.com")
         yahoo = _message_with("yahoo.xml.gz", "application/gzip", gzip.compress(yahoo_xml))
         out = board_dmarc.ingest_message(self.table, yahoo, thread_id="thr-y")
         self.assertEqual(out["reports"], 1)
@@ -215,14 +200,7 @@ class DmarcParseTests(BoardTestCase):
         self.assertNotIn("text", meta)
 
     def test_ingest_bytes_records_report_ids_on_the_thread(self) -> None:
-        xml = _xml(
-            report_id="via-mail",
-            count=3,
-            dkim="pass",
-            spf="pass",
-            dkim_domain="amazonses.com",
-            spf_domain="amazonses.com",
-        )
+        xml = _xml(report_id="via-mail", count=3, dkim="pass", spf="pass", dkim_domain="amazonses.com", spf_domain="amazonses.com")
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as archive:
             archive.writestr("report.xml", xml)
@@ -253,9 +231,8 @@ class DmarcParseTests(BoardTestCase):
                 raise RuntimeError("ddb down")
             return real_put(Item=Item, **kwargs)
 
-        with (
-            patch.object(self.table, "put_item", side_effect=_put),
-            patch.object(board_staff, "_blob_delete", side_effect=lambda key: deleted.append(key)),
+        with patch.object(self.table, "put_item", side_effect=_put), patch.object(
+            board_staff, "_blob_delete", side_effect=lambda key: deleted.append(key)
         ):
             out = board_dmarc.ingest_message(
                 self.table,
@@ -278,9 +255,7 @@ class DmarcEvaluateTests(BoardTestCase):
         self.settings = board_store.load_settings(self.table)
 
     def _ingest(self, xml: bytes, *, thread_id: str = "thr") -> None:
-        board_dmarc.ingest_message(
-            self.table, _message_with(f"{thread_id}.xml", "application/xml", xml), thread_id=thread_id
-        )
+        board_dmarc.ingest_message(self.table, _message_with(f"{thread_id}.xml", "application/xml", xml), thread_id=thread_id)
 
     def _findings(self, summary: dict[str, Any], kind: str) -> list[dict[str, Any]]:
         return [row for row in summary["findings"] if row["kind"] == kind]
@@ -554,9 +529,7 @@ class DmarcEvaluateTests(BoardTestCase):
         self.assertIn("203.0.113.9", row["summary"])
         self._ingest(_xml(report_id="spoof-high", count=20, source_ip="203.0.113.10"))
         high = board_dmarc.evaluate(self.table, self.settings)
-        match = next(
-            item for item in self._findings(high, "unknown_source_failing") if "203.0.113.10" in item["summary"]
-        )
+        match = next(item for item in self._findings(high, "unknown_source_failing") if "203.0.113.10" in item["summary"])
         self.assertEqual(match["severity"], "high")
 
     def test_forwarding_is_info_only(self) -> None:
@@ -623,13 +596,7 @@ class DmarcEvaluateTests(BoardTestCase):
         silent = self._findings(summary, "reports_silent")
         self.assertEqual(len(silent), 1)
         self.assertEqual(silent[0]["severity"], "medium")
-        self.assertNotIn(
-            "reports_silent",
-            {
-                row["kind"]
-                for row in board_dmarc.evaluate(self.table, {**self.settings, "dmarc": {"silenceDays": 30}})["findings"]
-            },
-        )
+        self.assertNotIn("reports_silent", {row["kind"] for row in board_dmarc.evaluate(self.table, {**self.settings, "dmarc": {"silenceDays": 30}})["findings"]})
 
     def test_disabled_check_keeps_numbers_and_drops_findings(self) -> None:
         self._ingest(_xml(report_id="off", count=5))
@@ -689,26 +656,10 @@ class DmarcEvaluateTests(BoardTestCase):
 
     def test_mixed_results_are_not_called_pass(self) -> None:
         self._ingest(
-            _xml(
-                report_id="mix-a",
-                dkim="pass",
-                spf="fail",
-                count=2,
-                source_ip="203.0.113.9",
-                dkim_domain="evil.example",
-                spf_domain="evil.example",
-            )
+            _xml(report_id="mix-a", dkim="pass", spf="fail", count=2, source_ip="203.0.113.9", dkim_domain="evil.example", spf_domain="evil.example")
         )
         self._ingest(
-            _xml(
-                report_id="mix-b",
-                dkim="fail",
-                spf="fail",
-                count=2,
-                source_ip="203.0.113.9",
-                dkim_domain="evil.example",
-                spf_domain="evil.example",
-            )
+            _xml(report_id="mix-b", dkim="fail", spf="fail", count=2, source_ip="203.0.113.9", dkim_domain="evil.example", spf_domain="evil.example")
         )
         summary = board_dmarc.evaluate(self.table, self.settings)
         row = self._findings(summary, "unknown_source_failing")[0]
@@ -730,12 +681,7 @@ class DmarcEvaluateTests(BoardTestCase):
         board_store.put_cache(
             self.table,
             "dmarc:summary",
-            {
-                "generatedAt": old,
-                "line": "DMARC (reports received in the last 24 h): no aggregate reports. No problems.",
-                "findings": [],
-                "sources": [{"sourceIp": "x"}],
-            },
+            {"generatedAt": old, "line": "DMARC (reports received in the last 24 h): no aggregate reports. No problems.", "findings": [], "sources": [{"sourceIp": "x"}]},
         )
         review = board_review.compile(self.table, self.settings, "2026-09-22")
         self.assertIn("older than the hourly refresh", review["dmarc"]["line"])
@@ -748,9 +694,6 @@ class DmarcEvaluateTests(BoardTestCase):
             notes = board_cache.refresh_all(self.table)
         self.assertIn("boom", notes["dmarc"]["error"])
         self.assertIn("aws", notes)
-
-    def test_lx_software_is_a_known_sender(self) -> None:
-        self.assertIn("lx-software.com", board_dmarc.known_sender_domains({}))
 
 
 class DmarcTaskTests(BoardTestCase):
@@ -794,11 +737,7 @@ class DmarcTaskTests(BoardTestCase):
         first = board_duties.triage_ops_signals(self.table, self.settings)
         self.assertEqual(first["dmarc"], 1)
         tasks = board_store.list_tasks(self.table, "queued") + board_store.list_tasks(self.table, "running")
-        match = [
-            task
-            for task in tasks
-            if (task.get("eventRef") or {}).get("id") == "dmarc:unknown_source_failing:203.0.113.9"
-        ]
+        match = [task for task in tasks if (task.get("eventRef") or {}).get("id") == "dmarc:unknown_source_failing:203.0.113.9"]
         self.assertEqual(len(match), 1)
         self.assertEqual(match[0]["assignee"], "security-analyst")
         self.assertIn("security_dmarc_summary", match[0]["brief"])

@@ -6,6 +6,13 @@ targets are missing *or* if the identity was retried with new tokens while
 Cloudflare still has the old ones. FAILED does not self-heal: you must
 republish the current tokens and ask SES to check again.
 
+An address identity has no DKIM tokens. Pass that identity as --domain
+(security@lx-software.com) and the script publishes only the MAIL FROM
+MX and SPF records from MailFromAttributes. --retry then skips
+PutEmailIdentityDkimAttributes. The script replaces an existing Cloudflare
+record of the same name and type, so confirm the MAIL FROM host is unused
+before the first run.
+
 Requires:
   AWS credentials with ses:GetEmailIdentity (and, for --retry,
   ses:PutEmailIdentityDkimAttributes + ses:PutEmailIdentityMailFromAttributes)
@@ -31,9 +38,38 @@ DEFAULT_REGION = "ap-southeast-1"
 DEFAULT_ZONE = "siutindei.com"
 
 
+def dkim_parent_domain(domain: str) -> str:
+    """Easy DKIM CNAMEs belong on the domain, even when the identity is an address."""
+    text = domain.strip()
+    if "@" in text:
+        return text.split("@", 1)[1]
+    return text
+
+
+def has_dkim_tokens(identity: dict[str, Any]) -> bool:
+    dkim = identity.get("DkimAttributes")
+    tokens = dkim.get("Tokens") if isinstance(dkim, dict) else None
+    if not isinstance(tokens, list):
+        return False
+    return any(str(tok or "").strip() for tok in tokens)
+
+
+def mail_from_host(identity: dict[str, Any], domain: str) -> str:
+    mail_from = identity.get("MailFromAttributes")
+    attrs = mail_from if isinstance(mail_from, dict) else {}
+    host = str(attrs.get("MailFromDomain") or "").strip()
+    if host:
+        return host
+    # An address identity has no default MAIL FROM host. mail.<address> is not a name.
+    if "@" in domain:
+        return ""
+    return f"mail.{domain}"
+
+
 def dkim_records(identity: dict[str, Any], domain: str) -> list[dict[str, str]]:
     dkim = _g if isinstance(_g := identity.get("DkimAttributes"), dict) else {}
     tokens = _g if isinstance(_g := dkim.get("Tokens"), list) else []
+    parent = dkim_parent_domain(domain)
     out: list[dict[str, str]] = []
     for tok in tokens:
         token = str(tok or "").strip()
@@ -42,17 +78,16 @@ def dkim_records(identity: dict[str, Any], domain: str) -> list[dict[str, str]]:
         out.append(
             {
                 "type": "CNAME",
-                "name": f"{token}._domainkey.{domain}",
+                "name": f"{token}._domainkey.{parent}",
                 "content": f"{token}.dkim.amazonses.com",
-                "comment": f"SES Easy DKIM for {domain}",
+                "comment": f"SES Easy DKIM for {parent}",
             }
         )
     return out
 
 
 def mail_from_records(identity: dict[str, Any], domain: str, region: str) -> list[dict[str, Any]]:
-    mail_from = _g if isinstance(_g := identity.get("MailFromAttributes"), dict) else {}
-    host = str(mail_from.get("MailFromDomain") or f"mail.{domain}").strip()
+    host = mail_from_host(identity, domain)
     if not host:
         return []
     return [
@@ -156,15 +191,26 @@ def upsert_records(
 
 
 def retry_ses(sesv2: Any, domain: str, identity: dict[str, Any]) -> None:
-    sesv2.put_email_identity_dkim_attributes(EmailIdentity=domain, SigningEnabled=True)
-    mail_from = _g if isinstance(_g := identity.get("MailFromAttributes"), dict) else {}
-    host = str(mail_from.get("MailFromDomain") or f"mail.{domain}").strip()
+    """Re-apply what this identity can verify.
+
+    An address identity has no Easy DKIM tokens. PutEmailIdentityDkimAttributes
+    does not apply to it, so --retry must not call that API and then stop
+    before the MAIL FROM records are the reason the command ran.
+    """
+    retried = False
+    if has_dkim_tokens(identity):
+        sesv2.put_email_identity_dkim_attributes(EmailIdentity=domain, SigningEnabled=True)
+        retried = True
+    host = mail_from_host(identity, domain)
     if host:
         sesv2.put_email_identity_mail_from_attributes(
             EmailIdentity=domain,
             MailFromDomain=host,
             BehaviorOnMxFailure="USE_DEFAULT_VALUE",
         )
+        retried = True
+    if not retried:
+        raise RuntimeError(f"{domain} has no DKIM tokens and no MAIL FROM domain")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -172,7 +218,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--domain", default="partners.siutindei.com")
     parser.add_argument("--zone", default=DEFAULT_ZONE)
     parser.add_argument("--region", default=os.environ.get("AWS_REGION") or DEFAULT_REGION)
-    parser.add_argument("--retry", action="store_true", help="Re-enable Easy DKIM and MAIL FROM after publishing DNS.")
+    parser.add_argument(
+        "--retry",
+        action="store_true",
+        help="Re-enable Easy DKIM when the identity has tokens, and re-apply MAIL FROM.",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -214,7 +264,14 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     if not records:
-        print("No DKIM tokens on the SES identity; retry Easy DKIM in the SES console first.", file=sys.stderr)
+        if "@" in args.domain:
+            print(
+                "Address identity has no MAIL FROM domain to publish. "
+                "SES still verifies the address by emailing a link to it.",
+                file=sys.stderr,
+            )
+        else:
+            print("No DKIM tokens on the SES identity; retry Easy DKIM in the SES console first.", file=sys.stderr)
         return 1
     if args.dry_run:
         return 0
@@ -235,7 +292,10 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        print("SES Easy DKIM + MAIL FROM retry requested.")
+        if has_dkim_tokens(ident):
+            print("SES Easy DKIM + MAIL FROM retry requested.")
+        else:
+            print("SES MAIL FROM retry requested.")
     return 0
 
 

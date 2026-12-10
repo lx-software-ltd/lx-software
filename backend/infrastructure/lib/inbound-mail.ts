@@ -20,7 +20,6 @@ export interface InboundMailResources {
   readonly inboundReceiptRuleSet: ses.ReceiptRuleSet;
   readonly boardMailInboundAddress: string;
   readonly boardMailIdentity: ses.CfnEmailIdentity;
-  readonly securityMailIdentity: ses.CfnEmailIdentity;
   readonly hasBoardMailSending: cdk.CfnCondition;
   readonly inboundStatementMailboxes: ReadonlyArray<{
     readonly localPart: string;
@@ -339,7 +338,7 @@ export function defineInboundMail(
   );
   statementParseNotifyPolicy.attachToRole(adminFn.role!);
 
-  const { boardMailIdentity, hasBoardMailSending, securityMailIdentity } = defineBoardMailSending(scope, {
+  const { boardMailIdentity, hasBoardMailSending } = defineBoardMailSending(scope, {
     adminFn,
     boardMailDomain,
     boardMailSendingEnabled,
@@ -349,7 +348,6 @@ export function defineInboundMail(
     inboundReceiptRuleSet,
     boardMailInboundAddress,
     boardMailIdentity,
-    securityMailIdentity,
     hasBoardMailSending,
     inboundStatementMailboxes,
   };

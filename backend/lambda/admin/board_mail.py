@@ -919,15 +919,15 @@ def resolve_recipients(pseud: board_pii.Pseudonymizer, values: Any) -> list[str]
     return out
 
 
-def resolve_mailbox(value: Any) -> str:
+def resolve_mailbox(value: Any, *, partner: bool = False) -> str:
     """``billing`` or ``billing@siutindei.com`` → ``billing@siutindei.com``."""
     text = board_pii.normalize_email(str(value or ""))
     if not text:
         raise MailError("fromMailbox is required (e.g. hello@" + mail_domain() + ").")
     if "@" not in text:
         text = f"{text}@{mail_domain()}"
-    if not text.endswith(f"@{mail_domain()}") or text.startswith("unknown@"):
-        raise MailError(f"Mail can only be sent from a {mail_domain()} mailbox.")
+    if (not text.endswith(f"@{mail_domain()}") or text.startswith("unknown@")) and not (partner and text == "security@lx-software.com"):
+        raise MailError("security@lx-software.com is only sent when sent_by is partner-key." if text == "security@lx-software.com" else f"Mail can only be sent from a {mail_domain()} mailbox.")
     if not board_pii.EMAIL_RE.fullmatch(text):
         raise MailError(f"'{value}' is not a valid mailbox.")
     return text
@@ -1050,7 +1050,7 @@ def send_plan(table: Any, plan: dict[str, Any], *, sent_by: str, index: bool = T
             "Email sending is switched off for this deployment (SiutindeiBoardMailSendingEnabled). "
             "The founder can send it manually from their mail client."
         )
-    from_mailbox = resolve_mailbox(plan.get("fromMailbox"))
+    from_mailbox = resolve_mailbox(plan.get("fromMailbox"), partner=sent_by == "partner-key")
     to = [board_pii.normalize_email(a) for a in (plan.get("to") or []) if a]
     cc = [board_pii.normalize_email(a) for a in (plan.get("cc") or []) if a]
     if not to:
@@ -1059,7 +1059,7 @@ def send_plan(table: Any, plan: dict[str, Any], *, sent_by: str, index: bool = T
     if not text:
         raise MailError("The message body is empty.")
     msg = EmailMessage()
-    msg["From"] = formataddr(("siutindei", from_mailbox))
+    msg["From"] = formataddr(("LX Software Security" if from_mailbox == "security@lx-software.com" else "siutindei", from_mailbox))
     msg["To"] = ", ".join(to)
     if cc:
         msg["Cc"] = ", ".join(cc)

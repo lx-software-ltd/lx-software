@@ -454,7 +454,7 @@ class RedactAndNotifyTests(BoardTestCase):
         }
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("partner_key_mail.send", fake_send),
+            patch("board_mail.send_plan", fake_send),
         ):
             board_public_api.notify_key_use(
                 event,
@@ -504,7 +504,7 @@ class RedactAndNotifyTests(BoardTestCase):
         key_ctx = {"keyId": "k-n", "label": "n", "scopes": "finance"}
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("partner_key_mail.send", fake_send),
+            patch("board_mail.send_plan", fake_send),
         ):
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
@@ -541,7 +541,7 @@ class RedactAndNotifyTests(BoardTestCase):
 
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("partner_key_mail.send", fake_send),
+            patch("board_mail.send_plan", fake_send),
         ):
             board_public_api.handle_internal_notify(
                 {

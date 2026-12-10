@@ -35,7 +35,6 @@ export function defineAdminOutputs(
     inboundMailBucket,
     boardMailInboundAddress,
     boardMailIdentity,
-    securityMailIdentity,
     hasBoardMailSending,
     outreachSendingIdentity,
     enableBankingSigningKey,
@@ -165,17 +164,6 @@ export function defineAdminOutputs(
         boardMailIdentity.getAtt(`DkimDNSTokenValue${n}`).toString(),
       ]),
       description: `DKIM CNAME ${n} of 3 to add to the SiutindeiBoardMailDomain zone (name CNAME value).`,
-    });
-    output.condition = hasBoardMailSending;
-  }
-
-  for (const n of [1, 2, 3] as const) {
-    const output = new cdk.CfnOutput(scope, `LxSoftwareSecurityDkimCname${n}`, {
-      value: cdk.Fn.join(" CNAME ", [
-        securityMailIdentity.getAtt(`DkimDNSTokenName${n}`).toString(),
-        securityMailIdentity.getAtt(`DkimDNSTokenValue${n}`).toString(),
-      ]),
-      description: `DKIM CNAME ${n} of 3 to add to the lx-software.com zone (name CNAME value). Partner-key mail only.`,
     });
     output.condition = hasBoardMailSending;
   }

@@ -425,19 +425,44 @@ Every partner-key use emails `settings.review.digestTo` from
 and key per 10 minutes. A read does not silence a later write or denial.
 The mail names the key id and never the secret. Notification needs `digestTo`
 and `SiutindeiBoardMailSendingEnabled`; the request succeeds either way.
-The stack creates `LxSoftwareSecuritySendingIdentity` for `lx-software.com`
-under that same switch. Board replies stay on `SiutindeiBoardMailDomain`.
-After deploy, publish the three `LxSoftwareSecurityDkimCnameN` outputs and
-the `mail.lx-software.com` MAIL FROM records:
+The stack creates `LxSoftwareSecuritySendingIdentity` for the address
+`security@lx-software.com` under that same switch, with MAIL FROM
+`mail.lx-software.com`. It does not create a domain identity for
+`lx-software.com`. Board replies stay on `SiutindeiBoardMailDomain`.
+
+The send grant sits on the admin Lambda role (`SiutindeiBoardMailSendPolicy`).
+It allows `From` `security@lx-software.com` for any code in that function.
+`send_plan` accepts the address only when `sent_by` is `partner-key`.
+
+SES verifies the address by emailing a link to `security@lx-software.com`.
+The zone MX is iCloud. This repository does not route that mailbox, so the
+mailbox has to exist and someone has to open the link. Until then SES refuses
+the send and the partner request still succeeds. If the address identity
+already exists in SES, CloudFormation create fails and the deploy rolls back.
+A failed send logs `board_mail_send_failed` with the SES resource ARN, then
+`public_api_notify_failed` with the error cut to 200 characters.
+
+The address identity has no Easy DKIM tokens. SES signs as `amazonses.com`.
+`_dmarc.lx-software.com` is `v=DMARC1; p=none` (checked 2026-12-10). DMARC
+alignment for this mail is SPF on `mail.lx-software.com`, which the script
+publishes as `v=spf1 include:amazonses.com ~all`. A forwarder that rewrites
+the envelope, including a `digestTo` that forwards to iCloud, fails DMARC.
+`p=none` does not reject that copy.
+
+Confirm `mail.lx-software.com` has no MX and no TXT before the first run.
+The script replaces a Cloudflare record of the same name and type. Checked
+2026-12-10: that name had neither. Then publish the MAIL FROM records:
 
 ```bash
+dig +short MX mail.lx-software.com
+dig +short TXT mail.lx-software.com
 CLOUDFLARE_API_TOKEN=... python3 scripts/sync-ses-sending-dns.py \
-  --domain lx-software.com --zone lx-software.com --retry
+  --domain security@lx-software.com --zone lx-software.com --retry
 ```
 
-Until those records are in place, SES refuses the message and the partner
-request still succeeds. Apex SPF on `lx-software.com` already includes
-`amazonses.com`.
+Reverting this stack and deploying again deletes
+`LxSoftwareSecuritySendingIdentity`. The MX and SPF records on
+`mail.lx-software.com` stay in Cloudflare until removed by hand.
 
 `findingalpha`, `evolvesprouts`, and `siutindei` do not send this mail
 themselves. Their admin function invokes `lxsoftware-partner-key-notify`

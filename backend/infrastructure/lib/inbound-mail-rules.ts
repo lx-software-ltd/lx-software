@@ -127,7 +127,7 @@ export function defineBoardMailSending(
   const { adminFn, boardMailDomain, boardMailSendingEnabled } = input;
   // Sending identity for SiutindeiBoardMailDomain, created only once the owner flips
   // SiutindeiBoardMailSendingEnabled (DNS must carry the DKIM CNAMEs first). Board
-  // replies stay on that domain. Partner-key mail is the one other address.
+  // replies stay on that domain. Partner-key mail uses a separate address identity.
   const hasBoardMailSending = new cdk.CfnCondition(scope, "HasSiutindeiBoardMailSending", {
     expression: cdk.Fn.conditionEquals(
       boardMailSendingEnabled.valueAsString,
@@ -146,9 +146,13 @@ export function defineBoardMailSending(
     },
   });
   boardMailIdentity.cfnOptions.condition = hasBoardMailSending;
+  // Address identity, not the lx-software.com domain. A verified parent domain
+  // would also cover every subdomain that has no identity of its own, including
+  // inbound.lx-software.com, which already sends parse notices. Easy DKIM does
+  // not apply to an address: SES signs as amazonses.com, and DMARC alignment
+  // is the MAIL FROM host below.
   const securityMailIdentity = new ses.CfnEmailIdentity(scope, "LxSoftwareSecuritySendingIdentity", {
-    emailIdentity: "lx-software.com",
-    dkimAttributes: { signingEnabled: true },
+    emailIdentity: "security@lx-software.com",
     mailFromAttributes: {
       mailFromDomain: "mail.lx-software.com",
       behaviorOnMxFailure: "USE_DEFAULT_VALUE",
@@ -158,6 +162,9 @@ export function defineBoardMailSending(
   const boardMailSendPolicy = new iam.Policy(scope, "SiutindeiBoardMailSendPolicy", {
       statements: [
         sesSendFromDomainStatement(boardMailDomain.valueAsString),
+        // This statement is on the admin function role. It allows any code in
+        // that function to pass From security@lx-software.com. send_plan accepts
+        // the address only when sent_by is partner-key.
         sesSendFromAddressStatement("security@lx-software.com"),
         // Mail header health: is the identity verified, are we out of the
         // sandbox. GetAccount only supports Resource *.
@@ -190,5 +197,5 @@ export function defineBoardMailSending(
   boardMailSendPolicy.attachToRole(adminFn.role!);
   const cfnBoardMailSendPolicy = boardMailSendPolicy.node.defaultChild as iam.CfnPolicy;
   cfnBoardMailSendPolicy.cfnOptions.condition = hasBoardMailSending;
-  return { boardMailIdentity, hasBoardMailSending, securityMailIdentity };
+  return { boardMailIdentity, hasBoardMailSending };
 }

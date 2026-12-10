@@ -1812,18 +1812,24 @@ describe("Board SES configuration-set IAM and public CORS", () => {
     expect(mailFrom.BehaviorOnMxFailure).toBe("USE_DEFAULT_VALUE");
   });
 
-  test("partner-key mail has its own lx-software.com identity", () => {
+  test("partner-key mail uses an address identity for security@lx-software.com", () => {
     const identities = Object.entries(resourcesOfType("AWS::SES::EmailIdentity"));
     const found = identities.find(([id]) => id.startsWith("LxSoftwareSecuritySendingIdentity"));
     expect(found).toBeDefined();
     const resource = found?.[1] as { Properties?: Record<string, unknown>; Condition?: string };
-    expect(resource.Properties?.EmailIdentity).toBe("lx-software.com");
+    expect(resource.Properties?.EmailIdentity).toBe("security@lx-software.com");
+    expect(resource.Properties?.DkimAttributes).toBeUndefined();
     expect(JSON.stringify(resource.Properties?.MailFromAttributes)).toContain("mail.lx-software.com");
     expect(resource.Condition).toBe("HasSiutindeiBoardMailSending");
-    const outputs = template.toJSON().Outputs as Record<string, { Condition?: string }>;
-    for (const n of [1, 2, 3]) {
-      expect(outputs[`LxSoftwareSecurityDkimCname${n}`]?.Condition).toBe("HasSiutindeiBoardMailSending");
-    }
+    const outputs = template.toJSON().Outputs as Record<string, unknown>;
+    expect(outputs.LxSoftwareSecurityDkimCname1).toBeUndefined();
+    expect(outputs.LxSoftwareSecurityDkimCname2).toBeUndefined();
+    expect(outputs.LxSoftwareSecurityDkimCname3).toBeUndefined();
+    const domainIdentities = identities.filter(([, row]) => {
+      const props = (row as { Properties?: { EmailIdentity?: string } }).Properties;
+      return props?.EmailIdentity === "lx-software.com";
+    });
+    expect(domainIdentities).toEqual([]);
   });
 
   test("outreach and newsletter configuration sets exist and templates stay prefixed", () => {
