@@ -60,4 +60,5 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-10-board-phase-1-review.md`](2026-12-10-board-phase-1-review.md) | Phase 1 review: no automatic boost, plain-text digests, retries that keep the work already done |
 | [`2026-12-10-board-meeting-json.md`](2026-12-10-board-meeting-json.md) | Agenda and challenge accept a JSON array or one misnamed list; a bad reply is asked once inside the phase timeout |
 | [`2026-12-10-board-minutes-cutoff.md`](2026-12-10-board-minutes-cutoff.md) | A chair reply cut off at its token limit is asked again at 6000 tokens, as compact JSON |
+| [`2026-12-10-board-phase-2.md`](2026-12-10-board-phase-2.md) | Stand-up fact sheet and three daily voices, silence defaults, a 600-minute founder week, paused prospect qualification, recorded similar-title drops, lessons with a 48-hour veto, and a headline template that ships off |
 | [`2026-12-10-partnerships-target-field.md`](2026-12-10-partnerships-target-field.md) | Settings field for qualified partnerships per week, so the owner can finish that target from the console |

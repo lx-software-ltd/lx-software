@@ -224,6 +224,9 @@ function Headline({ review }: { readonly review: BoardReviewSnapshot }) {
   return (
     <>
       {review.narrative ? <p className="mb-2">{review.narrative}</p> : <p className="text-muted small">No headline narrative yet.</p>}
+      {review.headlineTemplate && review.headlineTemplate !== review.narrative ? (
+        <p className="small text-muted mb-2">Template, not in use: {review.headlineTemplate}</p>
+      ) : null}
       <div className="row g-2 small">
         <div className="col-auto">Delivered <strong>{h.tasks.delivered}</strong></div>
         <div className="col-auto">Running <strong>{h.tasks.running}</strong></div>

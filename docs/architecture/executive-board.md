@@ -139,9 +139,18 @@ next. The SPA polls the meeting row.
 - `prepare` builds the context pack (0 LLM calls). `agenda` is one chair
   call (`{items: [{title, question, whyNow}]}`, a JSON array of those
   items, or an object whose only usable list sits under another name).
-  An empty agenda, blank fields, or two lists are asked once. `positions` runs every
-  active member in parallel (`maxParallelPersonaCalls`), each answering
-  every item from their mandate and able to call tools. A position reply
+  An empty agenda, blank fields, or two lists are asked once. `positions` in a
+  stand-up asks three voices: the chair, growth, and product and operations.
+  Product and operations is the operating officer. The product officer is
+  called when an agenda item is about the catalog or the product. Finance
+  speaks only when last month's AWS bill is over the HKD 2,000 monthly tools
+  cap, security only when a finding is open, information only when an agenda
+  item is a privacy question, and technology only when an item is about code.
+  The minutes name who was absent and why. Those calls read one shared fact
+  sheet, stored on the meeting, and do not use tools. The sheet is the
+  stand-up prompt, and the meeting records a prompt-token estimate that
+  stays under 300,000. A deep dive still asks the whole roster and still uses tools.
+  Calls run in parallel (`maxParallelPersonaCalls`). A position reply
   may be a JSON array or an object whose list is named `positions`. A reply
   that still does not parse is asked once, then stored as "No position."
   The raw text is not kept. `challenge` lets
@@ -163,13 +172,38 @@ next. The SPA polls the meeting row.
   `agree|split|deferred`), `decisions[]`, `risks[]`, `actions[]`
   (`title`, `detail`, `assignee`, `priority now|next|later`, `effort
   S|M|L`, `dueInDays`, `dependsOn`, `metric`), `questionsForOwner[]`,
-  optional `boundarySuggestions[]`. Unknown fields are dropped, lengths
+  optional `founderAsks[]` (each line names its silence default and a due
+  time; the default is read from the ask itself, not from a label the chair
+  writes; go ahead only for a draft, an internal task, a catalog correction
+  that cites an official source, or an issue labelled board; an approved
+  template runs under its hold; everything else does nothing and is asked
+  again; when the due time passes, that default is applied), optional
+  `absent[]`, optional `founderPlan.cutTitles`, optional
+  `boundarySuggestions[]`. The founder's week is capped at 600 minutes
+  unless that setting is cleared to 0. Only items due this week are counted,
+  and an item with no minute estimate costs 15. Unknown fields are dropped, lengths
   capped, `assignee` kept only for a persona or an **active** seat id.
 - Open actions are deduplicated on the next meeting by title similarity;
   the chair sees which are open, done or dismissed. A new action whose
-  normalised title matches one done or dismissed in the last 14 days is
-  dropped. A dismissed action in that window tells the next pack not to
-  open it again.
+  title is at least 0.8 similar to one done or dismissed in the last 14
+  days is dropped, and the drop is recorded. A dismissed action in that
+  window tells the next pack not to open it again.
+- A rejection proposes a lesson. Only a lesson with status `proposed` is
+  merged, so lessons already stored stay as they are and are not dismissed
+  for being over the 12-rule limit. A merged rule goes live if it is not
+  vetoed within 48 hours, and a new live rule shows an undo link for its
+  first week. The note "Not needed, the check was done directly" does not
+  become a rule. A rejected sentence blocks a later approval without having
+  to be quoted, and a live rule matches the words of the instruction.
+- Prospect qualification (`target-qualify`) is paused. Any duty id in
+  `pausedDuties` is skipped when that duty would create a task. The daily
+  review stores a count of delivered, returned and blocked runs per duty.
+  A task waiting for its first review is not counted as returned. The
+  three-sentence headline template is stored beside the seat-written
+  narrative and stays unused until `phase2.headlineFromTemplate` is on.
+  Managers' `staff` tool defaults to `act` on a new board. The settings
+  migration fills only an empty cell, and it does not run the catalog-import
+  hold step again. A cell the founder set to `propose` stays `propose`.
 - A `stuck` threshold (`meetingStuckSeconds`) fails a meeting whose phase
   stops advancing. Cancel marks the row; the next phase exits early.
 - Scheduled stand-ups at 06:00 and 18:00 HKT

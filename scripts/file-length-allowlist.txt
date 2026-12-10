@@ -8,7 +8,7 @@ apps/admin_web/src/components/FinanceLedgerSheetPanel.tsx 951
 apps/admin_web/src/components/FinanceSavingsAndPensionPanels.tsx 987
 apps/admin_web/src/components/HouseStatementPanel.tsx 959
 apps/admin_web/src/lib/board/types.ts 1313
-apps/admin_web/src/lib/mock/fixtures.ts 1238
+apps/admin_web/src/lib/mock/fixtures.ts 1240
 apps/admin_web/src/lib/mock/routes/board.ts 1132
 backend/lambda/admin/bank_sync.py 800
 backend/lambda/admin/board_catalog.py 678
@@ -18,11 +18,11 @@ backend/lambda/admin/board_catalog_import.py 2127
 backend/lambda/admin/board_code.py 2812
 backend/lambda/admin/board_content.py 732
 backend/lambda/admin/board_dmarc.py 1179
-backend/lambda/admin/board_duties.py 698
+backend/lambda/admin/board_duties.py 697
 backend/lambda/admin/board_github.py 909
 backend/lambda/admin/board_holds.py 641
 backend/lambda/admin/board_mail.py 1444
-backend/lambda/admin/board_meeting.py 1209
+backend/lambda/admin/board_meeting.py 1197
 backend/lambda/admin/board_meta.py 1109
 backend/lambda/admin/board_newsletter.py 533
 backend/lambda/admin/board_opendata.py 625
@@ -31,11 +31,11 @@ backend/lambda/admin/board_progress.py 545
 backend/lambda/admin/board_prospects.py 601
 backend/lambda/admin/board_receivables.py 977
 backend/lambda/admin/board_research.py 517
-backend/lambda/admin/board_review.py 778
+backend/lambda/admin/board_review.py 751
 backend/lambda/admin/board_routes.py 1504
 backend/lambda/admin/board_staff.py 2467
 backend/lambda/admin/board_staff_help.py 571
-backend/lambda/admin/board_store.py 2627
+backend/lambda/admin/board_store.py 2620
 backend/lambda/admin/board_stores.py 1002
 backend/lambda/admin/board_tools.py 1670
 backend/lambda/admin/dispatch.py 1119

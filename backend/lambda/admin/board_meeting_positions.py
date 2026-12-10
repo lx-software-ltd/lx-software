@@ -18,6 +18,34 @@ from openrouter_message import strip_code_fences
 NO_POSITION = "No position."
 
 
+def _speak(
+    meeting: Any, table: Any, doc: dict[str, Any], *, profile: dict[str, Any], messages: list[dict[str, Any]]
+) -> Any:
+    """A stand-up speaks from the fact sheet. A deep dive keeps its tools."""
+    from types import SimpleNamespace
+
+    if str(doc.get("mode") or "standup") == "deepDive":
+        return meeting._member_call(
+            table,
+            doc,
+            profile=profile,
+            phase="positions",
+            messages=messages,
+            json_mode=True,
+            max_tokens=1400,
+            tag="board_meeting_position",
+        )
+    completion = meeting._call(
+        table,
+        doc,
+        messages=messages,
+        json_mode=True,
+        max_tokens=1400,
+        tag="board_meeting_position",
+    )
+    return SimpleNamespace(text=completion.text, usage=completion.usage, model=completion.model, calls=[])
+
+
 def followup(messages: list[dict[str, Any]], bad: str, error: str) -> list[dict[str, Any]]:
     """One completion: the bad reply is shown, and no tools are offered."""
     return [
@@ -134,7 +162,8 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
 
     profiles, charter = meeting._profiles(table)
     agenda_text = meeting._agenda_text(doc)
-    pack_text = str(doc.get("contextPackText") or "")
+    import board_factsheet
+
     failures: list[tuple[str, OpenRouterError]] = []
 
     def _one(persona_id: str) -> list[dict[str, Any]]:
@@ -148,7 +177,8 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             '"detail": "what done looks like, <= 60 words", "priority": "now|next|later", '
             '"effort": "S|M|L", "dueInDays": 7, "metric": "how we know it worked"}]}]}\n'
             "At most 2 proposed actions per agenda item. If an open action already covers it, say so in the "
-            "position and do not propose a duplicate. No markdown, no prose outside the JSON."
+            "position and do not propose a duplicate. The fact sheet is the shared read. "
+            "No markdown, no prose outside the JSON."
         )
         messages = [
             {
@@ -157,20 +187,11 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
                     profile, charter, meeting_role=meeting.MEETING_ROLE_MEMBER
                 ),
             },
-            {"role": "system", "content": pack_text},
+            {"role": "system", "content": board_factsheet.speaker_pack(doc, persona_id)},
             {"role": "user", "content": prompt},
         ]
         try:
-            result = meeting._member_call(
-                table,
-                doc,
-                profile=profile,
-                phase="positions",
-                messages=messages,
-                json_mode=True,
-                max_tokens=1400,
-                tag="board_meeting_position",
-            )
+            result = _speak(meeting, table, doc, profile=profile, messages=messages)
         except OpenRouterError as exc:
             meeting._log_event(
                 "warning",
@@ -224,13 +245,21 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         )
         return turns
 
-    order = [str(p["id"]) for p in doc.get("roster") or []] or list(profiles)
+    import board_meeting_room
+
+    present, absent = board_meeting_room.speakers(doc)
+    order = present or ([str(p["id"]) for p in doc.get("roster") or []] or list(profiles))
     workers = max(1, meeting.BOARD_MAX_PARALLEL_PERSONA_CALLS)
     with meeting.ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(_one, order))
     if failures and len(failures) >= len(order):
         raise failures[0][1]
-    out = doc
+    out = {
+        **doc,
+        "attendees": order,
+        "absent": absent,
+        "promptTokenEstimate": board_factsheet.prompt_tokens(doc, order),
+    }
     for turns in results:
         for turn in turns:
             out = meeting._append_turn(table, out, turn)

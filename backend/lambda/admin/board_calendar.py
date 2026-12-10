@@ -195,6 +195,12 @@ def _sort_key(item: dict[str, Any]) -> tuple[str, str, str]:
     return (item["dueDate"], item["dueTime"], item["title"])
 
 
+def _week_cut(table: Any) -> list[str]:
+    import board_founder
+
+    return board_founder.week_cut_titles(table)
+
+
 def list_view(
     table: Any,
     *,
@@ -236,6 +242,7 @@ def list_view(
         "counts": counts,
         "seed": seed if seed is not None else {"version": 0, "pending": 0},
         "options": options_payload(),
+        "weekCut": _week_cut(table),
     }
 
 
@@ -470,6 +477,11 @@ def digest_for_context(table: Any) -> dict[str, Any]:
     if dismissed:
         lines.append("Recently dismissed:")
         lines.extend(f"- {_line(item, item['dueDate'])}" for item in dismissed[: _CONTEXT_CAPS["dismissed"]])
+    import board_founder
+    import board_phase2
+    import board_store
+
+    lines.extend(board_founder.calendar_cut_lines(items, board_phase2.minutes_cap(board_store.load_settings(table))))
     text = "\n".join(lines)
     if len(text) > _CONTEXT_LIMIT:
         text = text[: _CONTEXT_LIMIT - 1].rstrip() + "…"

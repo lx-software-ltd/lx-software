@@ -463,6 +463,12 @@ def render_minutes_brief(minutes: dict[str, Any], *, created_at: Any = None) -> 
         lines.append("Questions for the founder:")
         for q in questions:
             lines.append(f"- {q}")
+    for row in minutes.get("absent") or []:
+        if isinstance(row, dict):
+            lines.append(f"Absent: {row.get('displayName') or row.get('id')} — {row.get('reason')}")
+    cut = (minutes.get("founderPlan") or {}).get("cutTitles") or []
+    if cut:
+        lines.append("Cut to fit the week: " + "; ".join(str(title) for title in cut[:8]))
     return "\n".join(lines)
 
 

@@ -206,6 +206,11 @@ export function BoardCalendarSection() {
           </button>
         </div>
       ) : null}
+      {(data?.weekCut ?? []).length > 0 ? (
+        <div className="alert alert-light border mb-0" role="status">
+          Cut to fit this week: {(data?.weekCut ?? []).join(", ")}
+        </div>
+      ) : null}
       <div className="admin-kpi-row">
         <AdminKpi label="Overdue" value={data?.counts.overdue ?? "—"} />
         <AdminKpi label="Today" value={data?.counts.today ?? "—"} />

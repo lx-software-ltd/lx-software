@@ -57,7 +57,6 @@ BOARD_BASE_PATH = "/siutindei/board"
 ALLOW_LIST_EMAIL_RE = re.compile(r"^(?:[a-z0-9._%+\-]+)?@[a-z0-9.\-]+\.[a-z]{2,}$")
 ALLOW_LIST_PHONE_RE = re.compile(r"^\+?\d{8,15}$")
 
-
 def handle_board_route(event: dict[str, Any], method: str, path: str, user_sub: str | None) -> dict[str, Any] | None:
     """Return a response for board routes, or None when the path is not ours."""
     if path != BOARD_BASE_PATH and not path.startswith(BOARD_BASE_PATH + "/"):
@@ -222,7 +221,6 @@ def handle_board_route(event: dict[str, Any], method: str, path: str, user_sub: 
 
     return not_found()
 
-
 def _overview() -> dict[str, Any]:
     table = board_store.records_table()
     settings = board_store.load_settings(table)
@@ -277,12 +275,10 @@ def _overview() -> dict[str, Any]:
         },
     )
 
-
 def _tools_get() -> dict[str, Any]:
     table = board_store.records_table()
     settings = board_store.load_settings(table)
     return _json_response(200, _tools_payload(settings))
-
 
 def _tools_payload(settings: dict[str, Any]) -> dict[str, Any]:
     return {
@@ -633,6 +629,10 @@ def validate_settings(body: Any, current: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(body.get("dmarc"), dict):
             raise ValueError("dmarc must be an object")
         out["dmarc"] = board_store.normalize_dmarc_config({**(current.get("dmarc") or {}), **body["dmarc"]})
+    if "phase2" in body:
+        import board_phase2
+
+        out["phase2"] = board_phase2.apply_patch(current.get("phase2"), body.get("phase2"))
     if "boundaries" in body:
         if not isinstance(body.get("boundaries"), dict):
             raise ValueError("boundaries must be an object")

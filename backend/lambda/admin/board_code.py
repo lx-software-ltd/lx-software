@@ -1542,8 +1542,8 @@ def _sync_staging_brief(preview: dict[str, Any], delegates: list[str]) -> str:
         handoff = (
             "You may staff_assign this same brief to "
             + ", ".join(delegates)
-            + " (your staff tool is propose by default, so that hand-off lands in Approvals "
-            "unless the founder has given you act)."
+            + " (your staff tool is act by default, so that hand-off starts the task "
+            "unless the founder set the level lower)."
         )
     else:
         handoff = (

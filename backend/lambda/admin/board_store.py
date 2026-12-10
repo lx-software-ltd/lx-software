@@ -317,7 +317,7 @@ def normalize_tools_config(raw: Any) -> dict[str, Any]:
 
 
 # Bump when a new founder default must be written once into stored settings.
-AUTONOMY_DEFAULTS_VERSION = 1
+AUTONOMY_DEFAULTS_VERSION = 2
 
 DEFAULT_FIT_RUBRIC = (
     "Score 0–100. Start at 50. +20 if the organisation runs or hosts activities "
@@ -733,6 +733,7 @@ def default_settings() -> dict[str, Any]:
         "catalog": default_catalog_config(),
         "dmarc": default_dmarc_config(),
         "boundaries": default_boundaries(),
+        "phase2": {"minutesPerWeek": 600, "headlineFromTemplate": False, "pausedDuties": ["target-qualify"]},
         "updatedAt": None,
         "version": 0,
     }
@@ -761,6 +762,9 @@ def load_settings(table: Any) -> dict[str, Any]:
     merged["catalog"] = normalize_catalog_config(stored.get("catalog"))
     merged["dmarc"] = normalize_dmarc_config(stored.get("dmarc"))
     merged["boundaries"] = normalize_boundaries(stored.get("boundaries"))
+    import board_phase2
+
+    merged["phase2"] = board_phase2.normalize(stored.get("phase2"))
     try:
         merged["version"] = int(stored.get("version") or 0)
     except (TypeError, ValueError):
@@ -810,20 +814,9 @@ def ensure_autonomy_defaults(table: Any) -> dict[str, Any]:
         return load_settings(table)
 
     def apply(current: dict[str, Any]) -> dict[str, Any]:
-        staff = dict(current.get("staff") or {})
-        models = dict(staff.get("modelBySeat") or {})
-        for seat, model in BOARD_STAFF_DEFAULT_MODEL_BY_SEAT.items():
-            models.setdefault(seat, model)
-        staff["modelBySeat"] = models
-        current["staff"] = normalize_staff_config(staff)
-        bounds = dict(current.get("boundaries") or {})
-        overrides = dict(bounds.get("holdOverrides") or {})
-        holds = dict(bounds.get("holds") or {})
-        if "catalog_import" not in overrides:
-            holds["catalog_import"] = BOARD_CATALOG_IMPORT_HOLD_HOURS
-        bounds["holds"] = holds
-        current["boundaries"] = normalize_boundaries(bounds)
-        return current
+        import board_phase2
+
+        return board_phase2.migrate(current, applied)
 
     saved = save_settings_retry(table, apply)
     _put_state(

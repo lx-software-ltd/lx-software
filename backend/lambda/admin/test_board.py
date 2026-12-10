@@ -1195,11 +1195,15 @@ class TestMeetings(BoardTestCase):
         self.assertEqual(meeting["minutes"]["headline"], "Ship a closed beta in six weeks.")
         phases = [t["phase"] for t in body["turns"]]
         self.assertEqual(phases.count("agenda"), 1)
-        self.assertEqual(phases.count("positions"), 8)
+        self.assertEqual(phases.count("positions"), 3)
         self.assertEqual(phases.count("synthesis"), 1)
         self.assertNotIn("challenge", phases)
-        self.assertEqual(meeting["usage"]["calls"] if "calls" in meeting["usage"] else 10, 10)
-        self.assertAlmostEqual(meeting["usage"]["cost"], 0.10)
+        self.assertAlmostEqual(meeting["usage"]["cost"], 0.05)
+        absent = {row["id"]: row["reason"] for row in meeting["minutes"]["absent"]}
+        self.assertEqual(set(absent), {"cfo", "cpo", "cto", "cio", "ciso"})
+        self.assertEqual(absent["cfo"], "Cost is inside the cap.")
+        self.assertIn("nothing is sent", meeting["minutes"]["questionsForOwner"][0])
+        self.assertIn("How much can you spend on ads?", meeting["minutes"]["questionsForOwner"][0])
         # Minutes cap "now" actions at three; the fourth is demoted.
         priorities = [a["priority"] for a in meeting["minutes"]["actions"]]
         self.assertEqual(priorities.count("now"), 3)
@@ -1226,39 +1230,43 @@ class TestMeetings(BoardTestCase):
         position_requests = [
             r for r in self.openrouter.requests if "For EACH agenda item" in r["messages"][-1]["content"]
         ]
-        self.assertEqual(len(position_requests), 8)
-        self.assertTrue(all("CONTEXT DATA" in r["messages"][1]["content"] for r in position_requests))
+        self.assertEqual(len(position_requests), 3)
+        self.assertTrue(all("FACT SHEET" in r["messages"][1]["content"] for r in position_requests))
+        self.assertTrue(all("CONTEXT DATA" not in r["messages"][1]["content"] for r in position_requests))
+        self.assertTrue(all("tools" not in r for r in position_requests))
+        self.assertLess(meeting["promptTokenEstimate"], 300_000)
 
     def test_one_member_timeout_does_not_fail_the_standup(self) -> None:
         from openrouter_client import OpenRouterError
 
-        real = board_meeting._member_call  # noqa: SLF001
+        real = board_meeting._call  # noqa: SLF001
 
-        def flaky(table, doc, *, profile, **kwargs):
-            if profile["id"] == "cfo" and kwargs.get("phase") == "positions":
+        def flaky(table, doc, *, messages, **kwargs):
+            system = messages[0]["content"] if messages else ""
+            if "(CMO)" in system and kwargs.get("tag") == "board_meeting_position":
                 raise OpenRouterError("OpenRouter request timed out: wall-clock budget exhausted")
-            return real(table, doc, profile=profile, **kwargs)
+            return real(table, doc, messages=messages, **kwargs)
 
-        with patch.object(board_meeting, "_member_call", side_effect=flaky):
+        with patch.object(board_meeting, "_call", side_effect=flaky):
             status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
         self.assertEqual(status, 202)
         _, body = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
         meeting = body["meeting"]
         self.assertEqual(meeting["status"], "succeeded")
         positions = [t for t in body["turns"] if t["phase"] == "positions"]
-        self.assertEqual(len(positions), 8)
-        cfo = next(t for t in positions if t["personaId"] == "cfo")
-        self.assertEqual(cfo["text"], board_meeting.POSITION_SKIPPED_TEXT)
-        self.assertIn("wall-clock", cfo["data"]["skipped"])
-        self.assertTrue(all(t["personaId"] == "cfo" or "closed beta" in t["text"] for t in positions))
+        self.assertEqual(len(positions), 3)
+        cmo = next(t for t in positions if t["personaId"] == "cmo")
+        self.assertEqual(cmo["text"], board_meeting.POSITION_SKIPPED_TEXT)
+        self.assertIn("wall-clock", cmo["data"]["skipped"])
+        self.assertTrue(all(t["personaId"] == "cmo" or "closed beta" in t["text"] for t in positions))
 
     def test_every_member_timing_out_fails_the_standup(self) -> None:
         from openrouter_client import OpenRouterError
 
-        def dead(table, doc, *, profile, **kwargs):  # noqa: ARG001
+        def dead(table, doc, *, messages, **kwargs):  # noqa: ARG001
             raise OpenRouterError("OpenRouter request timed out: wall-clock budget exhausted")
 
-        with patch.object(board_meeting, "_member_call", side_effect=dead):
+        with patch.object(board_meeting, "_call", side_effect=dead):
             status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
         self.assertEqual(status, 202)
         _, body = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
@@ -1339,7 +1347,7 @@ class TestMeetings(BoardTestCase):
                         ]
                     )
                 )
-            if "(CFO)" in system:
+            if "(COO)" in system:
                 return _FakeResp(_completion("NOT JSON {{{ garbage-token-xyz"))
             return real(req, timeout)
 
@@ -1350,13 +1358,13 @@ class TestMeetings(BoardTestCase):
         self.assertEqual(meeting["meeting"]["status"], "succeeded")
         positions = [t for t in meeting["turns"] if t["phase"] == "positions"]
         cmo = next(t for t in positions if t["personaId"] == "cmo")
-        cfo = next(t for t in positions if t["personaId"] == "cfo")
+        coo = next(t for t in positions if t["personaId"] == "coo")
         self.assertIn("Publish the directory page", cmo["text"])
         self.assertNotIn("[", cmo["text"][:1])
         self.assertEqual(cmo["data"]["items"][0]["proposedActions"][0]["title"], "Publish the directory page")
-        self.assertIn("No position.", cfo["text"])
-        self.assertNotIn("garbage-token-xyz", cfo["text"])
-        self.assertNotIn("garbage-token-xyz", json.dumps(cfo["data"]))
+        self.assertIn("No position.", coo["text"])
+        self.assertNotIn("garbage-token-xyz", coo["text"])
+        self.assertNotIn("garbage-token-xyz", json.dumps(coo["data"]))
 
     def _openrouter_when(self, replies: list[tuple[str, Any]]):
         real = self.openrouter
@@ -1714,7 +1722,7 @@ class TestMeetings(BoardTestCase):
             self.openrouter.requests.append(body)
             system = body["messages"][0]["content"]
             user = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
-            if "(CFO)" not in system:
+            if "(COO)" not in system:
                 return real(req, timeout)
             if "could not be read as positions" in user:
                 self.assertNotIn("tools", body)
@@ -1733,9 +1741,9 @@ class TestMeetings(BoardTestCase):
         self.assertEqual(status, 202)
         _, body = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
         positions = [t for t in body["turns"] if t["phase"] == "positions" and t.get("kind") != "tool"]
-        cfo = next(t for t in positions if t["personaId"] == "cfo")
-        self.assertIn("Recovered after the bad reply.", cfo["text"])
-        self.assertNotIn("ship it", cfo["text"])
+        coo = next(t for t in positions if t["personaId"] == "coo")
+        self.assertIn("Recovered after the bad reply.", coo["text"])
+        self.assertNotIn("ship it", coo["text"])
 
 
 class TestBoardKeyRouting(unittest.TestCase):

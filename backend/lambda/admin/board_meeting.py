@@ -33,7 +33,6 @@ from contract_constants import (
     BOARD_MEETING_STUCK_SECONDS,
     BOARD_MEETING_TOOL_LOOP_MAX_SECONDS,
     BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS,
-    BOARD_REPO_SNAPSHOT_STALE_SECONDS,
 )
 from http_common import _audit, _json_response, _log_event, _parse_json_body, _utc_iso_z
 from openrouter_client import OpenRouterError, add_usage
@@ -374,36 +373,9 @@ def _iso_to_dt(value: Any) -> datetime | None:
 
 
 def _phase_prepare(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
-    settings = board_store.load_settings(table)
-    board_context.refresh_repo_snapshot_if_stale(table, settings, max_age_seconds=BOARD_REPO_SNAPSHOT_STALE_SECONDS)
-    charter = board_store.load_charter(table)
-    roster = board_personas.effective_roster(board_store.load_member_overrides(table))
-    pack = board_context.build_context_pack(table, settings, roster=roster)
-    out = {
-        **doc,
-        "contextPackText": pack["text"],
-        "contextPackHash": pack["hash"],
-        "contextPackChars": len(pack["text"]),
-        "charter": charter,
-        "roster": [
-            {
-                "id": p["id"],
-                "displayName": p["displayName"],
-                "title": p["title"],
-                "shortName": p["shortName"],
-                "profileHash": p["profileHash"],
-            }
-            for p in roster
-        ],
-        "memberProfileHashes": board_personas.roster_hashes(roster),
-        "models": {
-            "standup": board_budget.model_for("standup", settings),
-            "deepDive": board_budget.model_for("deepDive", settings),
-        },
-        "updatedAt": board_store.now_iso(),
-    }
-    board_store.put_meeting(table, out)
-    return out
+    import board_factsheet
+
+    return board_factsheet.prepare(table, doc)
 
 
 def _meeting_model(doc: dict[str, Any]) -> str:
@@ -925,6 +897,9 @@ def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         '"assignee": "active seat id | persona id | founder", '
         '"priority": "now|next|later", "effort": "S|M|L", "dueInDays": 7, "dependsOn": ["titles"], '
         '"metric": "how we know it worked", "existingActionId": "optional id of an open action this reaffirms"}], '
+        '"founderAsks": [{"ask": "one yes or no", "recommendation": "what the board would do", '
+        '"kind": "draft|internal|catalog|issue|other", "source": "official url when kind is catalog", '
+        '"labels": "board when kind is issue", "minutes": 15}], '
         '"questionsForOwner": ["decisions only the founder can make"], '
         '"boundarySuggestions": [{"classKey": "publish:facebook", "change": "promote to 0 hours", "evidence": "why"}]}'
     )
@@ -971,6 +946,8 @@ def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         default_persona=chair_id,
         active_seat_ids=seat_ids,
     )
+    minutes["absent"] = list(doc.get("absent") or [])
+    minutes["attendees"] = list(doc.get("attendees") or [])
     text = board_context.render_minutes_brief(minutes)
     return _append_turn(
         table,
@@ -1059,9 +1036,10 @@ def normalize_minutes(
             if len(actions) >= 7:
                 break
 
-    questions = []
-    if isinstance(raw.get("questionsForOwner"), list):
-        questions = [_clean(q, 400) for q in raw["questionsForOwner"] if _clean(q, 400)][:6]
+    import board_founder
+
+    asks = board_founder.asks_from(raw)
+    questions = [ask["line"] for ask in asks]
 
     suggestions = []
     if isinstance(raw.get("boundarySuggestions"), list):
@@ -1086,15 +1064,25 @@ def normalize_minutes(
         "risks": risks,
         "actions": actions,
         "questionsForOwner": questions,
+        "founderAsks": asks,
         "boundarySuggestions": suggestions,
     }
 
 
 def _phase_persist(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
     minutes = _g if isinstance(_g := doc.get("minutes"), dict) else {}
-    created_ids, reaffirmed_ids = board_actions.create_actions_from_minutes(
+    created_ids, reaffirmed_ids, _dropped = board_actions.create_actions_from_minutes(
         table, minutes=minutes, meeting_id=str(doc["meetingId"])
     )
+    try:
+        import board_founder
+
+        minutes["founderPlan"] = board_founder.week_plan(
+            table, board_store.load_settings(table), minutes.get("founderAsks") or []
+        )
+        doc["minutes"] = minutes
+    except Exception as exc:
+        _log_event("warning", tag="board_founder_plan_failed", error=str(exc)[:200])
     try:
         import board_staff
 
@@ -1145,7 +1133,6 @@ PHASE_RUNNERS = {
 }
 
 
-# ---------------------------------------------------------------------------
 # Public views
 # ---------------------------------------------------------------------------
 
@@ -1180,6 +1167,7 @@ def public_meeting_doc(doc: dict[str, Any]) -> dict[str, Any]:
             "roster": doc.get("roster") or [],
             "contextPackHash": doc.get("contextPackHash"),
             "contextPackChars": doc.get("contextPackChars"),
+            "promptTokenEstimate": int(doc.get("promptTokenEstimate") or 0),
             "memberProfileHashes": doc.get("memberProfileHashes") or {},
             "models": doc.get("models") or {},
             "createdActionIds": doc.get("createdActionIds") or [],

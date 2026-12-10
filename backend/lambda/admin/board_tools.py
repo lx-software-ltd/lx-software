@@ -124,7 +124,6 @@ MODEL_CALL_TIMEOUT_FLOOR_SECONDS = 15
 FINAL_CALL_TIMEOUT_FLOOR_SECONDS = 45
 OP_TIMEOUT_FLOOR_SECONDS = 2
 
-
 def completion_timeout(
     requested: int,
     left: float,
@@ -148,7 +147,6 @@ def completion_timeout(
     if allow_floor_overrun:
         return max(1, floor)
     return 0
-
 
 def build_registry() -> dict[str, ToolOp]:
     """Assemble the operation registry from per-family modules."""
@@ -198,16 +196,13 @@ def build_registry() -> dict[str, ToolOp]:
         ops.extend(family.ops())
     return {op.name: op for op in ops}
 
-
 # ---------------------------------------------------------------------------
 # Levels
 # ---------------------------------------------------------------------------
 
-
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
-
 
 # --- board operations -------------------------------------------------------
 
@@ -1014,6 +1009,11 @@ def create_approval(
     summary: str,
     downgrade_reason: str = "",
 ) -> dict[str, Any]:
+    import board_lessons
+
+    blocked = board_lessons.breaks_rule(ctx.table, str(ctx.persona_id or ""), f"{summary}\n{arguments}")
+    if blocked:
+        raise ToolPermissionError(blocked)
     pending = [a for a in board_store.list_approvals(ctx.table) if a.get("status") == "pending"]
     fingerprint = approval_fingerprint(ctx, op, arguments)
     for existing in pending:

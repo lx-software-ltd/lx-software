@@ -47,6 +47,14 @@ function withQualifiedPerWeek(current: BoardSettings, value: number | undefined)
   return { ...boundaries, outreach: { ...outreach, targets } };
 }
 
+function phase2Of(settings: BoardSettings) {
+  return {
+    minutesPerWeek: settings.phase2?.minutesPerWeek ?? 600,
+    headlineFromTemplate: settings.phase2?.headlineFromTemplate ?? false,
+    pausedDuties: [...(settings.phase2?.pausedDuties ?? ["target-qualify"])],
+  };
+}
+
 export type BoardSettingsCardProps = {
   readonly overview: BoardOverview;
   readonly members: readonly BoardMember[];
@@ -70,6 +78,7 @@ export function BoardSettingsCard({
 }: BoardSettingsCardProps) {
   const { settings } = overview;
   const [draft, setDraft] = useState<BoardSettings>(settings);
+  const [minutesText, setMinutesText] = useState(String(phase2Of(settings).minutesPerWeek));
   const [senderDomains, setSenderDomains] = useState((settings.dmarc?.knownSenderDomains ?? []).join(", "));
   const [ignoreLines, setIgnoreLines] = useState(inboundIgnoreText(settings));
 
@@ -117,6 +126,67 @@ export function BoardSettingsCard({
             <label className="form-check-label" htmlFor="board-schedule-evening">Also at 18:00 HKT</label>
           </div>
           <div className="form-text">Scheduled meetings use the default format and chair below and skip when the budget is exhausted.</div>
+
+          <h3 className="h6 mt-4">This week</h3>
+          <label className="form-label small" htmlFor="board-founder-minutes">Founder minutes</label>
+          <input
+            id="board-founder-minutes"
+            className="form-control form-control-sm"
+            type="number"
+            min={0}
+            max={10080}
+            value={minutesText}
+            onChange={(ev) => {
+              const raw = ev.target.value;
+              setMinutesText(raw);
+              if (raw === "") return;
+              const parsed = Number(raw);
+              if (!Number.isFinite(parsed)) return;
+              setDraft((current) => ({
+                ...current,
+                phase2: { ...phase2Of(current), minutesPerWeek: parsed },
+              }));
+            }}
+          />
+          <div className="form-text">600 is the cap. 0 clears it, and the board stops cutting the queue.</div>
+          <div className="form-check form-switch mt-2">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="board-headline-template"
+              checked={phase2Of(draft).headlineFromTemplate}
+              onChange={(ev) =>
+                setDraft((current) => ({
+                  ...current,
+                  phase2: { ...phase2Of(current), headlineFromTemplate: ev.target.checked },
+                }))
+              }
+            />
+            <label className="form-check-label" htmlFor="board-headline-template">
+              Use the template headline <span className="text-muted small">(off until you have compared it for a week)</span>
+            </label>
+          </div>
+          <div className="form-check form-switch">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="board-pause-qualify"
+              checked={phase2Of(draft).pausedDuties.includes("target-qualify")}
+              onChange={(ev) =>
+                setDraft((current) => {
+                  const rest = phase2Of(current).pausedDuties.filter((duty) => duty !== "target-qualify");
+                  return {
+                    ...current,
+                    phase2: {
+                      ...phase2Of(current),
+                      pausedDuties: ev.target.checked ? [...rest, "target-qualify"] : rest,
+                    },
+                  };
+                })
+              }
+            />
+            <label className="form-check-label" htmlFor="board-pause-qualify">Pause prospect qualification</label>
+          </div>
 
           <h3 className="h6 mt-4">Defaults</h3>
           <div className="row g-2">
