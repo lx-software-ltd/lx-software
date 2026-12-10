@@ -54,7 +54,7 @@ class PartnerKeyMailTests(unittest.TestCase):
         self.assertEqual(self.ses.sent[0]["FromEmailAddress"], "security@lx-software.com")
         self.assertEqual(self.ses.sent[0]["Destination"]["ToAddresses"], ["owner@example.com"])
         raw = self._raw()
-        self.assertEqual(raw["From"], "LX Software <security@lx-software.com>")
+        self.assertEqual(raw["From"], "LX Software Security <security@lx-software.com>")
         self.assertEqual(raw["Subject"], "Partner key used")
         self.assertTrue(str(raw["Message-ID"]).endswith("@lx-software.com>"))
 

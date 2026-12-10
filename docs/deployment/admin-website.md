@@ -419,7 +419,7 @@ IP, so revocation takes up to that long. Throttles: GET 2 req/s burst 10;
 board writes 1 req/s burst 5.
 
 Every partner-key use emails `settings.review.digestTo` from
-`security@lx-software.com` (display name `LX Software`). The subject is
+`security@lx-software.com` (display name `LX Software Security`). The subject is
 `Partner key used`. Reads, writes, and denied known keys
 (revoked, expired, or outside the CIDR list) each send one mail per product
 and key per 10 minutes. A read does not silence a later write or denial.

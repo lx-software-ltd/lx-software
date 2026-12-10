@@ -13,7 +13,7 @@ import board_mail
 import board_pii
 
 PARTNER_KEY_FROM = "security@lx-software.com"
-_FROM_NAME = "LX Software"
+_FROM_NAME = "LX Software Security"
 
 
 def send(table: Any, plan: dict[str, Any], *, sent_by: str, index: bool = False) -> dict[str, Any]:

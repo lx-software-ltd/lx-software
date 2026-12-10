@@ -7,11 +7,11 @@ The mailer is yellow. The SES identity and the send grant are infrastructure, wh
 
 ## Goal
 
-The `Partner key used` mail is sent from `security@lx-software.com`. Evolvesprouts, siutindei, findingalpha, and the Siu Tin Dei board all use this one mailer.
+The `Partner key used` mail is sent from `security@lx-software.com` with display name `LX Software Security`. Evolvesprouts, siutindei, findingalpha, and the Siu Tin Dei board all use this one mailer. Workflow-failure mail keeps `CI@lx-software.com` and uses display name `LX Software CI`.
 
 ## Non-goals
 
-- Changing workflow-failure mail. That stays on Cloudflare Email Sending from `CI@lx-software.com`.
+- Changing the workflow-failure address. That stays `CI@lx-software.com` on Cloudflare Email Sending. Its display name is `LX Software CI`.
 - Letting the board mail tools send from `lx-software.com`.
 - Sending the mail from a product stack.
 
@@ -30,6 +30,9 @@ The `Partner key used` mail is sent from `security@lx-software.com`. Evolvesprou
 - `backend/infrastructure/lib/admin-outputs.ts`
 - `backend/infrastructure/test/lxsoftware-stack.test.ts`
 - `docs/deployment/admin-website.md`
+- `docs/deployment/workflow-failure-mail.md`
+- `scripts/cloudflare/workflow-failure-mail.mjs`
+- `scripts/cloudflare/workflow-failure-mail.test.mjs`
 
 ## Invariants this change preserves
 
