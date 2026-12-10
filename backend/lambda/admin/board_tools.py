@@ -1014,6 +1014,11 @@ def create_approval(
     summary: str,
     downgrade_reason: str = "",
 ) -> dict[str, Any]:
+    import board_lessons
+
+    blocked = board_lessons.breaks_rule(ctx.table, str(ctx.persona_id or ""), f"{summary}\n{arguments}")
+    if blocked:
+        raise ToolPermissionError(blocked)
     pending = [a for a in board_store.list_approvals(ctx.table) if a.get("status") == "pending"]
     fingerprint = approval_fingerprint(ctx, op, arguments)
     for existing in pending:
@@ -1119,12 +1124,7 @@ def _board_completion_with_length_retry(
     tool_choice: Any = None,
     wall_clock_seconds: float | None = None,
 ) -> ChatCompletion:
-    """Call the model; if the reply hits the token cap below 6000, retry once at 6000.
-
-    ``wall_clock_seconds`` is the hard abort for a provider that keeps the
-    socket busy (staff steps pass their loop budget); ``None`` keeps
-    socket-inactivity semantics for owner chat and jobs.
-    """
+    """Retry once at 6000 tokens when a reply is cut off below that cap."""
     kwargs: dict[str, Any] = {}
     if tools is not None:
         kwargs["tools"] = tools

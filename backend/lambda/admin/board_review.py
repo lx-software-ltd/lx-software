@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import html
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -335,6 +334,9 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
         "engineering": _engineering_section(table),
         "promotion": _cached_promotion(table),
     }
+    import board_headline
+
+    board_headline.attach(table, doc, settings)
     doc["digestHtml"] = render_digest_html(doc)
     board_store.put_review_snapshot(table, date_hkt, doc)
     return doc
@@ -418,6 +420,8 @@ def _headline_lines(review: dict[str, Any]) -> list[str]:
     narrative = str(review.get("narrative") or "").strip()
     if narrative:
         lines.insert(0, _clip(narrative, 2000))
+    for lesson in review.get("lessonLines") or []:
+        lines.append(_clip(lesson, 300))
     channels = headline.get("messagesByChannel") or {}
     if isinstance(channels, dict) and channels:
         bits = [f"{k} {v}" for k, v in channels.items()]
@@ -707,40 +711,9 @@ def send_digest(table: Any, settings: dict[str, Any], review: dict[str, Any]) ->
 
 
 def maybe_create_headline_duty(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:
-    date_hkt = board_hk.today_hkt()
-    duty_id = f"review-headline:{date_hkt}"
-    try:
-        import board_triage
+    import board_headline
 
-        if board_triage.find_open_event_task(table, "duty", duty_id):
-            return None
-    except Exception:
-        logging.getLogger(__name__).debug("suppressed", exc_info=True)
-    for status in ("delivered", "failed", "cancelled"):
-        for row in board_store.list_tasks(table, status, limit=50):
-            ref = row.get("eventRef") or {}
-            if ref.get("kind") == "duty" and str(ref.get("id") or "") == duty_id:
-                return None
-    pack = headline_pack(table, settings, date_hkt)
-    brief = (
-        "Write the three-sentence headline for today's review from this JSON. When staleDutiesClosed is not zero, mention that count and the tasks in staleDutyBriefs.\n\n"
-        + json.dumps(pack, ensure_ascii=False)[:3500]
-    )
-    try:
-        return board_staff.create_task(
-            table,
-            settings,
-            assignee="business-analyst",
-            origin="duty",
-            brief=brief,
-            deliverable_type="markdown",
-            sla_hours=1,
-            event_ref={"kind": "duty", "id": duty_id},
-            created_by="board_review",
-        )
-    except board_staff.StaffError as exc:
-        _log_event("info", tag="board_review_headline_duty_skipped", error=str(exc)[:200])
-        return None
+    return board_headline.maybe_create(table, settings)
 
 
 def handle_compile(event: dict[str, Any]) -> dict[str, Any]:

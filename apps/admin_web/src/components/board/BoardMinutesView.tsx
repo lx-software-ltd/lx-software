@@ -115,6 +115,17 @@ export function BoardMinutesView({ minutes, members, createdActionCount, reaffir
           </ul>
         </section>
       ) : null}
+
+      {(minutes.absent ?? []).length > 0 ? (
+        <section>
+          <h3 className="admin-card-title">Not in the room</h3>
+          <ul className="mb-0 ps-3">
+            {(minutes.absent ?? []).map((row) => (
+              <li key={row.id}>{row.displayName}: {row.reason}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -467,11 +467,7 @@ def _mail_list(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _mail_selftest(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:
-    """Owner-only: send one test mail from hello@ to the signed-in address.
-
-    Turns "no email received" into a one-click check that surfaces the exact
-    SES refusal instead of spending a persona proposal and an approval.
-    """
+    """Send one test mail from hello@ to the signed-in address and return the SES result."""
     to_address = str(_claims(event).get("email") or "").strip()
     table = board_store.records_table()
     try:
@@ -633,6 +629,10 @@ def validate_settings(body: Any, current: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(body.get("dmarc"), dict):
             raise ValueError("dmarc must be an object")
         out["dmarc"] = board_store.normalize_dmarc_config({**(current.get("dmarc") or {}), **body["dmarc"]})
+    if "phase2" in body:
+        import board_phase2
+
+        out["phase2"] = board_phase2.apply_patch(current.get("phase2"), body.get("phase2"))
     if "boundaries" in body:
         if not isinstance(body.get("boundaries"), dict):
             raise ValueError("boundaries must be an object")

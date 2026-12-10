@@ -35,6 +35,7 @@ class QualifyBriefTests(BoardTestCase):
         outreach["districtsFirst"] = ["Southern"]
         bounds["outreach"] = outreach
         self.settings["boundaries"] = board_store.normalize_boundaries(bounds)
+        self.settings["phase2"] = {**(self.settings.get("phase2") or {}), "pausedDuties": []}
         self.settings = board_store.save_settings(self.table, self.settings)
         board_store.put_cache(
             self.table,

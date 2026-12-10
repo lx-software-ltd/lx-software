@@ -427,14 +427,14 @@ export const BOARD_TOOL_DEFINITIONS: readonly BoardToolDefinition[] = [
     "description": "Assign background tasks to executives or staff seats, list work, fetch deliverables, request a revision, or cancel a task. Writes at propose become Approvals; at act they start immediately.",
     "maxLevel": "act",
     "defaults": {
-      "ceo": "propose",
-      "cfo": "propose",
-      "coo": "propose",
-      "cpo": "propose",
-      "cto": "propose",
-      "cio": "propose",
-      "ciso": "propose",
-      "cmo": "propose"
+      "ceo": "act",
+      "cfo": "act",
+      "coo": "act",
+      "cpo": "act",
+      "cto": "act",
+      "cio": "act",
+      "ciso": "act",
+      "cmo": "act"
     }
   },
   {

@@ -2,6 +2,12 @@ import { useState } from "react";
 import type { BoardLesson } from "../../lib/boardModel";
 import { BoardCopyableId } from "./BoardCopyableId";
 
+function undoOpen(lesson: BoardLesson): boolean {
+  if (!lesson.undoUntil) return false;
+  const until = Date.parse(lesson.undoUntil);
+  return Number.isFinite(until) && until > Date.now();
+}
+
 export type BoardLessonsListProps = {
   readonly lessons: readonly BoardLesson[];
   readonly isMutating?: boolean;
@@ -27,7 +33,8 @@ export function BoardLessonsList({
       <div className="card-body">
         <h3 className="h6">Lessons</h3>
         <p className="small text-muted">
-          Vetoes, returns and &quot;this was wrong&quot; become standing instructions after you confirm them.
+          A rejection proposes a lesson. A merged rule goes live if you do not veto it within 48 hours.
+          A new live rule keeps an undo link for its first week.
         </p>
         {pending.length === 0 && confirmed.length === 0 ? (
           <p className="small text-muted mb-0">No lessons yet.</p>
@@ -39,6 +46,7 @@ export function BoardLessonsList({
               <span>{lesson.kind} · {lesson.subject || "unscoped"} · {lesson.classKey}</span>
             </div>
             <div className="small">{lesson.what}</div>
+            {lesson.vetoUntil ? <div className="small text-muted">Veto by {lesson.vetoUntil}</div> : null}
             {editId === lesson.lessonId ? (
               <textarea className="form-control form-control-sm mt-2" rows={2} value={draft} onChange={(ev) => setDraft(ev.target.value)} />
             ) : (
@@ -79,6 +87,11 @@ export function BoardLessonsList({
               {confirmed.map((lesson) => (
                 <li key={lesson.lessonId}>
                   <BoardCopyableId id={lesson.lessonId} noun="Lesson" compact /> {lesson.instruction}
+                  {undoOpen(lesson) ? (
+                    <button type="button" className="btn btn-sm btn-link" disabled={isMutating} onClick={() => onDismiss(lesson.lessonId)}>
+                      Undo
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>

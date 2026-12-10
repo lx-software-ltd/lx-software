@@ -40,6 +40,19 @@ describe("BoardLessonsList ids", () => {
     expect(screen.getByText("Stanley only.")).toBeInTheDocument();
   });
 
+  it("undoes a live rule while its undo window is open", () => {
+    const onDismiss = vi.fn();
+    render(
+      <BoardLessonsList
+        lessons={[lesson({ lessonId: CONFIRMED_ID, confirmed: true, undoUntil: "2099-01-01T00:00:00.000Z" })]}
+        onConfirm={vi.fn()}
+        onDismiss={onDismiss}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(onDismiss).toHaveBeenCalledWith(CONFIRMED_ID);
+  });
+
   it("confirms and dismisses with the lesson id", () => {
     const onConfirm = vi.fn();
     const onDismiss = vi.fn();

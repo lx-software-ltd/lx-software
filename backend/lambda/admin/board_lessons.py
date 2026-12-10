@@ -157,15 +157,26 @@ def create_from_veto(table: Any, hold: dict[str, Any], *, class_once: bool = Fal
 
 def create_from_rejection(table: Any, approval: dict[str, Any], *, subject: str, class_key: str) -> dict[str, Any]:
     """Draft a lesson from the founder's own words. No model call: a decision is an HTTP request."""
-    return _write(
+    note = str(approval.get("note") or "").strip()
+    doc = _write(
         table,
         kind="veto",
         subject=subject,
         class_key=class_key,
         what=str(approval.get("summary") or approval.get("op") or "rejected proposal"),
-        instruction=str(approval.get("note") or "").strip(),
+        instruction=note if standing_rule(note) else "",
         source_ref=str(approval.get("approvalId") or ""),
     )
+    if not standing_rule(note):
+        doc["status"] = "noted"
+        doc["dismissed"] = True
+        doc["instruction"] = ""
+    else:
+        doc["status"] = "proposed"
+        doc["blockedSentence"] = blocked_sentence(note)
+    doc["updatedAt"] = board_store.now_iso()
+    board_store.put_lesson(table, doc)
+    return doc
 
 
 def create_from_correction(table: Any, call_id: str, note: str) -> dict[str, Any]:
@@ -236,6 +247,8 @@ def confirm(table: Any, lesson_id: str, instruction: str | None = None) -> dict[
             existing["instruction"] = text[:200]
     existing["confirmed"] = True
     existing["confirmedAt"] = board_store.now_iso()
+    existing["status"] = "live"
+    existing["undoUntil"] = _plus(existing["confirmedAt"], days=UNDO_DAYS)
     board_store.put_lesson(table, existing)
     return existing
 
@@ -253,3 +266,120 @@ def dismiss(table: Any, lesson_id: str) -> dict[str, Any]:
 
 def list_lessons(table: Any, subject: str | None = None, *, limit: int = 80) -> list[dict[str, Any]]:
     return board_store.list_lessons(table, subject, limit=limit)
+
+
+MAX_RULES = 12
+VETO_HOURS = 48
+UNDO_DAYS = 7
+_NOT_A_RULE = "not needed"
+
+
+def standing_rule(note: str) -> bool:
+    """A one-off dismissal is not a standing instruction."""
+    text = " ".join(str(note or "").lower().split())
+    if not text:
+        return False
+    if _NOT_A_RULE in text and "check" in text:
+        return False
+    return True
+
+
+def blocked_sentence(note: str) -> str:
+    import re
+
+    found = re.findall(r"""["']([^"']{8,180})["']""", note or "")
+    return found[0] if found else ""
+
+
+def breaks_rule(table: Any, subject: str, text: str) -> str | None:
+    blob = str(text or "")
+    if not blob.strip():
+        return None
+    for row in board_store.list_lessons(table, subject or None, limit=200):
+        if row.get("dismissed"):
+            continue
+        if subject and str(row.get("subject") or "") not in ("", subject):
+            continue
+        sentence = str(row.get("blockedSentence") or "").strip()
+        if sentence and sentence in blob:
+            return f"This repeats a rejected sentence: {sentence}"
+        if row.get("confirmed"):
+            rule = str(row.get("instruction") or "").strip()
+            if rule and rule in blob:
+                return f"This breaks a live rule: {rule}"
+    return None
+
+
+def _plus(stamp: str, *, hours: int = 0, days: int = 0) -> str:
+    from datetime import datetime, timedelta, timezone
+
+    when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return (when + timedelta(hours=hours, days=days)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[
+        :-3
+    ] + "Z"
+
+
+def tick(table: Any) -> None:
+    """Merge proposed lessons, then let a merged rule go live after 48 hours."""
+    rows = board_store.list_lessons(table, None, limit=400)
+    by_subject: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_subject.setdefault(str(row.get("subject") or ""), []).append(row)
+    now = board_store.now_iso()
+    for _subject, group in by_subject.items():
+        active = [
+            row for row in group if not row.get("dismissed") and (row.get("confirmed") or row.get("status") == "merged")
+        ]
+        room = max(0, MAX_RULES - len(active))
+        proposed = [
+            row
+            for row in group
+            if not row.get("dismissed")
+            and not row.get("confirmed")
+            and row.get("status") != "noted"
+            and str(row.get("instruction") or "").strip()
+            and row.get("status") != "merged"
+        ]
+        for row in proposed[:room]:
+            row["status"] = "merged"
+            row["vetoUntil"] = _plus(now, hours=VETO_HOURS)
+            row["updatedAt"] = now
+            board_store.put_lesson(table, row)
+        for row in proposed[room:]:
+            row["status"] = "dropped"
+            row["dismissed"] = True
+            row["updatedAt"] = now
+            board_store.put_lesson(table, row)
+    current = board_store.now_iso()
+    for row in board_store.list_lessons(table, None, limit=400):
+        if row.get("dismissed") or row.get("confirmed") or row.get("status") != "merged":
+            continue
+        until = str(row.get("vetoUntil") or "")
+        if until and current >= until:
+            row["confirmed"] = True
+            row["confirmedAt"] = current
+            row["status"] = "live"
+            row["undoUntil"] = _plus(current, days=UNDO_DAYS)
+            row["updatedAt"] = current
+            board_store.put_lesson(table, row)
+
+
+def memo_lines(table: Any) -> list[str]:
+    now = board_store.now_iso()
+    lines: list[str] = []
+    for row in board_store.list_lessons(table, None, limit=200):
+        if row.get("dismissed"):
+            continue
+        instruction = str(row.get("instruction") or "").strip()
+        if not instruction:
+            continue
+        subject = str(row.get("subject") or "a seat")
+        if row.get("status") == "merged" and not row.get("confirmed"):
+            lines.append(f"New rule for {subject}, veto by {row.get('vetoUntil')}: {instruction}")
+        elif row.get("confirmed") and str(row.get("undoUntil") or "") > now:
+            lines.append(f"Live rule for {subject}, undo until {row.get('undoUntil')}: {instruction}")
+        if len(lines) >= 12:
+            break
+    return lines

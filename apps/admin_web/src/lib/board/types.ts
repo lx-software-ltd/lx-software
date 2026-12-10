@@ -50,7 +50,6 @@ export type BoardMemberOverride = {
   readonly displayName?: string;
 };
 
-/** `{ toolId: { personaId: level } }` */
 export type BoardToolMatrix = Readonly<Record<string, Readonly<Record<string, BoardToolLevel>>>>;
 
 export type BoardSpendCaps = {
@@ -106,6 +105,7 @@ export type BoardSettings = {
   };
   readonly dmarc?: BoardDmarcSettings;
   readonly boundaries?: BoardBoundaries;
+  readonly phase2?: { readonly minutesPerWeek: number; readonly headlineFromTemplate: boolean; readonly pausedDuties: readonly string[] };
   readonly updatedAt?: string | null;
   readonly version?: number;
 };
@@ -475,7 +475,6 @@ export type BoardToolsPayload = {
 export type BoardToolCallStatus = "ok" | "error" | "pending_approval" | "held";
 
 
-/** One tool call as shown on a chat reply or a meeting transcript entry. */
 export type BoardToolCallRef = {
   readonly callId: string;
   readonly op: string;
@@ -492,7 +491,6 @@ export type BoardToolCallRef = {
   readonly deliverablePreview?: string;
 };
 
-/** Audit-log row (`GET /board/tools/calls`). */
 export type BoardToolCallLogEntry = BoardToolCallRef & {
   readonly personaId: string;
   readonly displayName: string;
@@ -611,7 +609,6 @@ export type BoardMailMessage = {
 };
 
 
-/** Masked rendering (`?view=board`): what a persona sees through the mail tools. */
 export type BoardMailMaskedMessage = {
   readonly messageId: string;
   readonly direction: "in" | "out";
@@ -702,7 +699,6 @@ export type BoardUsage = {
 };
 
 
-/** Non-OpenRouter usage counters for the current day; absent on stacks that predate them. */
 export type BoardExternalUsageToday = {
   readonly searchCalls: number;
   readonly metaAdsMonthUsd: number;
@@ -768,6 +764,8 @@ export type BoardMinutes = {
   readonly risks: readonly { readonly text: string; readonly owner: string; readonly severity: "high" | "medium" | "low" }[];
   readonly actions: readonly BoardMinutesAction[];
   readonly questionsForOwner: readonly string[];
+  readonly absent?: readonly { readonly id: string; readonly displayName: string; readonly reason: string }[];
+  readonly founderAsks?: readonly { readonly ask: string; readonly line: string; readonly silence: string; readonly due: string }[];
 };
 
 
@@ -1097,6 +1095,7 @@ export type BoardLesson = {
   readonly confirmed?: boolean;
   readonly dismissed?: boolean;
   readonly kind?: string;
+  readonly status?: string; readonly vetoUntil?: string; readonly undoUntil?: string;
   readonly createdAt?: string;
 };
 
@@ -1192,6 +1191,7 @@ export type BoardReviewSnapshot = {
   readonly date: string;
   readonly compiledAt?: string;
   readonly narrative?: string;
+  readonly headlineTemplate?: string;
   readonly digestHtml?: string;
   readonly headline: {
     readonly tasks: { readonly delivered: number; readonly running: number; readonly blocked: number };

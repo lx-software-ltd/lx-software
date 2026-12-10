@@ -316,8 +316,7 @@ def normalize_tools_config(raw: Any) -> dict[str, Any]:
     return out
 
 
-# Bump when a new founder default must be written once into stored settings.
-AUTONOMY_DEFAULTS_VERSION = 1
+AUTONOMY_DEFAULTS_VERSION = 2
 
 DEFAULT_FIT_RUBRIC = (
     "Score 0–100. Start at 50. +20 if the organisation runs or hosts activities "
@@ -733,6 +732,7 @@ def default_settings() -> dict[str, Any]:
         "catalog": default_catalog_config(),
         "dmarc": default_dmarc_config(),
         "boundaries": default_boundaries(),
+        "phase2": {"minutesPerWeek": 600, "headlineFromTemplate": False, "pausedDuties": ["target-qualify"]},
         "updatedAt": None,
         "version": 0,
     }
@@ -761,6 +761,9 @@ def load_settings(table: Any) -> dict[str, Any]:
     merged["catalog"] = normalize_catalog_config(stored.get("catalog"))
     merged["dmarc"] = normalize_dmarc_config(stored.get("dmarc"))
     merged["boundaries"] = normalize_boundaries(stored.get("boundaries"))
+    import board_phase2
+
+    merged["phase2"] = board_phase2.normalize(stored.get("phase2"))
     try:
         merged["version"] = int(stored.get("version") or 0)
     except (TypeError, ValueError):
@@ -769,7 +772,7 @@ def load_settings(table: Any) -> dict[str, Any]:
 
 
 class SettingsConflict(RuntimeError):
-    """The settings document was written by another caller since it was loaded."""
+    pass
 
 
 def save_settings(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
@@ -795,12 +798,6 @@ def save_settings_retry(table: Any, apply: Any) -> dict[str, Any]:
 
 
 def ensure_autonomy_defaults(table: Any) -> dict[str, Any]:
-    """One-time migration of founder-requested autonomy defaults.
-
-    Writes ``staff.modelBySeat`` seats that are unset and
-    ``holds.catalog_import`` (unless a ramp override exists), then records
-    ``AUTONOMY_DEFAULTS_VERSION`` so later owner edits are never clobbered.
-    """
     marker = _get_state(table, "autonomy_defaults") or {}
     try:
         applied = int(marker.get("version") or 0)
@@ -823,6 +820,9 @@ def ensure_autonomy_defaults(table: Any) -> dict[str, Any]:
             holds["catalog_import"] = BOARD_CATALOG_IMPORT_HOLD_HOURS
         bounds["holds"] = holds
         current["boundaries"] = normalize_boundaries(bounds)
+        import board_phase2
+
+        board_phase2.upgrade_staff_matrix(current)
         return current
 
     saved = save_settings_retry(table, apply)

@@ -3351,7 +3351,9 @@ class StaffActionHandoffTests(BoardTestCase):
         self.assertEqual(status, 409, body)
 
     def test_minutes_assignee_becomes_approval_then_task(self) -> None:
-        _enable_staff(self.table)
+        settings = _enable_staff(self.table)
+        settings["tools"]["matrix"]["staff"]["ceo"] = "propose"
+        board_store.save_settings(self.table, settings)
         board_store.save_staff_override(self.table, "prospector", {"isActive": True})
         status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
         self.assertEqual(status, 202, body)
@@ -3366,7 +3368,7 @@ class StaffActionHandoffTests(BoardTestCase):
         self.assertEqual(by_title["Pick the beta launch date"]["assignee"], "")
         self.assertEqual(by_title["Call 10 activity providers"]["assignee"], "prospector")
         action = by_title["Call 10 activity providers"]
-        # The chair's staff tool defaults to propose: the hand-off waits for the owner.
+        # The chair's staff cell is set back to propose: the hand-off waits for the owner.
         self.assertEqual(board_store.list_tasks(self.table, None), [])
         status, approvals = self.call("/v1/admin/siutindei/board/approvals", query="status=pending")
         self.assertEqual(status, 200)
@@ -3465,6 +3467,8 @@ class StaffHelpTests(ToolsTestCase):
 
     def _support_task(self, brief: str = "Verify analytics and tracking setup for visitor source measurement") -> tuple[dict[str, Any], dict[str, Any]]:
         settings = _enable_staff(self.table)
+        settings["tools"]["matrix"]["staff"]["coo"] = "propose"
+        settings = board_store.save_settings(self.table, settings)
         with patch.object(board_async, "invoke_async", lambda payload, fallback=None: None):
             task = board_staff.create_task(
                 self.table,

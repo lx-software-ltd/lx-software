@@ -1,8 +1,4 @@
-/**
- * Deterministic fixture data for `VITE_ADMIN_MOCK=1` (see mockAdminApi.ts).
- * Values are invented; they exist so every table, badge and total row renders
- * with realistic density for layout work, screenshots and Playwright checks.
- */
+/** Invented fixture data for `VITE_ADMIN_MOCK=1`. */
 import type { AdminAssetMeta } from "../../hooks/useAdminAssets";
 import type { BankSyncState } from "../bankSyncModel";
 import {
@@ -425,6 +421,7 @@ export const boardOverviewFixture: BoardOverview = {
       expectedPolicy: { p: "quarantine", pct: 100, sp: "" },
     },
     boundaries: DEFAULT_BOARD_BOUNDARIES,
+    phase2: { minutesPerWeek: 600, headlineFromTemplate: false, pausedDuties: ["target-qualify"] },
   },
   charter: {
     vision: "Siu Tin Dei is the place Hong Kong parents go first to find and book activities for their children.",
@@ -719,7 +716,7 @@ export const boardLessonsFixture: BoardLesson[] = [
     classKey: "publish:facebook",
     what: "Propose Page post",
     instruction: "Always name the district and the date in the first sentence.",
-    confirmed: false,
+    confirmed: false, vetoUntil: "2099-01-01T00:00:00.000Z",
     createdAt: isoDaysAgo(0),
   },
 ];
@@ -768,6 +765,7 @@ export const boardReviewFixture: BoardReviewSnapshot = {
   date: dateDaysAgo(0),
   compiledAt: isoDaysAgo(0),
   narrative: "Three parent threads closed. One Facebook post is waiting out its hold. Spend is inside the staff cap.",
+  headlineTemplate: "Delivered 1, 1 still running, 1 blocked. Holds executed 0 and vetoed 0. Staff spend was 0.12 USD of a 20.00 USD budget.",
   digestHtml:
     "<h1>Siu Tin Dei daily review</h1><h2>Headline numbers</h2><ul><li>Three parent threads closed. One Facebook post is waiting out its hold. Spend is inside the staff cap.</li><li>Delivered 1 · running 1 · blocked 1.</li><li>Catalog: 6 districts imported, 2 ≥ 50%, next Islands.</li></ul><h2>On hold, executing soon</h2><ul><li>Propose Page post · publish:facebook</li></ul><h2>Escalations</h2><ul><li>Reconcile last week's unmatched payments. (accountant)</li></ul>",
   headline: {

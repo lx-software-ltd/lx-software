@@ -65,16 +65,21 @@ def handle_action_put(event: dict[str, Any], action_id: str, user_sub: str | Non
     return _json_response(200, {"action": doc})
 
 
-def create_actions_from_minutes(table: Any, *, minutes: dict[str, Any], meeting_id: str) -> tuple[list[str], list[str]]:
+def create_actions_from_minutes(
+    table: Any, *, minutes: dict[str, Any], meeting_id: str
+) -> tuple[list[str], list[str], list[dict[str, Any]]]:
     """Persist minutes actions, skipping ones that duplicate an open action.
 
-    Returns ``(created_ids, reaffirmed_ids)``.
+    Returns ``(created_ids, reaffirmed_ids, dropped)``. A drop is a title
+    similar to one closed in the last 14 days, or to another title in this
+    same list. Each drop is stored so the count can be read back.
     """
     existing = board_store.list_actions(table)
     open_actions = [a for a in existing if a.get("status") == "open"]
     open_by_id = {str(a.get("actionId")): a for a in open_actions}
     created: list[str] = []
     reaffirmed: list[str] = []
+    dropped: list[dict[str, Any]] = []
     now = datetime.now(timezone.utc)
     recent_closed = [a for a in existing if _closed_within(a, now)]
     seen_titles: list[str] = []
@@ -94,9 +99,13 @@ def create_actions_from_minutes(table: Any, *, minutes: dict[str, Any], meeting_
             _reaffirm(table, match, meeting_id, proposal)
             reaffirmed.append(str(match.get("actionId")))
             continue
-        if _title_match(title, recent_closed) is not None:
+        closed = find_similar_open_action(title, recent_closed)
+        if closed is not None:
+            dropped.append(_drop(title, closed, meeting_id, "closed"))
             continue
-        if any(similarity(title, t) >= SIMILARITY_THRESHOLD for t in seen_titles):
+        batch = next((seen for seen in seen_titles if similarity(title, seen) >= SIMILARITY_THRESHOLD), "")
+        if batch:
+            dropped.append(_drop(title, {"title": batch}, meeting_id, "batch"))
             continue
         seen_titles.append(title)
         due_days = proposal.get("dueInDays")
@@ -121,7 +130,9 @@ def create_actions_from_minutes(table: Any, *, minutes: dict[str, Any], meeting_
         }
         board_store.put_action(table, doc)
         created.append(doc["actionId"])
-    return created, reaffirmed
+    if dropped:
+        _store_drops(table, dropped)
+    return created, reaffirmed, dropped
 
 
 def _reaffirm(table: Any, action: dict[str, Any], meeting_id: str, proposal: dict[str, Any]) -> None:
@@ -166,6 +177,29 @@ def _stamp(action: dict[str, Any]) -> datetime | None:
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
     return when
+
+
+def _drop(title: str, matched: dict[str, Any], meeting_id: str, reason: str) -> dict[str, str]:
+    return {
+        "title": title[:120],
+        "matchedTitle": str(matched.get("title") or "")[:120],
+        "matchedId": str(matched.get("actionId") or ""),
+        "meetingId": meeting_id,
+        "reason": reason,
+        "at": board_store.now_iso(),
+    }
+
+
+def recent_drops(table: Any) -> list[dict[str, Any]]:
+    hit = board_store.get_cache(table, "action-drops")
+    payload = hit.get("payload") if isinstance(hit, dict) else None
+    items = payload.get("items") if isinstance(payload, dict) else None
+    return [row for row in items if isinstance(row, dict)] if isinstance(items, list) else []
+
+
+def _store_drops(table: Any, dropped: list[dict[str, Any]]) -> None:
+    rows = recent_drops(table) + dropped
+    board_store.put_cache(table, "action-drops", {"items": rows[-50:]}, ttl_seconds=14 * 86400)
 
 
 def _title_match(title: str, actions: list[dict[str, Any]]) -> dict[str, Any] | None:

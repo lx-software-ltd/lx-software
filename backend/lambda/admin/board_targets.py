@@ -216,7 +216,10 @@ def check(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
         gap_clause = (
             " Gaps in these districts only: " + json.dumps(gap_rows, ensure_ascii=False, default=str)[:800] + "."
         )
-    if shortfall:
+    import board_duty_yield
+
+    paused = board_duty_yield.is_paused(settings, "target-qualify")
+    if shortfall and not paused:
         asked = min(shortfall, QUALIFY_TASK_CAP)
         brief = (
             f"Find and qualify {asked} prospects of types {types} in districts {districts}. "
