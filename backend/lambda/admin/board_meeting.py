@@ -1,14 +1,8 @@
-"""Executive Board: meeting engine.
+"""Executive Board meeting engine.
 
-A meeting is a chain of phases, each run in its own async self-invocation of
-AdminApiFn so no single invocation approaches the Lambda timeout:
-
-    prepare -> agenda -> positions -> [challenge] -> synthesis -> persist
-
-Each phase claims the meeting row with a conditional update (idempotent
-against duplicate deliveries), does its LLM calls, stores the resulting
-"turns", advances ``phase`` and invokes the next phase. The SPA polls
-``GET /siutindei/board/meetings/{id}`` and renders the transcript live.
+Each phase runs in its own async invocation so none approaches the Lambda
+timeout: prepare, agenda, positions, an optional challenge, synthesis, persist.
+The phase claims the meeting, stores turns, and starts the next one.
 """
 
 from __future__ import annotations
@@ -434,12 +428,16 @@ def _call(
     temperature: float = 0.4,
     tag: str,
     think: bool = False,
+    timeout: float | None = None,
 ) -> Any:
+    # A chair retry passes the seconds still left. The first call keeps the phase timeout.
+    seconds = BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS if timeout is None else max(1.0, float(timeout))
     return board_budget.board_completion(
         table=table,
         messages=messages,
         model=_meeting_model(doc),
-        timeout=BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS,
+        timeout=max(1, int(seconds)),
+        wall_clock_seconds=None if timeout is None else seconds,
         json_mode=json_mode,
         temperature=temperature,
         max_tokens=max_tokens,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from collections.abc import Callable
@@ -140,13 +141,32 @@ def _reasoning_unsupported(exc: OpenRouterError) -> bool:
 
 
 def _json_object_text(text: str) -> str:
-    """The JSON value, or empty when the text is a thought.
+    """The JSON object or array, or empty when the text is a thought.
 
-    An array is kept. The agenda and the challenge accept one, and a
-    thinking call used to wipe it before that parser ran.
+    A trace that merely starts with ``[`` is dropped. A value that parses
+    is kept, including one that follows a short preface.
     """
-    cleaned = strip_code_fences(text).lstrip()
-    return cleaned if cleaned.startswith(("{", "[")) else ""
+    return _json_blob(strip_code_fences(text).strip())
+
+
+def _json_blob(cleaned: str) -> str:
+    candidates: list[tuple[int, str]] = []
+    start_obj = cleaned.find("{")
+    end_obj = cleaned.rfind("}")
+    if start_obj >= 0 and end_obj > start_obj:
+        candidates.append((start_obj, cleaned[start_obj : end_obj + 1]))
+    start_arr = cleaned.find("[")
+    end_arr = cleaned.rfind("]")
+    if start_arr >= 0 and end_arr > start_arr:
+        candidates.append((start_arr, cleaned[start_arr : end_arr + 1]))
+    for _start, blob in sorted(candidates):
+        try:
+            parsed = json.loads(blob)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, (dict, list)):
+            return blob
+    return ""
 
 
 def _allowance(max_tokens: int | None, *, mandatory: bool) -> int | None:

@@ -327,3 +327,6 @@ class MeetingThinkingTests(test_board.BoardTestCase):
         self.assertEqual(board_budget._json_object_text('```json\n[{"a": 1}]\n```'), '[{"a": 1}]')
         self.assertEqual(board_budget._json_object_text("Let me think about the agenda."), "")
         self.assertEqual(board_budget._json_object_text('{"a": 1}'), '{"a": 1}')
+        self.assertEqual(board_budget._json_object_text("[The chair weighs price against reach]"), "")
+        self.assertEqual(board_budget._json_object_text('Here is the agenda.\n[{"a": 1}]'), '[{"a": 1}]')
+        self.assertEqual(board_budget._json_object_text('[note] {"a": 1}'), '{"a": 1}')
