@@ -195,6 +195,12 @@ def _sort_key(item: dict[str, Any]) -> tuple[str, str, str]:
     return (item["dueDate"], item["dueTime"], item["title"])
 
 
+def _week_cut(table: Any) -> list[str]:
+    import board_founder
+
+    return board_founder.week_cut_titles(table)
+
+
 def list_view(
     table: Any,
     *,
@@ -236,6 +242,7 @@ def list_view(
         "counts": counts,
         "seed": seed if seed is not None else {"version": 0, "pending": 0},
         "options": options_payload(),
+        "weekCut": _week_cut(table),
     }
 
 

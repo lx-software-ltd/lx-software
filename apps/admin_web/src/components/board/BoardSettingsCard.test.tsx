@@ -89,4 +89,29 @@ describe("BoardSettingsCard", () => {
       }),
     );
   });
+
+  it("keeps the minute cap when the field is cleared to retype", () => {
+    const onSave = vi.fn();
+    render(
+      <BoardSettingsCard
+        overview={boardOverviewFixture}
+        members={members}
+        isSaving={false}
+        onSave={onSave}
+        onRefreshRepo={vi.fn()}
+        isRefreshingRepo={false}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Founder minutes"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Concurrent tasks"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ phase2: expect.objectContaining({ minutesPerWeek: 600 }) }),
+    );
+    fireEvent.change(screen.getByLabelText("Founder minutes"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ phase2: expect.objectContaining({ minutesPerWeek: 0 }) }),
+    );
+  });
 });

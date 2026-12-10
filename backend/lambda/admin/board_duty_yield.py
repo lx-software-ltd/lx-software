@@ -19,24 +19,39 @@ def is_paused(settings: dict[str, Any], duty_id: str) -> bool:
 
 
 def duty_base(task: dict[str, Any]) -> str:
+    """Duty id from ``seat:duty:slot`` or from ``duty:slot`` (prospect qualification)."""
     ref = task.get("eventRef") or {}
     if not isinstance(ref, dict) or str(ref.get("kind") or "") != "duty":
         return ""
-    return str(ref.get("id") or "").split(":", 1)[0]
+    parts = [part for part in str(ref.get("id") or "").split(":") if part]
+    if len(parts) >= 3:
+        return parts[1]
+    return parts[0] if parts else ""
 
 
 def recount(table: Any) -> dict[str, dict[str, int]]:
+    """Count how runs ended. Waiting for a first review is not a return."""
     totals: dict[str, dict[str, int]] = {}
 
     def bump(duty: str, key: str) -> None:
         row = totals.setdefault(duty, {"delivered": 0, "returned": 0, "blocked": 0})
         row[key] += 1
 
-    for status, key in (("delivered", "delivered"), ("needs_owner", "blocked"), ("review", "returned")):
+    for status in ("delivered", "needs_owner", "queued", "running", "review"):
         for task in board_store.list_tasks(table, status, limit=200):
             duty = duty_base(task)
-            if duty:
-                bump(duty, key)
+            if not duty:
+                continue
+            try:
+                revisions = int(task.get("revisions") or 0)
+            except (TypeError, ValueError):
+                revisions = 0
+            if status == "delivered":
+                bump(duty, "delivered")
+            elif status == "needs_owner":
+                bump(duty, "blocked")
+            elif revisions > 0:
+                bump(duty, "returned")
     board_store.put_cache(table, _CACHE, {"duties": totals}, ttl_seconds=14 * 86400)
     return totals
 

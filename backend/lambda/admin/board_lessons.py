@@ -288,7 +288,25 @@ def blocked_sentence(note: str) -> str:
     import re
 
     found = re.findall(r"""["']([^"']{8,180})["']""", note or "")
-    return found[0] if found else ""
+    if found:
+        return found[0]
+    text = " ".join(str(note or "").split())
+    if standing_rule(text) and 8 <= len(text) <= 180:
+        return text
+    return ""
+
+
+def _hits(sentence: str, blob: str) -> bool:
+    import re
+
+    left = " ".join(sentence.lower().split())
+    right = " ".join(blob.lower().split())
+    if not left:
+        return False
+    if left in right:
+        return True
+    words = [word for word in re.findall(r"[a-z0-9']+", left) if len(word) > 3]
+    return len(words) >= 2 and all(word in right for word in words)
 
 
 def breaks_rule(table: Any, subject: str, text: str) -> str | None:
@@ -301,11 +319,11 @@ def breaks_rule(table: Any, subject: str, text: str) -> str | None:
         if subject and str(row.get("subject") or "") not in ("", subject):
             continue
         sentence = str(row.get("blockedSentence") or "").strip()
-        if sentence and sentence in blob:
+        if sentence and _hits(sentence, blob):
             return f"This repeats a rejected sentence: {sentence}"
         if row.get("confirmed"):
             rule = str(row.get("instruction") or "").strip()
-            if rule and rule in blob:
+            if rule and _hits(rule, blob):
                 return f"This breaks a live rule: {rule}"
     return None
 
@@ -336,20 +354,14 @@ def tick(table: Any) -> None:
         proposed = [
             row
             for row in group
-            if not row.get("dismissed")
+            if row.get("status") == "proposed"
+            and not row.get("dismissed")
             and not row.get("confirmed")
-            and row.get("status") != "noted"
             and str(row.get("instruction") or "").strip()
-            and row.get("status") != "merged"
         ]
         for row in proposed[:room]:
             row["status"] = "merged"
             row["vetoUntil"] = _plus(now, hours=VETO_HOURS)
-            row["updatedAt"] = now
-            board_store.put_lesson(table, row)
-        for row in proposed[room:]:
-            row["status"] = "dropped"
-            row["dismissed"] = True
             row["updatedAt"] = now
             board_store.put_lesson(table, row)
     current = board_store.now_iso()

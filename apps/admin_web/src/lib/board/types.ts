@@ -50,6 +50,7 @@ export type BoardMemberOverride = {
   readonly displayName?: string;
 };
 
+/** `{ toolId: { personaId: level } }` */
 export type BoardToolMatrix = Readonly<Record<string, Readonly<Record<string, BoardToolLevel>>>>;
 
 export type BoardSpendCaps = {
@@ -67,7 +68,6 @@ export type BoardAdsSpend = {
   readonly monthlyCapUsd: number;
 };
 
-
 export type BoardToolsConfig = {
   readonly enabled: boolean;
   readonly globalMode: BoardToolGlobalMode;
@@ -76,7 +76,6 @@ export type BoardToolsConfig = {
   readonly allowList: readonly string[];
   readonly spendCaps: BoardSpendCaps;
 };
-
 
 export type BoardSettings = {
   readonly schedule: { readonly morningEnabled: boolean; readonly eveningEnabled: boolean };
@@ -121,7 +120,6 @@ export type BoardDmarcSettings = {
     readonly sp?: string;
   };
 };
-
 
 export type BoardBoundaries = {
   readonly reply: {
@@ -179,7 +177,6 @@ export type BoardHold = {
   readonly approvalId?: string;
 };
 
-
 export const DEFAULT_BOARD_BOUNDARIES: BoardBoundaries = {
   reply: {
     languages: ["en", "zh-HK"],
@@ -222,7 +219,6 @@ export const DEFAULT_BOARD_BOUNDARIES: BoardBoundaries = {
   holdOverrides: {},
 };
 
-
 export type BoardSeat = {
   readonly id: string;
   readonly reportsTo: string;
@@ -243,7 +239,6 @@ export type BoardSeat = {
   readonly effectiveLevels: Readonly<Record<string, BoardToolLevel>>;
   readonly updatedAt?: string | null;
 };
-
 
 export type BoardTaskUsage = {
   readonly promptTokens: number;
@@ -475,6 +470,7 @@ export type BoardToolsPayload = {
 export type BoardToolCallStatus = "ok" | "error" | "pending_approval" | "held";
 
 
+/** One tool call as shown on a chat reply or a meeting transcript entry. */
 export type BoardToolCallRef = {
   readonly callId: string;
   readonly op: string;
@@ -491,6 +487,7 @@ export type BoardToolCallRef = {
   readonly deliverablePreview?: string;
 };
 
+/** Audit-log row (`GET /board/tools/calls`). */
 export type BoardToolCallLogEntry = BoardToolCallRef & {
   readonly personaId: string;
   readonly displayName: string;
@@ -609,6 +606,7 @@ export type BoardMailMessage = {
 };
 
 
+/** Masked rendering (`?view=board`): what a persona sees through the mail tools. */
 export type BoardMailMaskedMessage = {
   readonly messageId: string;
   readonly direction: "in" | "out";
@@ -699,6 +697,7 @@ export type BoardUsage = {
 };
 
 
+/** Non-OpenRouter usage counters for the current day; absent on stacks that predate them. */
 export type BoardExternalUsageToday = {
   readonly searchCalls: number;
   readonly metaAdsMonthUsd: number;
@@ -766,6 +765,7 @@ export type BoardMinutes = {
   readonly questionsForOwner: readonly string[];
   readonly absent?: readonly { readonly id: string; readonly displayName: string; readonly reason: string }[];
   readonly founderAsks?: readonly { readonly ask: string; readonly line: string; readonly silence: string; readonly due: string }[];
+  readonly founderPlan?: { readonly cutTitles?: readonly string[] };
 };
 
 

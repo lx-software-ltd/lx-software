@@ -53,6 +53,23 @@ describe("BoardLessonsList ids", () => {
     expect(onDismiss).toHaveBeenCalledWith(CONFIRMED_ID);
   });
 
+  it("vetoes a merged rule by a clock time", () => {
+    const onDismiss = vi.fn();
+    render(
+      <BoardLessonsList
+        lessons={[lesson({ vetoUntil: "2099-01-01T00:00:00.000Z", status: "merged" })]}
+        onConfirm={vi.fn()}
+        onDismiss={onDismiss}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Veto" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
+    expect(screen.getByText(/2099/)).toBeInTheDocument();
+    expect(screen.queryByText(/2099-01-01T00:00:00/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Veto" }));
+    expect(onDismiss).toHaveBeenCalledWith(PENDING_ID);
+  });
+
   it("confirms and dismisses with the lesson id", () => {
     const onConfirm = vi.fn();
     const onDismiss = vi.fn();

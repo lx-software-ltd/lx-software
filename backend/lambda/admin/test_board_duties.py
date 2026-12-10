@@ -124,6 +124,15 @@ class DutyRunTests(BoardTestCase):
         created = board_duties.run_due(self.table, settings, now=SEPT_MONDAY_0810_HKT)
         self.assertEqual(created, [])
 
+    def test_a_paused_duty_is_not_created(self) -> None:
+        now = SEPT_MONDAY_0810_HKT
+        _seed_duties_current(self.table, now)
+        board_store.put_cache(self.table, "duty:business-analyst:weekly-kpi-pack", {})
+        self.settings["phase2"] = {**(self.settings.get("phase2") or {}), "pausedDuties": ["weekly-kpi-pack"]}
+        created = board_duties.run_due(self.table, self.settings, now=now)
+        ids = [str((task.get("eventRef") or {}).get("id") or "") for task in created]
+        self.assertFalse(any("weekly-kpi-pack" in item for item in ids))
+
     def test_kpi_duty_is_idempotent_on_the_same_monday(self) -> None:
         now = SEPT_MONDAY_0810_HKT
         _seed_duties_current(self.table, now)
@@ -257,7 +266,9 @@ class OpsTriageTests(BoardTestCase):
         )
         out = board_duties.triage_ops_signals(self.table, self.settings)
         self.assertEqual(out["alarms"], 1)
-        tasks = [t for t in board_store.list_tasks(self.table, "queued") + board_store.list_tasks(self.table, "running")]
+        tasks = [
+            t for t in board_store.list_tasks(self.table, "queued") + board_store.list_tasks(self.table, "running")
+        ]
         alarm_tasks = [t for t in tasks if (t.get("eventRef") or {}).get("id") == "alarm:lxsoftware-admin-errors"]
         self.assertEqual(len(alarm_tasks), 1)
         self.assertEqual(alarm_tasks[0]["assignee"], "cto")
@@ -276,7 +287,10 @@ class OpsTriageTests(BoardTestCase):
         board_store.put_cache(
             self.table,
             "security:findings",
-            {"securityHub": {"findings": [{"id": "arn:finding-1", "title": "S3 public"}]}, "accessAnalyzer": {"findings": []}},
+            {
+                "securityHub": {"findings": [{"id": "arn:finding-1", "title": "S3 public"}]},
+                "accessAnalyzer": {"findings": []},
+            },
         )
         board_store.put_cache(
             self.table,
@@ -314,7 +328,11 @@ class OpsTriageTests(BoardTestCase):
         board_store.put_cache(
             self.table,
             "security:github",
-            {"dependabot": [{"number": 56, "severity": "high", "package": "uuid"}], "codeScanning": [], "secretScanning": []},
+            {
+                "dependabot": [{"number": 56, "severity": "high", "package": "uuid"}],
+                "codeScanning": [],
+                "secretScanning": [],
+            },
         )
         first = board_duties.triage_ops_signals(self.table, self.settings)
         self.assertEqual(first["alerts"], 1)

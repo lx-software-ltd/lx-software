@@ -1,6 +1,8 @@
 # Plan: Board phase 2
 
-**Status**: Implemented
+**Status**: Implemented, then corrected after review
+
+The review of pull request 818 is fixed in this same plan. A lesson is merged only when the new rejection path marked it `proposed`. Cost is last month's AWS bill against the HKD 2,000 tools cap. Silence is classified from the ask and applied when the deadline passes. Each autonomy step checks its own version: a stored catalog-import hold and a stored `propose` cell are not overwritten. The 600-minute cap counts this week, a missing estimate costs 15 minutes, and the cut list is on the calendar and in the minutes. Duty counts run from the daily review, a first review is not a return, and any listed duty can be paused. The stand-up fact sheet is what the three standing voices read, and the prompt stays under 300,000 tokens. The founder approved the `contracts/board-tools.json` staff default in the phase 2 request.
 **Zone**: yellow, plus the staff-tool default the founder approved in this request
 
 ## Goal
@@ -13,7 +15,7 @@ Cut the daily meeting down to the people who own the numbers, give them one shar
 - Help without an approval (C4). Managers' `staff` level moves to `act` first. C4 waits until a week of that still leaves help approvals.
 - Grouping approvals (C8). It is not in the approved build order.
 - Switching the template headline on. It is stored beside today's seat task and stays off until the founder turns it on.
-- Pausing any duty other than prospect qualification (`target-qualify`).
+- Pausing any duty other than prospect qualification (`target-qualify`) by default. The pause list works for any duty id.
 
 ## Files
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { BoardLesson } from "../../lib/boardModel";
+import { DateTimeDisplay } from "../ui";
 import { BoardCopyableId } from "./BoardCopyableId";
 
 function undoOpen(lesson: BoardLesson): boolean {
@@ -46,7 +47,11 @@ export function BoardLessonsList({
               <span>{lesson.kind} · {lesson.subject || "unscoped"} · {lesson.classKey}</span>
             </div>
             <div className="small">{lesson.what}</div>
-            {lesson.vetoUntil ? <div className="small text-muted">Veto by {lesson.vetoUntil}</div> : null}
+            {lesson.vetoUntil ? (
+              <div className="small text-muted">
+                Veto by <DateTimeDisplay iso={lesson.vetoUntil} />
+              </div>
+            ) : null}
             {editId === lesson.lessonId ? (
               <textarea className="form-control form-control-sm mt-2" rows={2} value={draft} onChange={(ev) => setDraft(ev.target.value)} />
             ) : (
@@ -74,9 +79,15 @@ export function BoardLessonsList({
               >
                 Edit
               </button>
-              <button type="button" className="btn btn-sm btn-link" disabled={isMutating} onClick={() => onDismiss(lesson.lessonId)}>
-                Dismiss
-              </button>
+              {lesson.vetoUntil ? (
+                <button type="button" className="btn btn-sm btn-outline-danger" disabled={isMutating} onClick={() => onDismiss(lesson.lessonId)}>
+                  Veto
+                </button>
+              ) : (
+                <button type="button" className="btn btn-sm btn-link" disabled={isMutating} onClick={() => onDismiss(lesson.lessonId)}>
+                  Dismiss
+                </button>
+              )}
             </div>
           </div>
         ))}

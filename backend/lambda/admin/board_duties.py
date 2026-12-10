@@ -140,7 +140,6 @@ def _is_catalog_duty(duty_id: str) -> bool:
 
 
 def _duty_slot_label(duty_id: str, when: datetime) -> str:
-    """Date for once-a-day duties; date+hour so a multi-slot catalog cron can fire again."""
     local = board_hk.as_hkt(when)
     if _is_catalog_duty(duty_id):
         return local.strftime("%Y-%m-%dT%H")
@@ -176,7 +175,7 @@ def run_due(table: Any, settings: dict[str, Any], now: datetime | None = None) -
             except DutyError as exc:
                 _log_event("warning", tag="board_duty_bad_cron", seat=seat_id, duty=duty_id, error=str(exc)[:200])
                 continue
-            if not due:
+            if not due or __import__("board_duty_yield").is_paused(settings, duty_id):
                 continue
             scheduled = last_scheduled(cron, when)
             slot = _duty_slot_label(duty_id, scheduled or when)
@@ -218,7 +217,9 @@ def run_due(table: Any, settings: dict[str, Any], now: datetime | None = None) -
                     gap_id=duty_id,
                     reason=f"{skip_reason}. Skipped duty {duty_id} for {seat_id}. Configure the integration or deactivate the duty.",
                 )
-                _log_event("info", tag="board_duty_skipped_unconfigured", seat=seat_id, duty=duty_id, reason=skip_reason[:200])
+                _log_event(
+                    "info", tag="board_duty_skipped_unconfigured", seat=seat_id, duty=duty_id, reason=skip_reason[:200]
+                )
                 continue
             try:
                 if _is_catalog_enrich(duty_id):
@@ -260,9 +261,7 @@ def run_due(table: Any, settings: dict[str, Any], now: datetime | None = None) -
                         skip_why = "micro-batch paused"
                     elif "enrich paused" in str(exc):
                         parked = re.search(r"enrich paused:\s*(\d+)", str(exc))
-                        skip_why = (
-                            f"enrich paused ({parked.group(1)} parked sheets)" if parked else "enrich paused"
-                        )
+                        skip_why = f"enrich paused ({parked.group(1)} parked sheets)" if parked else "enrich paused"
                     else:
                         skip_why = "all districts claimed"
                     board_store.put_cache(
@@ -280,7 +279,11 @@ def run_due(table: Any, settings: dict[str, Any], now: datetime | None = None) -
             board_store.put_cache(
                 table,
                 _cache_name(seat_id, duty_id),
-                {"ranAt": board_store.now_iso(), "scheduledAt": board_hk.to_iso(scheduled or when), "taskId": task.get("taskId")},
+                {
+                    "ranAt": board_store.now_iso(),
+                    "scheduledAt": board_hk.to_iso(scheduled or when),
+                    "taskId": task.get("taskId"),
+                },
                 ttl_seconds=40 * 86400,
             )
             created.append(task)
@@ -358,7 +361,9 @@ def triage_ops_signals(table: Any, settings: dict[str, Any]) -> dict[str, int]:
                 if not fid:
                     continue
                 alert_ids.append(f"gh:{key}:{fid}")
-                new_alerts.append((f"gh:{key}:{fid}", _alert_task_brief(f"gh:{key}:{fid}", _g if isinstance(_g := row, dict) else {})))
+                new_alerts.append(
+                    (f"gh:{key}:{fid}", _alert_task_brief(f"gh:{key}:{fid}", _g if isinstance(_g := row, dict) else {}))
+                )
     seen_alerts = _seen_payload(table, "seen:alerts")
     security_assignee = "security-analyst" if (roster.get("security-analyst") or {}).get("isActive") else "ciso"
     new_gh: list[tuple[str, str]] = []
@@ -395,9 +400,7 @@ def triage_ops_signals(table: Any, settings: dict[str, Any]) -> dict[str, int]:
             created_alerts += 1
             kept_alerts.append(fid)
     elif len(new_gh) > 1:
-        combined = "Review these GitHub security alerts in one pass.\n\n" + "\n\n".join(
-            brief for _fid, brief in new_gh
-        )
+        combined = "Review these GitHub security alerts in one pass.\n\n" + "\n\n".join(brief for _fid, brief in new_gh)
         if _maybe_task(
             table,
             settings,
@@ -484,11 +487,7 @@ def _triage_dmarc(table: Any, settings: dict[str, Any], roster: dict[str, dict[s
 def _alert_task_brief(fid: str, row: dict[str, Any]) -> str:
     """Give the analyst the cached advisory fields plus which GitHub op to call."""
     title = str(
-        row.get("title")
-        or row.get("summary")
-        or row.get("description")
-        or row.get("secretType")
-        or fid
+        row.get("title") or row.get("summary") or row.get("description") or row.get("secretType") or fid
     ).strip()
     head = f"New security alert {fid}"
     severity = str(row.get("severity") or "").strip()

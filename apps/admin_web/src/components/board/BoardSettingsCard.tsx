@@ -56,6 +56,7 @@ export function BoardSettingsCard({
 }: BoardSettingsCardProps) {
   const { settings } = overview;
   const [draft, setDraft] = useState<BoardSettings>(settings);
+  const [minutesText, setMinutesText] = useState(String(phase2Of(settings).minutesPerWeek));
   const [senderDomains, setSenderDomains] = useState((settings.dmarc?.knownSenderDomains ?? []).join(", "));
   const [ignoreLines, setIgnoreLines] = useState(inboundIgnoreText(settings));
 
@@ -112,12 +113,16 @@ export function BoardSettingsCard({
             type="number"
             min={0}
             max={10080}
-            value={phase2Of(draft).minutesPerWeek}
+            value={minutesText}
             onChange={(ev) => {
-              const parsed = ev.target.value === "" ? 0 : Number(ev.target.value);
+              const raw = ev.target.value;
+              setMinutesText(raw);
+              if (raw === "") return;
+              const parsed = Number(raw);
+              if (!Number.isFinite(parsed)) return;
               setDraft((current) => ({
                 ...current,
-                phase2: { ...phase2Of(current), minutesPerWeek: Number.isFinite(parsed) ? parsed : 600 },
+                phase2: { ...phase2Of(current), minutesPerWeek: parsed },
               }));
             }}
           />

@@ -162,7 +162,8 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
 
     profiles, charter = meeting._profiles(table)
     agenda_text = meeting._agenda_text(doc)
-    pack_text = str(doc.get("contextPackText") or "")
+    import board_factsheet
+
     failures: list[tuple[str, OpenRouterError]] = []
 
     def _one(persona_id: str) -> list[dict[str, Any]]:
@@ -179,8 +180,6 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
             "position and do not propose a duplicate. The fact sheet is the shared read. "
             "No markdown, no prose outside the JSON."
         )
-        import board_factsheet
-
         messages = [
             {
                 "role": "system",
@@ -188,7 +187,7 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
                     profile, charter, meeting_role=meeting.MEETING_ROLE_MEMBER
                 ),
             },
-            {"role": "system", "content": board_factsheet.for_persona(pack_text, persona_id)},
+            {"role": "system", "content": board_factsheet.speaker_pack(doc, persona_id)},
             {"role": "user", "content": prompt},
         ]
         try:
@@ -255,7 +254,12 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         results = list(pool.map(_one, order))
     if failures and len(failures) >= len(order):
         raise failures[0][1]
-    out = {**doc, "attendees": order, "absent": absent}
+    out = {
+        **doc,
+        "attendees": order,
+        "absent": absent,
+        "promptTokenEstimate": board_factsheet.prompt_tokens(doc, order),
+    }
     for turns in results:
         for turn in turns:
             out = meeting._append_turn(table, out, turn)

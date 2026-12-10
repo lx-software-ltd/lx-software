@@ -1,4 +1,8 @@
-/** Invented fixture data for `VITE_ADMIN_MOCK=1`. */
+/**
+ * Deterministic fixture data for `VITE_ADMIN_MOCK=1` (see mockAdminApi.ts).
+ * Values are invented; they exist so every table, badge and total row renders
+ * with realistic density for layout work, screenshots and Playwright checks.
+ */
 import type { AdminAssetMeta } from "../../hooks/useAdminAssets";
 import type { BankSyncState } from "../bankSyncModel";
 import {

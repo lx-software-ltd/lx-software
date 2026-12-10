@@ -124,7 +124,6 @@ MODEL_CALL_TIMEOUT_FLOOR_SECONDS = 15
 FINAL_CALL_TIMEOUT_FLOOR_SECONDS = 45
 OP_TIMEOUT_FLOOR_SECONDS = 2
 
-
 def completion_timeout(
     requested: int,
     left: float,
@@ -148,7 +147,6 @@ def completion_timeout(
     if allow_floor_overrun:
         return max(1, floor)
     return 0
-
 
 def build_registry() -> dict[str, ToolOp]:
     """Assemble the operation registry from per-family modules."""
@@ -198,16 +196,13 @@ def build_registry() -> dict[str, ToolOp]:
         ops.extend(family.ops())
     return {op.name: op for op in ops}
 
-
 # ---------------------------------------------------------------------------
 # Levels
 # ---------------------------------------------------------------------------
 
-
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
-
 
 # --- board operations -------------------------------------------------------
 
@@ -1124,7 +1119,12 @@ def _board_completion_with_length_retry(
     tool_choice: Any = None,
     wall_clock_seconds: float | None = None,
 ) -> ChatCompletion:
-    """Retry once at 6000 tokens when a reply is cut off below that cap."""
+    """Call the model; if the reply hits the token cap below 6000, retry once at 6000.
+
+    ``wall_clock_seconds`` is the hard abort for a provider that keeps the
+    socket busy (staff steps pass their loop budget); ``None`` keeps
+    socket-inactivity semantics for owner chat and jobs.
+    """
     kwargs: dict[str, Any] = {}
     if tools is not None:
         kwargs["tools"] = tools

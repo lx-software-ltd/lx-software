@@ -63,6 +63,7 @@ export type CalendarList = {
   items: CalendarItem[];
   counts: CalendarCounts;
   seed: { version: number; pending: number };
+  weekCut?: string[];
   options: {
     categories: string[];
     repeats: CalendarRepeat[];

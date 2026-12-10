@@ -1,7 +1,9 @@
 """Phase 2 settings: founder minutes, the headline switch, and paused duties.
 
-The staff-tool upgrade runs once. A cell the founder already set to something
-other than ``propose`` is left alone.
+The staff-tool upgrade runs once, and only when the stored version is still
+below 2. It fills an empty ``staff`` cell. A level the founder stored,
+including ``propose``, stays. The catalog-import hold is written only by
+the version 1 step, and that step does not run again.
 """
 
 from __future__ import annotations
@@ -76,15 +78,43 @@ def headline_from_template(settings: dict[str, Any]) -> bool:
 
 
 def upgrade_staff_matrix(current: dict[str, Any]) -> None:
-    """Raise a manager's ``staff`` cell from the old ``propose`` default to ``act``."""
+    """Fill an empty manager ``staff`` cell with ``act``. A stored level stays."""
     from contract_constants import BOARD_PERSONA_IDS
 
     tools = dict(current.get("tools") or {})
     matrix = dict(tools.get("matrix") or {})
     staff = dict(matrix.get("staff") or {})
     for persona_id in BOARD_PERSONA_IDS:
-        if staff.get(persona_id) in (None, "", "propose"):
+        if staff.get(persona_id) in (None, ""):
             staff[str(persona_id)] = _MANAGERS_AT_ACT
     matrix["staff"] = staff
     tools["matrix"] = matrix
     current["tools"] = tools
+
+
+def migrate(current: dict[str, Any], applied: int) -> dict[str, Any]:
+    """Run each autonomy step once. A later step does not repeat an earlier one."""
+    if applied < 1:
+        from board_store import (
+            BOARD_CATALOG_IMPORT_HOLD_HOURS,
+            BOARD_STAFF_DEFAULT_MODEL_BY_SEAT,
+            normalize_boundaries,
+            normalize_staff_config,
+        )
+
+        staff = dict(current.get("staff") or {})
+        models = dict(staff.get("modelBySeat") or {})
+        for seat, model in BOARD_STAFF_DEFAULT_MODEL_BY_SEAT.items():
+            models.setdefault(seat, model)
+        staff["modelBySeat"] = models
+        current["staff"] = normalize_staff_config(staff)
+        bounds = dict(current.get("boundaries") or {})
+        overrides = dict(bounds.get("holdOverrides") or {})
+        holds = dict(bounds.get("holds") or {})
+        if "catalog_import" not in overrides:
+            holds["catalog_import"] = BOARD_CATALOG_IMPORT_HOLD_HOURS
+        bounds["holds"] = holds
+        current["boundaries"] = normalize_boundaries(bounds)
+    if applied < 2:
+        upgrade_staff_matrix(current)
+    return current

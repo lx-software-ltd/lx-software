@@ -1133,7 +1133,6 @@ PHASE_RUNNERS = {
 }
 
 
-# ---------------------------------------------------------------------------
 # Public views
 # ---------------------------------------------------------------------------
 
@@ -1168,6 +1167,7 @@ def public_meeting_doc(doc: dict[str, Any]) -> dict[str, Any]:
             "roster": doc.get("roster") or [],
             "contextPackHash": doc.get("contextPackHash"),
             "contextPackChars": doc.get("contextPackChars"),
+            "promptTokenEstimate": int(doc.get("promptTokenEstimate") or 0),
             "memberProfileHashes": doc.get("memberProfileHashes") or {},
             "models": doc.get("models") or {},
             "createdActionIds": doc.get("createdActionIds") or [],

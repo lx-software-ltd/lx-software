@@ -116,6 +116,17 @@ export function BoardMinutesView({ minutes, members, createdActionCount, reaffir
         </section>
       ) : null}
 
+      {(minutes.founderPlan?.cutTitles ?? []).length > 0 ? (
+        <section>
+          <h3 className="admin-card-title">Cut this week</h3>
+          <ul className="mb-0 ps-3">
+            {(minutes.founderPlan?.cutTitles ?? []).map((title) => (
+              <li key={title}>{title}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {(minutes.absent ?? []).length > 0 ? (
         <section>
           <h3 className="admin-card-title">Not in the room</h3>

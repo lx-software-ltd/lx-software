@@ -1,10 +1,11 @@
 """Who speaks in a stand-up, and the line the minutes use for everyone else.
 
-Daily voices are the chair, growth, and product and operations: the chief
-executive, the marketing officer, and the operating and product officers.
-Finance, security and information speak only when a line is crossed.
-Technology speaks only when an agenda item is about code. A deep dive
-keeps the whole roster.
+Daily voices are three: the chair, growth, and product and operations.
+Product and operations is the operating officer. The product officer is
+called when an agenda item is about the catalog or the product. Finance,
+security and information speak only when a line is crossed. Technology
+speaks only when an agenda item is about code. A deep dive keeps the
+whole roster.
 """
 
 from __future__ import annotations
@@ -12,14 +13,20 @@ from __future__ import annotations
 import re
 from typing import Any
 
-STANDING = ("ceo", "cmo", "coo", "cpo")
+STANDING = ("ceo", "cmo", "coo")
 _CODE = re.compile(r"\b(code|deploy|bug|repository|pull request|staging|github)\b", re.I)
 _PRIVACY = re.compile(r"\b(privacy|pdpo|personal data)\b", re.I)
+_PRODUCT = re.compile(r"\b(catalog|product|listing|roadmap)\b", re.I)
 
 
 def about_code(agenda: list[dict[str, Any]]) -> bool:
     blob = " ".join(f"{item.get('title') or ''} {item.get('question') or ''}" for item in agenda)
     return bool(_CODE.search(blob))
+
+
+def about_product(agenda: list[dict[str, Any]]) -> bool:
+    blob = " ".join(f"{item.get('title') or ''} {item.get('question') or ''}" for item in agenda)
+    return bool(_PRODUCT.search(blob))
 
 
 def about_privacy(agenda: list[dict[str, Any]], sheet: dict[str, Any]) -> bool:
@@ -57,6 +64,10 @@ def speakers(doc: dict[str, Any]) -> tuple[list[str], list[dict[str, str]]]:
         wanted.add("cto")
     else:
         reasons["cto"] = "No agenda item is about code."
+    if about_product(agenda):
+        wanted.add("cpo")
+    else:
+        reasons["cpo"] = "Product and operations is one voice."
     chair = str(doc.get("chair") or "")
     if chair:
         wanted.add(chair)

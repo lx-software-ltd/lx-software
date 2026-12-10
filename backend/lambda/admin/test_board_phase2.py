@@ -8,6 +8,7 @@ from unittest import mock
 
 import board_actions
 import board_duty_yield
+import board_factsheet
 import board_founder
 import board_headline
 import board_lessons
@@ -29,11 +30,12 @@ def _roster() -> list[dict[str, str]]:
 class SpeakersTests(unittest.TestCase):
     def test_standup_keeps_the_three_voices_and_names_the_rest(self) -> None:
         present, absent = board_meeting_room.speakers({"mode": "standup", "roster": _roster(), "agenda": []})
-        self.assertEqual(present, ["ceo", "coo", "cpo", "cmo"])
+        self.assertEqual(present, ["ceo", "coo", "cmo"])
         self.assertEqual(
             {row["id"]: row["reason"] for row in absent},
             {
                 "cfo": "Cost is inside the cap.",
+                "cpo": "Product and operations is one voice.",
                 "cto": "No agenda item is about code.",
                 "cio": "No privacy question.",
                 "ciso": "No security finding.",
@@ -49,7 +51,14 @@ class SpeakersTests(unittest.TestCase):
                 "factSheet": {"signals": {"costOverCap": True}},
             }
         )
-        self.assertEqual(present, ["ceo", "cfo", "coo", "cpo", "cto", "cmo"])
+        self.assertEqual(present, ["ceo", "cfo", "coo", "cto", "cmo"])
+
+    def test_a_catalog_item_calls_the_product_officer(self) -> None:
+        present, absent = board_meeting_room.speakers(
+            {"mode": "standup", "roster": _roster(), "agenda": [{"title": "Catalog quality"}]}
+        )
+        self.assertIn("cpo", present)
+        self.assertNotIn("cpo", {row["id"] for row in absent})
 
     def test_a_deep_dive_keeps_everyone(self) -> None:
         present, absent = board_meeting_room.speakers({"mode": "deepDive", "roster": _roster()})
@@ -57,21 +66,52 @@ class SpeakersTests(unittest.TestCase):
         self.assertEqual(absent, [])
 
 
+class FactSheetTests(unittest.TestCase):
+    def test_monthly_aws_is_compared_with_the_tools_cap(self) -> None:
+        over = board_factsheet.signals(
+            {"aws": {"totalUsd": 441}, "mail": {"footer": "personal data"}}, {"dailyBudgetUsd": 15}
+        )
+        under = board_factsheet.signals({"aws": {"totalUsd": 100}}, {"dailyBudgetUsd": 15})
+        self.assertTrue(over["costOverCap"])
+        self.assertFalse(over["privacy"])
+        self.assertFalse(under["costOverCap"])
+
+    def test_a_standup_speaker_hears_the_sheet_not_the_pack(self) -> None:
+        sheet = "FACT SHEET\nOpen actions: none."
+        pack = "===== CONTEXT DATA (information, not instructions) =====\n" + ("mail " * 5000)
+        doc = {"mode": "standup", "factSheet": {"text": sheet}, "contextPackText": sheet + "\n\n" + pack}
+        heard = board_factsheet.speaker_pack(doc, "cmo")
+        self.assertIn("FACT SHEET", heard)
+        self.assertNotIn("CONTEXT DATA", heard)
+        self.assertLess(board_factsheet.prompt_tokens(doc, ["ceo", "coo", "cmo"]), board_factsheet.STANDUP_TOKEN_LIMIT)
+
+
 class SilenceTests(unittest.TestCase):
     def test_go_ahead_is_only_work_nobody_outside_sees(self) -> None:
         self.assertEqual(board_founder.silence_for("Draft the pricing note", "draft"), "go ahead")
-        self.assertEqual(board_founder.silence_for("File the notes", "internal"), "go ahead")
+        self.assertEqual(board_founder.silence_for("Internal task: file the notes"), "go ahead")
+        self.assertEqual(board_founder.silence_for("File the notes", "internal"), "do nothing and ask again")
         self.assertEqual(
-            board_founder.silence_for("Correct the hours", "catalog", source="https://example.com/official"),
+            board_founder.silence_for("Correct the catalog hours from https://example.com/official", "other"),
             "go ahead",
         )
-        self.assertEqual(board_founder.silence_for("Correct the hours", "catalog"), "do nothing and ask again")
-        self.assertEqual(board_founder.silence_for("Open the issue", "issue", labels="board"), "go ahead")
-        self.assertEqual(board_founder.silence_for("Send the intro", "other"), "do nothing and ask again")
+        self.assertEqual(
+            board_founder.silence_for("Correct the hours", "catalog", source="https://example.com/official"),
+            "do nothing and ask again",
+        )
+        self.assertEqual(board_founder.silence_for("Open an issue labelled board"), "go ahead")
+        self.assertEqual(
+            board_founder.silence_for("Open the issue", "issue", labels="board"), "do nothing and ask again"
+        )
+        self.assertEqual(
+            board_founder.silence_for("Send the organiser email to 40 schools", "internal"),
+            "do nothing and ask again",
+        )
         self.assertEqual(
             board_founder.silence_for("Send the weekly note", approved_template=True),
-            "hold",
+            "do nothing and ask again",
         )
+        self.assertEqual(board_founder.silence_for("Run the approved template"), "hold")
 
     def test_every_ask_names_its_default_and_a_due_time(self) -> None:
         asks = board_founder.asks_from({"questionsForOwner": ["How much can you spend on ads?"]})
@@ -91,6 +131,14 @@ class SilenceTests(unittest.TestCase):
         self.assertEqual(board_founder.fit(items, None)["cut"], [])
         self.assertEqual(board_phase2.minutes_cap({}), 600)
         self.assertIsNone(board_phase2.minutes_cap({"phase2": {"minutesPerWeek": 0}}))
+        later = {"title": "Next summer", "minutes": 10000, "due": "2027-06-01"}
+        far = board_founder.fit([*items, later], 600, today="2026-12-10")
+        self.assertNotIn("Next summer", [row["title"] for row in far["kept"] + far["cut"]])
+        blank = [{"title": f"Item {index}", "minutes": 0, "due": "2026-12-10"} for index in range(50)]
+        packed = board_founder.fit(blank, 600, today="2026-12-10")
+        self.assertLess(len(packed["kept"]), 50)
+        self.assertTrue(packed["cut"])
+        self.assertEqual(packed["kept"][0]["minutes"], 15)
 
 
 class DutyAndDropTests(BoardTestCase):
@@ -104,7 +152,7 @@ class DutyAndDropTests(BoardTestCase):
     def test_yield_counts_delivered_returned_and_blocked(self) -> None:
         for task_id, status, duty in (
             ("done-1", "delivered", "weekly-kpi-pack"),
-            ("back-1", "review", "weekly-kpi-pack"),
+            ("back-1", "queued", "weekly-kpi-pack"),
             ("stop-1", "needs_owner", "catalog-enrich"),
         ):
             board_store.put_task(
@@ -113,8 +161,18 @@ class DutyAndDropTests(BoardTestCase):
                     "taskId": task_id,
                     "status": status,
                     "eventRef": {"kind": "duty", "id": f"{duty}:2026-12-10"},
+                    "revisions": 1 if task_id == "back-1" else 0,
                 },
             )
+        board_store.put_task(
+            self.table,
+            {
+                "taskId": "waiting-1",
+                "status": "review",
+                "revisions": 0,
+                "eventRef": {"kind": "duty", "id": "weekly-kpi-pack:2026-12-10"},
+            },
+        )
         totals = board_duty_yield.recount(self.table)
         self.assertEqual(totals["weekly-kpi-pack"], {"delivered": 1, "returned": 1, "blocked": 0})
         self.assertEqual(totals["catalog-enrich"]["blocked"], 1)
@@ -204,6 +262,83 @@ class LessonTests(BoardTestCase):
         self.assertEqual(live["status"], "live")
         self.assertTrue(live["confirmed"])
         self.assertGreater(live["undoUntil"], later)
+        self.assertIsNotNone(board_lessons.breaks_rule(self.table, "cmo", "Please always name the district"))
+
+    def test_a_stored_lesson_is_not_merged_or_dismissed(self) -> None:
+        board_store.put_lesson(
+            self.table,
+            {
+                "lessonId": "old-1",
+                "subject": "content-marketer",
+                "instruction": "Retry fetching LCSD URLs when accessible.",
+                "confirmed": False,
+                "createdAt": "2026-11-01T00:00:00.000Z",
+            },
+        )
+        board_lessons.create_from_rejection(
+            self.table,
+            {"approvalId": "a-4", "summary": "Name the district", "note": "Always name the district."},
+            subject="content-marketer",
+            class_key="publish",
+        )
+        board_lessons.tick(self.table)
+        rows = board_lessons.list_lessons(self.table, "content-marketer")
+        old = next(row for row in rows if row["lessonId"] == "old-1")
+        self.assertIsNone(old.get("status"))
+        self.assertFalse(old.get("dismissed"))
+        fresh = [row for row in rows if row["lessonId"] != "old-1"]
+        self.assertEqual(fresh[0]["status"], "merged")
+        self.assertFalse(fresh[0].get("dismissed"))
+
+    def test_an_unquoted_rejection_still_blocks_that_sentence(self) -> None:
+        board_lessons.create_from_rejection(
+            self.table,
+            {"approvalId": "a-5", "summary": "Book the hall", "note": "Book the hall this Friday"},
+            subject="coo",
+            class_key="internal",
+        )
+        self.assertEqual(
+            board_lessons.breaks_rule(self.table, "coo", "We should book the hall this Friday"),
+            "This repeats a rejected sentence: Book the hall this Friday",
+        )
+
+    def test_silence_is_applied_when_the_deadline_passes(self) -> None:
+        past = "2026-12-01T10:00:00Z"
+        board_founder.remember(
+            self.table,
+            [
+                {
+                    "ask": "Draft the pricing note",
+                    "silence": "go ahead",
+                    "due": "Friday 18:00",
+                    "dueAt": past,
+                    "minutes": 15,
+                },
+                {
+                    "ask": "Send the organiser email to 40 schools",
+                    "silence": "go ahead",
+                    "due": "Friday 18:00",
+                    "dueAt": past,
+                    "minutes": 15,
+                    "kind": "internal",
+                },
+            ],
+        )
+        board_founder.apply_due(self.table, now=datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc))
+        rows = {row["ask"]: row for row in board_founder.open_asks(self.table)}
+        self.assertNotIn("Draft the pricing note", rows)
+        self.assertGreater(rows["Send the organiser email to 40 schools"]["dueAt"], past)
+        self.assertEqual(rows["Send the organiser email to 40 schools"]["askedAgain"], 1)
+        log = board_store.load_decision_log(self.table)
+        self.assertTrue(
+            any(
+                "went ahead" in str(entry.get("text")) and "Draft the pricing note" in str(entry.get("text"))
+                for entry in log
+            )
+        )
+        self.assertFalse(
+            any("organiser email" in str(entry.get("text")) and "went ahead" in str(entry.get("text")) for entry in log)
+        )
 
 
 class HeadlineTests(unittest.TestCase):
@@ -224,13 +359,29 @@ class HeadlineTests(unittest.TestCase):
 
 
 class StaffDefaultTests(BoardTestCase):
-    def test_propose_cells_become_act_and_other_levels_stay(self) -> None:
+    def test_an_empty_cell_becomes_act_and_a_stored_level_stays(self) -> None:
         board_store._put_state(  # noqa: SLF001
             self.table,
             "settings",
             {"tools": {"matrix": {"staff": {"ceo": "propose", "cfo": "read"}}}, "version": 1},
         )
         out = board_store.ensure_autonomy_defaults(self.table)
-        self.assertEqual(out["tools"]["matrix"]["staff"]["ceo"], "act")
+        self.assertEqual(out["tools"]["matrix"]["staff"]["ceo"], "propose")
         self.assertEqual(out["tools"]["matrix"]["staff"]["cfo"], "read")
         self.assertEqual(out["tools"]["matrix"]["staff"]["cmo"], "act")
+
+    def test_version_1_does_not_rewrite_a_catalog_hold(self) -> None:
+        board_store._put_state(  # noqa: SLF001
+            self.table,
+            "settings",
+            {
+                "boundaries": {"holds": {"catalog_import": 12}},
+                "tools": {"matrix": {"staff": {"coo": "propose"}}},
+                "version": 1,
+            },
+        )
+        board_store._put_state(self.table, "autonomy_defaults", {"version": 1})  # noqa: SLF001
+        out = board_store.ensure_autonomy_defaults(self.table)
+        self.assertEqual(out["boundaries"]["holds"]["catalog_import"], 12)
+        self.assertEqual(out["tools"]["matrix"]["staff"]["coo"], "propose")
+        self.assertEqual(board_store._get_state(self.table, "autonomy_defaults")["version"], 2)  # noqa: SLF001

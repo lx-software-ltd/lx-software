@@ -37,6 +37,14 @@ def attach(table: Any, doc: dict[str, Any], settings: dict[str, Any]) -> dict[st
     if board_phase2.headline_from_template(settings):
         doc["narrative"] = template
     try:
+        import board_duty_yield
+
+        doc["dutyYield"] = board_duty_yield.recount(table)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).debug("suppressed", exc_info=True)
+    try:
         import board_lessons
 
         board_lessons.tick(table)
