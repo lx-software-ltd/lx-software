@@ -5,10 +5,12 @@ import {
   MEETING_MODE_LABELS,
   memberLabel,
   catalogDraft,
+  DEFAULT_BOARD_BOUNDARIES,
   dmarcDraft,
   inboundIgnoreDraft,
   inboundIgnoreText,
   staffDraft,
+  type BoardBoundaries,
   type BoardMeetingMode,
   type BoardMember,
   type BoardOverview,
@@ -24,6 +26,26 @@ import {
 /** Matches `normalize_staff_config` in `board_store.py`. */
 const STAFF_MAX_RUNNING_TASKS_CAP = 20;
 const STAFF_DAILY_BUDGET_MAX_USD = 100;
+/** Matches `clamp_weekly` in `board_targets.py`. A blank field omits the key, which the server stores as 15. */
+const QUALIFIED_PER_WEEK_MAX = 500;
+
+function qualifiedPerWeek(settings: BoardSettings): number | "" {
+  const targets = settings.boundaries?.outreach?.targets;
+  if (!targets || typeof targets !== "object") return "";
+  const raw = (targets as { qualifiedPerWeek?: unknown }).qualifiedPerWeek;
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : "";
+}
+
+function withQualifiedPerWeek(current: BoardSettings, value: number | undefined): BoardBoundaries {
+  const boundaries: BoardBoundaries = current.boundaries ?? DEFAULT_BOARD_BOUNDARIES;
+  const outreach = { ...(boundaries.outreach ?? {}) };
+  const previous = outreach.targets;
+  const targets: Record<string, unknown> =
+    previous && typeof previous === "object" ? { ...(previous as Record<string, unknown>) } : {};
+  if (value === undefined) delete targets.qualifiedPerWeek;
+  else targets.qualifiedPerWeek = value;
+  return { ...boundaries, outreach: { ...outreach, targets } };
+}
 
 export type BoardSettingsCardProps = {
   readonly overview: BoardOverview;
@@ -265,6 +287,35 @@ export function BoardSettingsCard({
             <label className="form-check-label" htmlFor="board-duties-enabled">
               Run scheduled seat duties
             </label>
+          </div>
+
+          <h3 className="h6 mt-4">Partnerships</h3>
+          <div>
+            <label className="form-label small" htmlFor="board-qualified-per-week">
+              Qualified partnerships per week
+            </label>
+            <input
+              id="board-qualified-per-week"
+              type="number"
+              min={0}
+              max={QUALIFIED_PER_WEEK_MAX}
+              className="form-control form-control-sm"
+              placeholder="15"
+              value={qualifiedPerWeek(draft)}
+              onChange={(ev) => {
+                const raw = ev.target.value;
+                if (raw.trim() === "") {
+                  setDraft((d) => ({ ...d, boundaries: withQualifiedPerWeek(d, undefined) }));
+                  return;
+                }
+                const next = Number(raw);
+                if (!Number.isFinite(next) || next < 0 || next > QUALIFIED_PER_WEEK_MAX) return;
+                setDraft((d) => ({ ...d, boundaries: withQualifiedPerWeek(d, Math.round(next)) }));
+              }}
+            />
+            <div className="form-text">
+              The digest shows this number after the slash. Leave blank to use 15. 0 turns the daily qualify task off.
+            </div>
           </div>
 
           <h3 className="h6 mt-4">Catalog</h3>
