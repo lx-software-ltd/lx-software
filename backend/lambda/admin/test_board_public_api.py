@@ -526,7 +526,7 @@ class RedactAndNotifyTests(BoardTestCase):
         self.assertIn("A partner key was used (write).", sent[1]["text"])
         self.assertIn("A partner key was used (denied).", sent[2]["text"])
         self.assertEqual(sent[0]["to"], ["owner@example.com"])
-        self.assertEqual(sent[0]["fromMailbox"], "hello")
+        self.assertEqual(sent[0]["fromMailbox"], "security@lx-software.com")
         self.assertEqual(sent[0]["subject"], "Partner key used")
 
     def test_denied_notify_keeps_empty_method(self) -> None:

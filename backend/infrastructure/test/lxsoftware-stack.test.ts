@@ -803,8 +803,16 @@ describe("Admin Lambda IAM policies", () => {
     expect(policy).toBeDefined();
     expect(rest).toHaveLength(0);
     const sends = sendStatementsOf(policy);
-    expect(sends).toHaveLength(1);
-    expectSesSendScopedToDomain(sends[0], "SiutindeiBoardMailDomain");
+    expect(sends).toHaveLength(2);
+    const boardSend = sends.find((s) => JSON.stringify(s).includes('"Ref":"SiutindeiBoardMailDomain"'));
+    expect(boardSend).toBeDefined();
+    expectSesSendScopedToDomain(boardSend!, "SiutindeiBoardMailDomain");
+    const securitySend = sends.find((s) => JSON.stringify(s).includes("security@lx-software.com"));
+    expect(asArray(securitySend?.Condition?.StringLike?.["ses:FromAddress"])).toEqual([
+      "security@lx-software.com",
+      "security@lx-software.com>",
+    ]);
+    expect(JSON.stringify(securitySend)).not.toContain("*@lx-software.com");
 
     const statements = policyStatements(policy);
     const identityRead = statements.find((s) => asArray<string>(s.Action).includes("ses:GetEmailIdentity"));
@@ -1802,6 +1810,26 @@ describe("Board SES configuration-set IAM and public CORS", () => {
     expect(JSON.stringify(mailFrom.MailFromDomain)).toContain("SiutindeiBoardMailDomain");
     expect(JSON.stringify(mailFrom.MailFromDomain)).toContain('"mail"');
     expect(mailFrom.BehaviorOnMxFailure).toBe("USE_DEFAULT_VALUE");
+  });
+
+  test("partner-key mail uses an address identity for security@lx-software.com", () => {
+    const identities = Object.entries(resourcesOfType("AWS::SES::EmailIdentity"));
+    const found = identities.find(([id]) => id.startsWith("LxSoftwareSecuritySendingIdentity"));
+    expect(found).toBeDefined();
+    const resource = found?.[1] as { Properties?: Record<string, unknown>; Condition?: string };
+    expect(resource.Properties?.EmailIdentity).toBe("security@lx-software.com");
+    expect(resource.Properties?.DkimAttributes).toBeUndefined();
+    expect(JSON.stringify(resource.Properties?.MailFromAttributes)).toContain("mail.lx-software.com");
+    expect(resource.Condition).toBe("HasSiutindeiBoardMailSending");
+    const outputs = template.toJSON().Outputs as Record<string, unknown>;
+    expect(outputs.LxSoftwareSecurityDkimCname1).toBeUndefined();
+    expect(outputs.LxSoftwareSecurityDkimCname2).toBeUndefined();
+    expect(outputs.LxSoftwareSecurityDkimCname3).toBeUndefined();
+    const domainIdentities = identities.filter(([, row]) => {
+      const props = (row as { Properties?: { EmailIdentity?: string } }).Properties;
+      return props?.EmailIdentity === "lx-software.com";
+    });
+    expect(domainIdentities).toEqual([]);
   });
 
   test("outreach and newsletter configuration sets exist and templates stay prefixed", () => {
