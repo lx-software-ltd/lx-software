@@ -140,9 +140,13 @@ def _reasoning_unsupported(exc: OpenRouterError) -> bool:
 
 
 def _json_object_text(text: str) -> str:
-    """The JSON object, or empty when the text is a thought."""
-    cleaned = strip_code_fences(text)
-    return cleaned if cleaned.startswith("{") else ""
+    """The JSON value, or empty when the text is a thought.
+
+    An array is kept. The agenda and the challenge accept one, and a
+    thinking call used to wipe it before that parser ran.
+    """
+    cleaned = strip_code_fences(text).lstrip()
+    return cleaned if cleaned.startswith(("{", "[")) else ""
 
 
 def _allowance(max_tokens: int | None, *, mandatory: bool) -> int | None:

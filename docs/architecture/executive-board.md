@@ -128,21 +128,25 @@ next. The SPA polls the meeting row.
   the same deadline, and both calls count toward the daily budget. A 400 is
   sent again with reasoning off only when the provider says reasoning is
   unsupported. On these JSON calls a prose trace is dropped; a fenced JSON
-  object is kept. Stand-up minutes stay at 2200 with reasoning off. Agendas,
+  object or array is kept. Stand-up minutes stay at 2200 with reasoning off. Agendas,
   positions, rebuttals and manager reviews stay off too. The shared reply
   reader is unchanged, so the statement parser still sees a reasoning field
   when the content is empty. Chat does not: a reply whose content is empty
   and whose reasoning is not is dropped, and the member is asked once for
   the answer. A second trace is stored as an empty reply.
 - `prepare` builds the context pack (0 LLM calls). `agenda` is one chair
-  call (`{items: [{title, question, whyNow}]}`). `positions` runs every
+  call (`{items: [{title, question, whyNow}]}`, or a JSON array of those
+  items). `positions` runs every
   active member in parallel (`maxParallelPersonaCalls`), each answering
   every item from their mandate and able to call tools. A position reply
   may be a JSON array or an object whose list is named `positions`. A reply
   that still does not parse is asked once, then stored as "No position."
   The raw text is not kept. `challenge` lets
-  the chair list disagreements and each member rebut once. `synthesis` is
-  one chair call in strict JSON mode producing the minutes; `persist`
+  the chair list disagreements (`{conflicts: [...]}`, or a JSON array of
+  those conflicts) and each member rebut once. `synthesis` is
+  one chair call in strict JSON mode producing the minutes. A minutes reply
+  that is not an object is asked once, with that reply in the thread, and
+  the meeting fails if the second reply is still not an object. `persist`
   creates actions, appends the decision log, records usage.
 - Minutes schema: `headline`, `agenda[]`, `discussion[]` (`consensus`
   `agree|split|deferred`), `decisions[]`, `risks[]`, `actions[]`

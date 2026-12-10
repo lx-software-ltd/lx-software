@@ -321,3 +321,9 @@ class MeetingThinkingTests(test_board.BoardTestCase):
                 saw_minutes = True
                 self.assertEqual(request["max_tokens"], 2200)
         self.assertTrue(saw_minutes)
+
+    def test_a_thinking_json_call_keeps_an_array(self) -> None:
+        self.assertEqual(board_budget._json_object_text('[{"a": 1}]'), '[{"a": 1}]')
+        self.assertEqual(board_budget._json_object_text('```json\n[{"a": 1}]\n```'), '[{"a": 1}]')
+        self.assertEqual(board_budget._json_object_text("Let me think about the agenda."), "")
+        self.assertEqual(board_budget._json_object_text('{"a": 1}'), '{"a": 1}')
