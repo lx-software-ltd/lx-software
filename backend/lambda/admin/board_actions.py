@@ -12,6 +12,7 @@ from http_common import _audit, _json_response, _parse_json_body, _utc_iso_z
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
 SIMILARITY_THRESHOLD = 0.8
+REPEAT_WINDOW_DAYS = 14
 
 
 def handle_actions_get(event: dict[str, Any]) -> dict[str, Any]:
@@ -53,9 +54,7 @@ def handle_action_put(event: dict[str, Any], action_id: str, user_sub: str | Non
         if not isinstance(note, str):
             return _json_response(400, {"message": "note must be a string"})
         if len(note) > BOARD_MAX_ACTION_NOTE_LEN:
-            return _json_response(
-                400, {"message": f"note must be at most {BOARD_MAX_ACTION_NOTE_LEN} characters"}
-            )
+            return _json_response(400, {"message": f"note must be at most {BOARD_MAX_ACTION_NOTE_LEN} characters"})
         doc["note"] = note.strip()
         changed = True
     if changed:
@@ -66,9 +65,7 @@ def handle_action_put(event: dict[str, Any], action_id: str, user_sub: str | Non
     return _json_response(200, {"action": doc})
 
 
-def create_actions_from_minutes(
-    table: Any, *, minutes: dict[str, Any], meeting_id: str
-) -> tuple[list[str], list[str]]:
+def create_actions_from_minutes(table: Any, *, minutes: dict[str, Any], meeting_id: str) -> tuple[list[str], list[str]]:
     """Persist minutes actions, skipping ones that duplicate an open action.
 
     Returns ``(created_ids, reaffirmed_ids)``.
@@ -79,6 +76,7 @@ def create_actions_from_minutes(
     created: list[str] = []
     reaffirmed: list[str] = []
     now = datetime.now(timezone.utc)
+    recent_closed = [a for a in existing if _closed_within(a, now)]
     seen_titles: list[str] = []
     for proposal in minutes.get("actions") or []:
         if not isinstance(proposal, dict):
@@ -96,15 +94,13 @@ def create_actions_from_minutes(
             _reaffirm(table, match, meeting_id, proposal)
             reaffirmed.append(str(match.get("actionId")))
             continue
+        if _title_match(title, recent_closed) is not None:
+            continue
         if any(similarity(title, t) >= SIMILARITY_THRESHOLD for t in seen_titles):
             continue
         seen_titles.append(title)
         due_days = proposal.get("dueInDays")
-        due_at = (
-            _utc_iso_z(now + timedelta(days=int(due_days)))
-            if isinstance(due_days, int) and due_days > 0
-            else None
-        )
+        due_at = _utc_iso_z(now + timedelta(days=int(due_days))) if isinstance(due_days, int) and due_days > 0 else None
         doc: dict[str, Any] = {
             "actionId": board_store.new_id(),
             "title": title[:120],
@@ -141,6 +137,45 @@ def _reaffirm(table: Any, action: dict[str, Any], meeting_id: str, proposal: dic
 
 def normalize_title(title: str) -> str:
     return " ".join(_WORD_RE.findall(str(title or "").lower()))
+
+
+def dismissed_recently(action: dict[str, Any], *, now: datetime | None = None) -> bool:
+    """True when the founder dismissed this action inside the repeat window."""
+    if str(action.get("status") or "") != "dismissed":
+        return False
+    return _closed_within(action, now or datetime.now(timezone.utc))
+
+
+def _closed_within(action: dict[str, Any], now: datetime) -> bool:
+    if str(action.get("status") or "") not in ("done", "dismissed"):
+        return False
+    when = _stamp(action)
+    if when is None:
+        return False
+    return now - when <= timedelta(days=REPEAT_WINDOW_DAYS)
+
+
+def _stamp(action: dict[str, Any]) -> datetime | None:
+    raw = str(action.get("statusChangedAt") or action.get("updatedAt") or "")
+    if not raw:
+        return None
+    try:
+        when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when
+
+
+def _title_match(title: str, actions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    wanted = normalize_title(title)
+    if not wanted:
+        return None
+    for action in actions:
+        if normalize_title(str(action.get("title") or "")) == wanted:
+            return action
+    return None
 
 
 def similarity(a: str, b: str) -> float:

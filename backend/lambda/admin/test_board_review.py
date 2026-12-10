@@ -476,6 +476,15 @@ class ReviewCompileTests(BoardTestCase):
         self.assertTrue(catalog)
         self.assertIn("1 automatic retries exhausted", catalog[0])
 
+    def test_digest_rounds_money_and_does_not_dump_json(self) -> None:
+        lines = board_review._headline_lines(
+            {"headline": {"tasks": {}, "holds": {}, "spend": {"staffUsd": 1.239, "budgetUsd": 20}}}
+        )
+        self.assertIn("Staff spend 1.24 / 20.00 USD.", lines)
+        self.assertEqual(board_review._preview_blob({"raw": {"kept": False}}), "")
+        clipped = board_review._clip("Alpha beta. Gamma delta. Epsilon zeta.", limit=24)
+        self.assertEqual(clipped, "Alpha beta.")
+
     def test_headline_duty_at_07_00(self) -> None:
         board_store.save_staff_override(self.table, "business-analyst", {"isActive": True})
         fake_now = board_hk.parse_iso("2026-09-09T23:05:00Z")  # 07:05 HKT

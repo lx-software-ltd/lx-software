@@ -1,10 +1,8 @@
-"""Tool operations for the product family."""
-
 from __future__ import annotations
 
+import board_listings
 import board_product
 from board_tools_core import (
-    REASON_PARAM,
     ToolOp,
     _obj,
     _str_param,
@@ -48,23 +46,9 @@ def ops() -> list[ToolOp]:
             tool_id="product",
             kind="read",
             description="Provider sign-ups, onboarding step, days since last edit, subscription status.",
-            parameters=_obj({"status": _str_param("Optional subscription status.", enum=["trial", "active", "past_due", "cancelled"])}),
+            parameters=_obj({"status": _str_param("Status.", enum=["trial", "active", "past_due", "cancelled"])}),
             run=board_product.op_provider_pipeline,
             summarize=_summ("Read provider pipeline"),
         ),
-        ToolOp(
-            name="product_flag_listing",
-            tool_id="product",
-            kind="write",
-            description="Flag a listing for the founder to review. Does not change the catalog.",
-            parameters=_obj(
-                {
-                    "listingId": _str_param("Listing or activity id.", max_len=64),
-                    "reason": REASON_PARAM,
-                },
-                ["listingId", "reason"],
-            ),
-            run=board_product.op_flag_listing,
-            summarize=_summ("Flag listing {listingId}"),
-        ),
+        *board_listings.flag_ops(),
     ]

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+import board_actions
 import board_aws
 import board_finance
 import board_github
@@ -32,6 +33,18 @@ MAX_DECISIONS = 15
 MAX_APPROVALS = 10
 MAX_MINUTES_CHARS = 6000
 MAX_REPO_CHARS = 24000
+
+
+def brief_for_owner(doc: dict[str, Any]) -> dict[str, Any]:
+    """Say how much of a saved brief the context pack will actually render."""
+    text = str((doc or {}).get("markdown") or "")
+    omitted = max(0, len(text) - MAX_BRIEF_CHARS)
+    out = {**doc, "renderedChars": min(len(text), MAX_BRIEF_CHARS), "omittedChars": omitted}
+    if omitted:
+        out["warning"] = (
+            f"The board reads the first {MAX_BRIEF_CHARS:,} characters. {omitted:,} characters at the end are left out."
+        )
+    return out
 
 
 def _cap(text: str, limit: int) -> str:
@@ -193,6 +206,8 @@ def _action_summary(a: dict[str, Any]) -> dict[str, Any]:
         "dueAt": a.get("dueAt"),
         "note": _cap(str(a.get("note") or ""), 400),
         "createdAt": a.get("createdAt"),
+        "updatedAt": a.get("updatedAt"),
+        "statusChangedAt": a.get("statusChangedAt"),
     }
 
 
@@ -256,7 +271,8 @@ def render_context_pack(pack: dict[str, Any]) -> str:
         parts.append("--- Recently completed or dismissed actions ---")
         for a in closed:
             note = f" Founder note: {a['note']}" if a.get("note") else ""
-            parts.append(f"- [{a.get('status')}] ({a.get('persona')}) {a.get('title')}.{note}")
+            again = " Do not open this again; it was dismissed." if board_actions.dismissed_recently(a) else ""
+            parts.append(f"- [{a.get('status')}] ({a.get('persona')}) {a.get('title')}.{note}{again}")
 
     last = pack.get("lastMinutes")
     parts.append("")

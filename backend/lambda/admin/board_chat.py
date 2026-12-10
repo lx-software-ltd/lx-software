@@ -30,20 +30,21 @@ from contract_constants import (
     BOARD_MAX_TOPIC_LEN,
 )
 from http_common import _audit, _json_response, _log_event, _parse_json_body, _request_id, _utc_iso_z
-from openrouter_client import OpenRouterError
-from openrouter_message import is_status_chatter, visible_chat_text
+from openrouter_client import OpenRouterError, add_usage
+from openrouter_message import assistant_fields, is_status_chatter, visible_chat_text
 from runtime import logger
 from timeutil import utc_now
 
 THREAD_PAGE_SIZE = 100
 STATUS_CHATTER_REPLY = "I didn't produce an answer. Please send that again."
+_ANSWER_NUDGE = "Reply with the answer only. Do not include your reasoning."
 _SUGGEST_MEETING_RE = re.compile(r"^\s*SUGGEST_MEETING:\s*(\{.*\})\s*$", re.MULTILINE)
 
 CHAIR_CHAT_INSTRUCTIONS = (
     "You chair the board. If the founder asks you to convene, schedule or run a "
     "meeting (or you judge one is clearly needed), end your reply with exactly one "
-    "line of the form SUGGEST_MEETING: {\"mode\": \"standup\" | \"deepDive\", "
-    "\"topic\": \"<short topic>\"} — the admin UI turns it into a button. Never "
+    'line of the form SUGGEST_MEETING: {"mode": "standup" | "deepDive", '
+    '"topic": "<short topic>"} — the admin UI turns it into a button. Never '
     "claim a meeting has been started; only the founder can start one."
 )
 
@@ -51,6 +52,7 @@ CHAIR_CHAT_INSTRUCTIONS = (
 # ---------------------------------------------------------------------------
 # HTTP handlers
 # ---------------------------------------------------------------------------
+
 
 def handle_thread_get(persona_id: str) -> dict[str, Any]:
     table = board_store.records_table()
@@ -187,6 +189,7 @@ def _iso_to_dt(value: Any) -> datetime | None:
 # Worker
 # ---------------------------------------------------------------------------
 
+
 def run_chat_worker(payload: dict[str, Any]) -> None:
     job_id = str(payload.get("jobId") or "").strip()
     persona_id = str(payload.get("personaId") or "").strip()
@@ -234,6 +237,41 @@ def _fail_job(table: Any, job: dict[str, Any], message: str) -> None:
         table,
         {**job, "status": "failed", "errorMessage": message[:500], "updatedAt": board_store.now_iso()},
     )
+
+
+def _reasoning_only(result: Any) -> bool:
+    raw = getattr(getattr(result, "completion", None), "raw", None)
+    if not isinstance(raw, dict):
+        return False
+    content, reasoning = assistant_fields(raw)
+    return not content and bool(reasoning)
+
+
+def _drop_reasoning_trace(
+    table: Any, settings: dict[str, Any], messages: list[dict[str, Any]], result: Any
+) -> tuple[str, Any]:
+    """Ask once when the reply is the model's deliberation, then drop the trace."""
+    if not _reasoning_only(result):
+        return result.text, result.usage
+    nudged = [*messages, {"role": "user", "content": _ANSWER_NUDGE}]
+    try:
+        completion = board_budget.board_completion(
+            table=table,
+            messages=nudged,
+            model=result.model,
+            timeout=BOARD_CHAT_OPENROUTER_TIMEOUT_SECONDS,
+            json_mode=False,
+            temperature=0.5,
+            max_tokens=1200,
+            tag="board_chat_reply_retry",
+            settings=settings,
+            think=False,
+        )
+    except OpenRouterError:
+        return "", result.usage
+    usage = add_usage(result.usage, completion.usage)
+    content, _reasoning = assistant_fields(completion.raw)
+    return content, usage
 
 
 def generate_reply(
@@ -289,9 +327,7 @@ def generate_reply(
         except Exception:
             logging.getLogger(__name__).debug("suppressed", exc_info=True)
     if not history or history[-1].get("role") != "user":
-        messages.append(
-            {"role": "user", "content": "(The founder is waiting for your reply to the thread above.)"}
-        )
+        messages.append({"role": "user", "content": "(The founder is waiting for your reply to the thread above.)"})
 
     ctx = ToolContext(
         table=table,
@@ -313,7 +349,8 @@ def generate_reply(
         max_seconds=BOARD_CHAT_TOOL_LOOP_MAX_SECONDS,
         on_progress=on_progress,
     )
-    text, suggested = extract_suggested_meeting(result.text)
+    answer, usage = _drop_reasoning_trace(table, settings, messages, result)
+    text, suggested = extract_suggested_meeting(answer)
     text = present_assistant_text(text)
     extra: dict[str, Any] = {
         "model": result.model,
@@ -329,7 +366,7 @@ def generate_reply(
         persona_id,
         role="assistant",
         text=text.strip() or "(empty reply)",
-        usage=result.usage,
+        usage=usage,
         extra=extra,
     )
 

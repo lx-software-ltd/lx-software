@@ -253,7 +253,12 @@ END
 $$;
 
 GRANT USAGE ON SCHEMA public TO board_api;
-GRANT SELECT ON v_board_catalog_health, v_board_organisations, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;
+-- Activity ids the board may flag. board_api cannot read activities itself.
+CREATE OR REPLACE VIEW v_board_activities AS
+SELECT a.id::text AS activity_id
+FROM activities a;
+
+GRANT SELECT ON v_board_catalog_health, v_board_organisations, v_board_activities, v_funnel_daily, v_provider_pipeline, v_catalog_provider_counts TO board_api;
 GRANT SELECT ON listing_plans, listing_subscriptions, invoices, payments TO board_api;
 GRANT INSERT, UPDATE ON invoices, payments, listing_plans TO board_api;
 GRANT UPDATE (status) ON listing_subscriptions TO board_api;

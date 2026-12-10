@@ -65,7 +65,9 @@ after an edit.
   quoted verbatim in every prompt; members reconcile their own statements
   with it.
 - **Company brief** — owner-written Markdown (≤ 32 KB): current state,
-  targets, constraints, what "live" and "profitable" mean.
+  targets, constraints, what "live" and "profitable" mean. The pack renders
+  the first 12,000 characters. A longer brief is still saved, and the save
+  response plus the brief editor say how much the board will not see.
 - **Owner updates** — free-text "since last meeting" notes (`updates`).
 
 ### 2.3 Context pack
@@ -128,12 +130,17 @@ next. The SPA polls the meeting row.
   unsupported. On these JSON calls a prose trace is dropped; a fenced JSON
   object is kept. Stand-up minutes stay at 2200 with reasoning off. Agendas,
   positions, rebuttals and manager reviews stay off too. The shared reply
-  reader is unchanged, so chat and the statement parser still see a reasoning
-  field when the content is empty.
+  reader is unchanged, so the statement parser still sees a reasoning field
+  when the content is empty. Chat does not: a reply whose content is empty
+  and whose reasoning is not is dropped, and the member is asked once for
+  the answer. A second trace is stored as an empty reply.
 - `prepare` builds the context pack (0 LLM calls). `agenda` is one chair
   call (`{items: [{title, question, whyNow}]}`). `positions` runs every
   active member in parallel (`maxParallelPersonaCalls`), each answering
-  every item from their mandate and able to call tools. `challenge` lets
+  every item from their mandate and able to call tools. A position reply
+  may be a JSON array or an object whose list is named `positions`. A reply
+  that still does not parse is asked once, then stored as "No position."
+  The raw text is not kept. `challenge` lets
   the chair list disagreements and each member rebut once. `synthesis` is
   one chair call in strict JSON mode producing the minutes; `persist`
   creates actions, appends the decision log, records usage.
@@ -144,7 +151,10 @@ next. The SPA polls the meeting row.
   optional `boundarySuggestions[]`. Unknown fields are dropped, lengths
   capped, `assignee` kept only for a persona or an **active** seat id.
 - Open actions are deduplicated on the next meeting by title similarity;
-  the chair sees which are open, done or dismissed.
+  the chair sees which are open, done or dismissed. A new action whose
+  normalised title matches one done or dismissed in the last 14 days is
+  dropped. A dismissed action in that window tells the next pack not to
+  open it again.
 - A `stuck` threshold (`meetingStuckSeconds`) fails a meeting whose phase
   stops advancing. Cancel marks the row; the next phase exits early.
 - Scheduled stand-ups at 06:00 and 18:00 HKT
@@ -362,7 +372,7 @@ snapshot of its `defaults`.
 | `research` | `board_research.py` | Brave Search or OpenRouter `:online`, cached 24 h | — | Secret `…-search-api-key` |
 | `aws` | `board_aws.py` | Cost Explorer by `Project` tag, CloudWatch alarms, Lambda health, Health events | budget-alert proposal | Alarm prefix `SiutindeiBoardAwsStackPrefix`; functions `SiutindeiBoardAwsLambdaNames` |
 | `security` | `board_security.py`, `board_dmarc.py` | GitHub alerts, Security Hub, Access Analyzer, Cognito MFA, DMARC aggregate summary | remediation issue proposal | Daily check is deterministic; see §6.1 |
-| `product` | `board_product.py`, `board_data_api.py` | `v_board_catalog_health`, `v_board_organisations`, `v_catalog_provider_counts`, `v_funnel_daily`, `v_provider_pipeline` views only | flag listing | RDS Data API on the siutindei Aurora cluster; see 6.3 |
+| `product` | `board_product.py`, `board_data_api.py` | `v_board_catalog_health`, `v_board_organisations`, `v_board_activities`, `v_catalog_provider_counts`, `v_funnel_daily`, `v_provider_pipeline` views only | flag listing (unknown activity ids are refused before an approval) | RDS Data API on the siutindei Aurora cluster; see 6.3 |
 | `finance` | `board_finance.py`, `board_receivables.py`, `board_invoice_pdf.py` | subscriptions, invoices, aging, cash snapshot | draft / send invoice, reminder, match or record payment, price-change proposal | See 6.3. The board never initiates a bank payment. |
 | `meta` | `board_meta.py`, `board_meta_media.py` | Page / Instagram insights, recent Instagram posts and stories, comments, DMs, WhatsApp threads, ad spend, templates | post, story, reply, WhatsApp reply, ad set, boost, lead relay | See 6.2 |
 | `stores` | `board_stores.py` | App Store Connect + Play metrics, crashes, ratings, reviews (cached 20 h) | reply to review (CMO may `act`), release-notes draft (always Approval) | Secrets `…-app-store-connect-key` (ES256 JWT signed in Lambda), `…-google-play-sa` |
@@ -515,8 +525,8 @@ Listing plans, subscriptions, invoices and payments live in the
 **siutindei** Aurora database (`scripts/siutindei/receivables.sql`:
 tables `listing_plans`, `listing_subscriptions`, `invoices`, `payments`,
 `listing_events_daily`; views `v_board_catalog_health`,
-`v_board_organisations`, `v_catalog_provider_counts`, `v_funnel_daily`,
-`v_provider_pipeline`
+`v_board_organisations`, `v_board_activities`, `v_catalog_provider_counts`,
+`v_funnel_daily`, `v_provider_pipeline`
 written against the live siutindei Alembic schema). The product's own
 `v_catalog_health` (Alembic 0032+, approved organisations only, integer
 `has_*` counts) is not touched: `CREATE OR REPLACE VIEW` cannot change a
@@ -1522,7 +1532,11 @@ change between the read and the delete is refused. An ops-only key is
 refused. Idea, drafted, creative, scheduled and failed rows stay. Monday 09:00 HKT (`…-board-content-readout`) a
 `growth-specialist` task pulls post insights and `web_sessions` by
 campaign, writes `performance` per item and may `meta_boost_post` within
-caps. The readout is skipped when none of the newest published rows was
+caps. Facebook post insights request `post_media_view`. Instagram feed
+and reels request `views`, `reach`, and `saved`; a story omits `saved`
+because that metric rejects the whole call. A failed read is the
+`content:insights` configuration gap and is not scored as zero reach, so
+it is not chosen as the week's best post. The readout is skipped when none of the newest published rows was
 published in the last 7 days. A published week with Meta and GA4 unconfigured still notes
 the `content-readout` gap and does not open a task. **Content** section. `AdminApiFn` memory is 1536 MB and
 `requirements.txt` pins Pillow (Docker arm64 bundling). An x86-64

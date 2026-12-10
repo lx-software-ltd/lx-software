@@ -24,6 +24,24 @@ class OpenRouterError(RuntimeError):
         self.body = body
 
 
+def assistant_fields(payload: dict[str, Any]) -> tuple[str, str]:
+    """Return ``(content, reasoning)`` without substituting one for the other."""
+    choices = payload.get("choices") if isinstance(payload, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return "", ""
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        return "", ""
+    content = _content_to_text(message.get("content")).strip()
+    reasoning = ""
+    for key in ("reasoning", "reasoning_content"):
+        extra = _content_to_text(message.get(key)).strip()
+        if extra:
+            reasoning = extra
+            break
+    return content, reasoning
+
+
 def extract_message_text(payload: dict[str, Any]) -> str:
     choices = payload.get("choices")
     if not isinstance(choices, list) or not choices:

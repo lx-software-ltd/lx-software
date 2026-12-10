@@ -27,8 +27,7 @@ OVERRIDABLE_FIELDS = CHARTER_FIELDS + ("displayName",)
 COMPANY_NAME = "LX Software"
 PRODUCT_NAME = "Siu Tin Dei"
 PRODUCT_ONE_LINER = (
-    "an app for searching and booking activities for children across Hong Kong "
-    "and beyond (repository github.com/lx-software-ltd/siutindei)"
+    "a free directory of children's activities in Hong Kong, published as a website with no app and no booking"
 )
 BOOKS_OF_RECORD = (
     "Books of record: this board is Siu Tin Dei. LX Software does not use QuickBooks, "
@@ -162,6 +161,13 @@ def profile_hash(profile: dict[str, Any]) -> str:
 
 def roster_hashes(roster: list[dict[str, Any]]) -> dict[str, str]:
     return {str(p["id"]): str(p.get("profileHash") or profile_hash(p)) for p in roster}
+
+
+def brief_for_owner(doc: dict[str, Any]) -> dict[str, Any]:
+    """How much of a saved brief the context pack renders. Routes already import this module."""
+    import board_context
+
+    return board_context.brief_for_owner(doc)
 
 
 def common_preamble(charter: dict[str, Any]) -> str:

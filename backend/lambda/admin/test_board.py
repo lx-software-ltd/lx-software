@@ -681,6 +681,8 @@ class TestPersonas(unittest.TestCase):
         self.assertIn("web_sessions", prompt)
         self.assertIn("QuickBooks", prompt)
         self.assertIn("GA4 console", prompt)
+        self.assertIn("a free directory of children's activities in Hong Kong", prompt)
+        self.assertIn("no app and no booking", prompt)
 
     def test_context_pack_receivables_name_the_product_database(self) -> None:
         import board_context
@@ -734,7 +736,9 @@ class TestBoardRoutes(BoardTestCase):
 
     def test_member_put_and_reset(self) -> None:
         status, body = self.call(
-            "/v1/admin/siutindei/board/members/cto", "PUT", {"mandate": "Own the Flutter release.", "displayName": "Ada"}
+            "/v1/admin/siutindei/board/members/cto",
+            "PUT",
+            {"mandate": "Own the Flutter release.", "displayName": "Ada"},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["member"]["mandate"], "Own the Flutter release.")
@@ -759,8 +763,12 @@ class TestBoardRoutes(BoardTestCase):
         self.assertEqual(body["charter"]["vision"], "V")
         status, body = self.call("/v1/admin/siutindei/board/brief", "PUT", {"markdown": "# Brief\nWe are pre-launch."})
         self.assertEqual(status, 200)
+        self.assertEqual(body["brief"]["omittedChars"], 0)
+        self.assertNotIn("warning", body["brief"])
         status, body = self.call(
-            "/v1/admin/siutindei/board/settings", "PUT", {"schedule": {"eveningEnabled": True}, "shareFinanceSummary": True}
+            "/v1/admin/siutindei/board/settings",
+            "PUT",
+            {"schedule": {"eveningEnabled": True}, "shareFinanceSummary": True},
         )
         self.assertEqual(status, 200)
         self.assertTrue(body["settings"]["schedule"]["eveningEnabled"])
@@ -768,6 +776,18 @@ class TestBoardRoutes(BoardTestCase):
         self.assertEqual(overview["charter"]["mission"], "M")
         self.assertIn("pre-launch", overview["brief"]["markdown"])
         self.assertTrue(overview["settings"]["shareFinanceSummary"])
+
+    def test_a_long_brief_is_saved_in_full_and_warns(self) -> None:
+        markdown = ("Directory. " * 2000) + "NEWEST DIRECTIVE"
+        status, body = self.call("/v1/admin/siutindei/board/brief", "PUT", {"markdown": markdown})
+        self.assertEqual(status, 200)
+        self.assertGreater(body["brief"]["omittedChars"], 0)
+        self.assertIn("The board reads the first 12,000 characters.", body["brief"]["warning"])
+        self.assertIn("left out", body["brief"]["warning"])
+        self.assertEqual(body["brief"]["markdown"], markdown.strip())
+        _, overview = self.call("/v1/admin/siutindei/board")
+        self.assertTrue(overview["brief"]["markdown"].endswith("NEWEST DIRECTIVE"))
+        self.assertNotIn("warning", overview["brief"])
 
     def test_updates_post_and_list(self) -> None:
         status, _ = self.call("/v1/admin/siutindei/board/updates", "POST", {"text": "Signed two providers."})
@@ -952,6 +972,76 @@ class TestChat(BoardTestCase):
         self.assertEqual(sent, [])
         _, job = self.call(f"/v1/admin/siutindei/board/chat/cio/jobs/{body['jobId']}")
         self.assertEqual(job["message"]["text"], "Focus on providers first.")
+
+    def test_a_reasoning_trace_is_dropped_and_asked_again(self) -> None:
+        real = self.openrouter
+        state = {"n": 0}
+
+        def call(req, timeout=None):
+            if not getattr(req, "data", None):
+                return real(req, timeout)
+            body = json.loads(req.data.decode("utf-8"))
+            user = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+            if "directory page" not in user and "answer only" not in user:
+                return real(req, timeout)
+            self.openrouter.requests.append(body)
+            state["n"] += 1
+            if state["n"] == 1:
+                payload = {
+                    "model": "test/model",
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "reasoning": "weighing the split for a long time",
+                            }
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20, "cost": 0.01},
+                }
+                return _FakeResp(json.dumps(payload).encode("utf-8"))
+            return _FakeResp(_completion("Ship the directory page."))
+
+        with patch("openrouter_client.urlrequest.urlopen", call):
+            status, body = self.call(
+                "/v1/admin/siutindei/board/chat/ceo", "POST", {"text": "What should the directory page say?"}
+            )
+        self.assertEqual(status, 202)
+        _, job = self.call(f"/v1/admin/siutindei/board/chat/ceo/jobs/{body['jobId']}")
+        self.assertEqual(job["message"]["text"], "Ship the directory page.")
+        self.assertNotIn("weighing the split", job["message"]["text"])
+        self.assertGreaterEqual(state["n"], 2)
+        retry = self.openrouter.requests[-1]
+        last_user = next(m["content"] for m in reversed(retry["messages"]) if m["role"] == "user")
+        self.assertIn("reasoning", last_user)
+        self.assertNotIn("weighing the split", last_user)
+
+    def test_a_second_reasoning_trace_is_stored_as_empty(self) -> None:
+        real = self.openrouter
+
+        def call(req, timeout=None):
+            if not getattr(req, "data", None):
+                return real(req, timeout)
+            body = json.loads(req.data.decode("utf-8"))
+            user = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+            if "still thinking" not in user and "answer only" not in user:
+                return real(req, timeout)
+            payload = {
+                "model": "test/model",
+                "choices": [
+                    {"message": {"role": "assistant", "content": "", "reasoning": "private deliberation trace"}}
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20, "cost": 0.01},
+            }
+            return _FakeResp(json.dumps(payload).encode("utf-8"))
+
+        with patch("openrouter_client.urlrequest.urlopen", call):
+            status, body = self.call("/v1/admin/siutindei/board/chat/cfo", "POST", {"text": "still thinking out loud"})
+        self.assertEqual(status, 202)
+        _, job = self.call(f"/v1/admin/siutindei/board/chat/cfo/jobs/{body['jobId']}")
+        self.assertEqual(job["message"]["text"], "(empty reply)")
+        self.assertNotIn("private deliberation", job["message"]["text"])
 
 
 class TestStatusChatter(unittest.TestCase):
@@ -1157,6 +1247,73 @@ class TestMeetings(BoardTestCase):
         self.assertEqual(len(second["actions"]), 5)
         self.assertEqual(len(second["actions"][0]["reaffirmedByMeetingIds"]), 1)
 
+    def test_a_dismissed_action_is_not_opened_again(self) -> None:
+        self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        _, first = self.call("/v1/admin/siutindei/board/actions", query="status=open")
+        target = next(a for a in first["actions"] if a["title"] == "Pick the beta launch date")
+        self.call(f"/v1/admin/siutindei/board/actions/{target['actionId']}", "PUT", {"status": "dismissed"})
+        status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["createdActionIds"], [])
+        self.assertEqual(len(meeting["meeting"]["reaffirmedActionIds"]), 4)
+        import board_context
+
+        roster = board_personas.effective_roster(board_store.load_member_overrides(self.table))
+        pack = board_context.build_context_pack(self.table, board_store.load_settings(self.table), roster=roster)
+        self.assertIn("Do not open this again; it was dismissed.", pack["text"])
+        self.assertIn("Pick the beta launch date", pack["text"])
+
+    def test_array_positions_are_kept_and_garbage_is_not_stored(self) -> None:
+        real = self.openrouter
+
+        def call(req, timeout=None):
+            if not getattr(req, "data", None):
+                return real(req, timeout)
+            body = json.loads(req.data.decode("utf-8"))
+            user = next((m["content"] for m in reversed(body["messages"]) if m["role"] == "user"), "")
+            system = body["messages"][0]["content"]
+            if "For EACH agenda item" not in user and "could not be read as positions" not in user:
+                return real(req, timeout)
+            if "(CMO)" in system:
+                return _FakeResp(
+                    _completion(
+                        [
+                            {
+                                "agendaIndex": 1,
+                                "position": "Publish the directory page.",
+                                "risks": [],
+                                "proposedActions": [
+                                    {
+                                        "title": "Publish the directory page",
+                                        "detail": "Ship the page.",
+                                        "priority": "now",
+                                        "effort": "S",
+                                    }
+                                ],
+                            }
+                        ]
+                    )
+                )
+            if "(CFO)" in system:
+                return _FakeResp(_completion("NOT JSON {{{ garbage-token-xyz"))
+            return real(req, timeout)
+
+        with patch("openrouter_client.urlrequest.urlopen", call):
+            status, body = self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
+        self.assertEqual(status, 202)
+        _, meeting = self.call(f"/v1/admin/siutindei/board/meetings/{body['meetingId']}")
+        self.assertEqual(meeting["meeting"]["status"], "succeeded")
+        positions = [t for t in meeting["turns"] if t["phase"] == "positions"]
+        cmo = next(t for t in positions if t["personaId"] == "cmo")
+        cfo = next(t for t in positions if t["personaId"] == "cfo")
+        self.assertIn("Publish the directory page", cmo["text"])
+        self.assertNotIn("[", cmo["text"][:1])
+        self.assertEqual(cmo["data"]["items"][0]["proposedActions"][0]["title"], "Publish the directory page")
+        self.assertIn("No position.", cfo["text"])
+        self.assertNotIn("garbage-token-xyz", cfo["text"])
+        self.assertNotIn("garbage-token-xyz", json.dumps(cfo["data"]))
+
     def test_action_status_and_note_update(self) -> None:
         self.call("/v1/admin/siutindei/board/meetings", "POST", {"mode": "standup"})
         _, body = self.call("/v1/admin/siutindei/board/actions")
@@ -1361,6 +1518,35 @@ class TestNormalizers(unittest.TestCase):
         self.assertEqual(parsed, {"a": 1})
         with self.assertRaises(openrouter_client.OpenRouterError):
             openrouter_client.parse_json_object_text("no json here")
+        with self.assertRaises(openrouter_client.OpenRouterError):
+            openrouter_client.parse_json_object_text('[{"agendaIndex": 1, "position": "Ship it."}]')
+
+    def test_position_parser_accepts_an_array_and_a_positions_key(self) -> None:
+        import board_meeting_positions
+
+        array = board_meeting_positions.settle(
+            '[{"agendaIndex": 1, "position": "Ship it.", "proposedActions": [{"title": "Publish the page"}]}]',
+            agenda_len=1,
+        )
+        self.assertEqual(array["items"][0]["position"], "Ship it.")
+        self.assertEqual(array["items"][0]["proposedActions"][0]["title"], "Publish the page")
+        named = board_meeting_positions.settle(
+            '{"positions": [{"agendaIndex": 1, "position": "Wait."}]}',
+            agenda_len=1,
+        )
+        self.assertEqual(named["items"][0]["position"], "Wait.")
+        empty = board_meeting_positions.settle('{"items": []}', agenda_len=2)
+        self.assertEqual(empty["items"], [])
+
+        def again(error: str) -> str:
+            self.assertNotIn("garbage-token-xyz", error)
+            return '{"items": [{"agendaIndex": 1, "position": "Recovered."}]}'
+
+        recovered = board_meeting_positions.settle("NOT JSON {{{ garbage-token-xyz", agenda_len=1, again=again)
+        self.assertEqual(recovered["items"][0]["position"], "Recovered.")
+        none = board_meeting_positions.settle("still no", agenda_len=2, again=lambda _error: "nope")
+        self.assertEqual([item["position"] for item in none["items"]], ["No position.", "No position."])
+        self.assertNotIn("still no", json.dumps(none))
 
     def test_parse_json_object_text_drops_think_blocks(self) -> None:
         parsed = openrouter_client.parse_json_object_text(

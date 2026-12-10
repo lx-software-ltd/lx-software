@@ -6,11 +6,12 @@ import * as board from "./board";
 import * as messages from "./messages";
 import * as calendar from "./calendar";
 import * as content from "./content";
+import * as companyBrief from "./companyBrief";
 import * as social from "./social";
 import * as linkedin from "./linkedin";
 import * as resume from "./resume";
 
-const modules = { admin, finance, banking, board, calendar, content, linkedin, resume, messages, social };
+const modules = { admin, finance, banking, board, calendar, content, companyBrief, linkedin, resume, messages, social };
 
 export const mockRoutes: readonly MockRoute[] = [
   {
@@ -120,6 +121,10 @@ export const mockRoutes: readonly MockRoute[] = [
   {
     pattern: /.*/,
     handler: modules.messages.handleMessages,
+  },
+  {
+    pattern: /^\/v1\/admin\/siutindei\/board(\/brief)?$/,
+    handler: modules.companyBrief.handleCompanyBrief,
   },
   {
     pattern: /.*/,

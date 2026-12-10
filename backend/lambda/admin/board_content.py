@@ -83,14 +83,38 @@ def presigned_url(key: str, expires: int = 3600) -> str:
 
 def public_row(doc: dict[str, Any]) -> dict[str, Any]:
     keys = (
-        "contentId", "status", "channel", "pillar", "slotAt", "copyEn", "copyZh", "hashtags", "template",
-        "fields", "slides", "linkPath", "linkWithUtm", "creativeKeys", "holdId", "platformPostId", "captionHash",
-        "performance", "deletedPostId", "deletedAt", "createdAt", "updatedAt", "approvalId", "approvedAt", "lastError",
+        "contentId",
+        "status",
+        "channel",
+        "pillar",
+        "slotAt",
+        "copyEn",
+        "copyZh",
+        "hashtags",
+        "template",
+        "fields",
+        "slides",
+        "linkPath",
+        "linkWithUtm",
+        "creativeKeys",
+        "holdId",
+        "platformPostId",
+        "captionHash",
+        "performance",
+        "deletedPostId",
+        "deletedAt",
+        "createdAt",
+        "updatedAt",
+        "approvalId",
+        "approvedAt",
+        "lastError",
     )
     return {k: doc.get(k) for k in keys}
 
 
-def list_for_api(table: Any, *, status: str | None = None, start: str = "", end: str = "", limit: int = 200) -> list[dict[str, Any]]:
+def list_for_api(
+    table: Any, *, status: str | None = None, start: str = "", end: str = "", limit: int = 200
+) -> list[dict[str, Any]]:
     if status and status not in BOARD_STAFF_CONTENT_STATUSES:
         raise ContentError(f"unknown status {status}")
     rows = board_store.list_content(table, status, limit=max(limit, 400))
@@ -236,10 +260,7 @@ def stage_items(task_id: str, items: list[dict[str, Any]]) -> dict[str, Any]:
         staged_items_key(task_id),
         json.dumps({"items": existing}, ensure_ascii=False).encode("utf-8"),
     )
-    slots = [
-        {"slotAt": str(item.get("slotAt") or ""), "channel": str(item.get("channel") or "")}
-        for item in existing
-    ]
+    slots = [{"slotAt": str(item.get("slotAt") or ""), "channel": str(item.get("channel") or "")} for item in existing]
     return {"ok": True, "staged": len(existing), "added": added, "slots": slots}
 
 
@@ -256,11 +277,7 @@ def op_stage_items(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
             continue
         if not str(item.get("slotAt") or "").strip() or not str(item.get("channel") or "").strip():
             continue
-        cleaned_item = {
-            key: value
-            for key, value in item.items()
-            if key != "fields" and value not in (None, "")
-        }
+        cleaned_item = {key: value for key, value in item.items() if key != "fields" and value not in (None, "")}
         fields = coerce_fields(item.get("fields"))
         if fields:
             cleaned_item["fields"] = fields
@@ -428,12 +445,16 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
     # A carousel posts every slide. Any other item posts its first card.
     urls = [presigned_url(key) for key in (keys if board_content_render.is_carousel(doc) else keys[:1])]
     image_url = urls[0] if urls else ""
-    link = append_utm(str(doc.get("linkPath") or ""), channel, str(doc.get("pillar") or "content"), str(doc["contentId"]))
+    link = append_utm(
+        str(doc.get("linkPath") or ""), channel, str(doc.get("pillar") or "content"), str(doc["contentId"])
+    )
     doc["linkWithUtm"] = link
     try:
         if channel == "facebook":
             pid = board_meta.page_id()
-            data = board_meta.graph("POST", f"{pid}/photos", body={"url": image_url, "message": caption + "\n\n" + link})
+            data = board_meta.graph(
+                "POST", f"{pid}/photos", body={"url": image_url, "message": caption + "\n\n" + link}
+            )
             post_id = str(data.get("id") or data.get("post_id") or "")
         elif channel in {"instagram", "instagram_story"}:
             if _ig_count(table) >= BOARD_STAFF_IG_PUBLISHES_PER_DAY:
@@ -444,7 +465,9 @@ def publish(table: Any, settings: dict[str, Any], content_id: str) -> dict[str, 
         else:
             return {"error": f"unsupported publish channel {channel}"}
     except board_meta.MetaError as exc:
-        transient = getattr(exc, "status", None) in {0, None} or any(w in str(exc).lower() for w in ("unreachable", "timeout"))
+        transient = getattr(exc, "status", None) in {0, None} or any(
+            w in str(exc).lower() for w in ("unreachable", "timeout")
+        )
         found = board_ig_publish.recent_duplicate(table, digest) if transient else None
         if found == board_ig_publish.AMBIGUOUS:
             return {"error": board_ig_publish.AMBIGUOUS_ERROR}
@@ -475,7 +498,11 @@ def _save(table: Any, doc: dict[str, Any], **changes: Any) -> dict[str, Any]:
 
 
 def _published_fields(doc: dict[str, Any]) -> dict[str, Any]:
-    return {"status": "published", "platformPostId": doc.get("platformPostId") or "manual", "publishedAt": board_store.now_iso()}
+    return {
+        "status": "published",
+        "platformPostId": doc.get("platformPostId") or "manual",
+        "publishedAt": board_store.now_iso(),
+    }
 
 
 def mark_posted(table: Any, content_id: str) -> dict[str, Any]:
@@ -496,7 +523,9 @@ def delete_post(table: Any, content_id: str) -> dict[str, Any]:
     if doc.get("status") != "published" or not post_id or post_id == "manual":
         raise ContentError("only a post the board published can be deleted")
     if str(doc.get("channel") or "") != "facebook":
-        raise ContentError("Instagram does not allow deleting posts through the API; delete it in the app, then veto this item")
+        raise ContentError(
+            "Instagram does not allow deleting posts through the API; delete it in the app, then veto this item"
+        )
     try:
         board_meta.graph("DELETE", post_id)
     except board_meta.MetaError as exc:
@@ -634,94 +663,17 @@ def weekly_readout(table: Any, settings: dict[str, Any]) -> dict[str, Any] | Non
 
 
 def write_performance(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
-    import board_meta
-    import board_tools
+    import board_content_insights
 
-    ctx = board_tools.ToolContext(
-        table=table,
-        settings=settings,
-        persona_id="cmo",
-        display_name="CMO",
-        kind="task",
-        actor="persona",
-        seat_id="growth-specialist",
-    )
-    try:
-        page = board_meta.op_page_insights(ctx, {})
-    except Exception as exc:
-        page = {"error": str(exc)[:200]}
-        _log_event("warning", tag="board_content_page_insights_failed", error=str(exc)[:200])
-    try:
-        ig = board_meta.op_ig_insights(ctx, {})
-    except Exception as exc:
-        ig = {"error": str(exc)[:200]}
-        _log_event("warning", tag="board_content_ig_insights_failed", error=str(exc)[:200])
-    campaigns: dict[str, Any] = {}
-    try:
-        import board_web
-
-        wanted: set[str] = set()
-        for row in board_store.list_content(table, "published", limit=80):
-            when = None
-            try:
-                if row.get("slotAt"):
-                    when = board_hk.parse_iso(str(row.get("slotAt") or ""))
-            except ValueError:
-                when = None
-            wanted.add(f"{str(row.get('pillar') or 'content')}-{iso_week_label(when)}")
-        sessions = board_web.op_sessions(ctx, {})
-        campaigns = board_web.campaign_sessions(wanted) if wanted else sessions
-    except Exception as exc:
-        campaigns = {"error": str(exc)[:200]}
-        _log_event("warning", tag="board_content_web_sessions_failed", error=str(exc)[:200])
-    updated = 0
-    best: tuple[float, dict[str, Any]] | None = None
-    for row in board_store.list_content(table, "published", limit=80):
-        pid = str(row.get("platformPostId") or "")
-        if not pid or pid == "manual":
-            continue
-        channel = str(row.get("channel") or "")
-        metrics: dict[str, Any] = {}
-        try:
-            if channel == "facebook":
-                data = board_meta.graph("GET", pid, params={"fields": "insights.metric(post_impressions,post_clicks)"})
-                metrics = data.get("insights") or data
-            elif channel.startswith("instagram"):
-                data = board_meta.graph("GET", f"{pid}/insights", params={"metric": "impressions,reach,saved"})
-                metrics = data
-        except Exception as exc:
-            metrics = {"error": str(exc)[:200]}
-        row["performance"] = {"metrics": metrics, "recordedAt": board_store.now_iso()}
-        row["updatedAt"] = row["performance"]["recordedAt"]
-        board_store.put_content(table, row)
-        updated += 1
-        score = 0.0
-        if isinstance(metrics, dict):
-            for key in ("post_impressions", "impressions", "reach"):
-                try:
-                    score = max(score, float(metrics.get(key) or 0))
-                except (TypeError, ValueError):
-                    continue
-        if best is None or score > best[0]:
-            best = (score, row)
-    boost_out: dict[str, Any] | None = None
-    if best and best[1].get("platformPostId") and best[1].get("platformPostId") != "manual":
-        try:
-            outcome = board_tools.execute_call(
-                ctx,
-                board_tools.REGISTRY["meta_boost_post"],
-                {"postId": best[1]["platformPostId"], "reason": "weekly readout best post"},
-            )
-            boost_out = {"status": outcome.status, "result": outcome.result}
-        except Exception as exc:
-            boost_out = {"error": str(exc)[:200]}
-    return {"page": page, "ig": ig, "web": campaigns, "updated": updated, "boost": boost_out}
+    return board_content_insights.write_performance(table, settings)
 
 
 def on_readout_delivered(table: Any, settings: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
     perf = write_performance(table, settings)
     text = board_staff.read_deliverable(task) or ""
-    board_store.put_cache(table, "content:readout", {"taskId": task.get("taskId"), "text": text[:8000], **perf}, ttl_seconds=21 * 86400)
+    board_store.put_cache(
+        table, "content:readout", {"taskId": task.get("taskId"), "text": text[:8000], **perf}, ttl_seconds=21 * 86400
+    )
     return perf
 
 
@@ -745,7 +697,9 @@ def handle_readout(event: dict[str, Any] | None = None) -> dict[str, Any]:
 
 def op_list(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     try:
-        rows = list_for_api(ctx.table, status=str(args.get("status") or "") or None, limit=min(int(args.get("limit") or 40), 80))
+        rows = list_for_api(
+            ctx.table, status=str(args.get("status") or "") or None, limit=min(int(args.get("limit") or 40), 80)
+        )
     except ContentError as exc:
         return {"error": str(exc)}
     return {"items": rows}

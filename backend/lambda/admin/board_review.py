@@ -53,10 +53,12 @@ SECTION_LABELS = {
     "promotion": "Production promotion",
 }
 
+
 def _hkt_day_bounds(date_hkt: str) -> tuple[str, str]:
     start = datetime.fromisoformat(f"{date_hkt}T00:00:00").replace(tzinfo=board_hk.HKT)
     end = start + timedelta(days=1)
     return board_hk.to_iso(start), board_hk.to_iso(end)
+
 
 def _yesterday_hkt(date_hkt: str) -> str:
     day = datetime.fromisoformat(f"{date_hkt}T12:00:00").replace(tzinfo=board_hk.HKT)
@@ -296,6 +298,7 @@ def _promotion_section() -> dict[str, Any]:
         return {**preview, "fetchedAt": board_store.now_iso()}
     return {"error": "staging check returned no data", "fetchedAt": board_store.now_iso()}
 
+
 def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, Any]:
     narrative = _narrative(table, date_hkt)
     try:
@@ -338,25 +341,21 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
 
 def _clip(text: Any, limit: int = DIGEST_TEXT_LIMIT) -> str:
     raw = " ".join(str(text or "").split())
-    if len(raw) <= limit:
-        return raw
-    return raw[: limit - 1].rstrip() + "…"
+    window = raw[: limit - 1]
+    stop = max(window.rfind(". "), window.rfind("! "), window.rfind("? "), window.rfind("."))
+    if len(raw) <= limit or stop < limit // 3:
+        return raw if len(raw) <= limit else window.rstrip() + "…"
+    return window[: stop + 1].rstrip()
 
 
 def _preview_blob(value: Any) -> str:
-    if value is None:
-        return ""
     if isinstance(value, str):
         return _clip(value)
-    if isinstance(value, dict):
-        for key in ("summary", "text", "body", "message", "preview"):
-            if value.get(key):
-                return _clip(value.get(key))
-        try:
-            return _clip(json.dumps(value, ensure_ascii=False, default=str))
-        except TypeError:
-            return _clip(str(value))
-    return _clip(str(value))
+    if not isinstance(value, dict):
+        return ""
+    keys = ("summary", "text", "body", "message", "preview")
+    picked = next((value.get(key) for key in keys if value.get(key)), "")
+    return _clip(picked) if picked else ""
 
 
 def _as_list(value: Any) -> list[Any]:
@@ -374,7 +373,7 @@ def _headline_lines(review: dict[str, Any]) -> list[str]:
             f"blocked {tasks.get('blocked') or 0}."
         ),
         f"Holds executed/vetoed {holds.get('executed') or 0}/{holds.get('vetoed') or 0}.",
-        f"Staff spend {spend.get('staffUsd') or 0} / {spend.get('budgetUsd') or 0} USD.",
+        f"Staff spend {float(spend.get('staffUsd') or 0):.2f} / {float(spend.get('budgetUsd') or 0):.2f} USD.",
     ]
     catalog = headline.get("catalog") or {}
     if (
@@ -484,9 +483,7 @@ def _market_lines(review: dict[str, Any]) -> list[str]:
                 lines.append(_clip(change.get("summary") or change.get("url") or "Change", 200))
     brief = market.get("latestBrief")
     if isinstance(brief, dict):
-        lines.append(
-            "Latest brief: " + _clip(brief.get("summary") or brief.get("taskId") or "available", 200)
-        )
+        lines.append("Latest brief: " + _clip(brief.get("summary") or brief.get("taskId") or "available", 200))
     return lines
 
 
@@ -580,8 +577,7 @@ def _engineering_lines(review: dict[str, Any]) -> list[str]:
             if fail:
                 line = f"{line}: {fail}"
             line = (
-                f"{line} (ci-fix {row.get('ciFixRounds') or 0}/"
-                f"{row.get('ciFixMax') or BOARD_CODE_CI_FIX_MAX_ROUNDS})"
+                f"{line} (ci-fix {row.get('ciFixRounds') or 0}/{row.get('ciFixMax') or BOARD_CODE_CI_FIX_MAX_ROUNDS})"
             )
         can = row.get("canRevise")
         if can is False:
@@ -625,7 +621,9 @@ def digest_section_lines(review: dict[str, Any]) -> list[tuple[str, str, list[st
     holds = [_hold_line(row) for row in _as_list(review.get("holdsDue"))[:DIGEST_LIST_LIMIT] if isinstance(row, dict)]
     holds.extend(board_review_expiry.lines(_as_list(review.get("expiringApprovals"))))
     escalations = [
-        _escalation_line(row) for row in _as_list(review.get("escalations"))[:DIGEST_LIST_LIMIT] if isinstance(row, dict)
+        _escalation_line(row)
+        for row in _as_list(review.get("escalations"))[:DIGEST_LIST_LIMIT]
+        if isinstance(row, dict)
     ]
     assisted = [
         _assisted_line(row) for row in _as_list(review.get("assisted"))[:DIGEST_LIST_LIMIT] if isinstance(row, dict)
@@ -637,7 +635,9 @@ def digest_section_lines(review: dict[str, Any]) -> list[tuple[str, str, list[st
         if isinstance(row, dict) and row.get("tripped")
     ]
     suggestions = [
-        _suggestion_line(row) for row in _as_list(review.get("suggestions"))[:DIGEST_LIST_LIMIT] if isinstance(row, dict)
+        _suggestion_line(row)
+        for row in _as_list(review.get("suggestions"))[:DIGEST_LIST_LIMIT]
+        if isinstance(row, dict)
     ]
     return [
         ("headline", SECTION_LABELS["headline"], _headline_lines(review)),
@@ -661,15 +661,15 @@ def render_digest_html(review: dict[str, Any]) -> str:
     for _sid, title, lines in digest_section_lines(review):
         items = "".join(f"<li>{html.escape(line)}</li>" for line in lines)
         blocks.append(
-            "<tr><td style=\"padding:12px 0 4px 0;\">"
-            f"<h2 style=\"font-size:15px;margin:0 0 6px 0;\">{html.escape(title)}</h2>"
-            f"<ul style=\"margin:0;padding-left:18px;\">{items}</ul>"
+            '<tr><td style="padding:12px 0 4px 0;">'
+            f'<h2 style="font-size:15px;margin:0 0 6px 0;">{html.escape(title)}</h2>'
+            f'<ul style="margin:0;padding-left:18px;">{items}</ul>'
             "</td></tr>"
         )
     return (
         '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
         'style="max-width:640px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;">'
-        f"<tr><td style=\"padding:16px 0;\"><h1 style=\"font-size:18px;margin:0;\">Siu Tin Dei daily review {date}</h1></td></tr>"
+        f'<tr><td style="padding:16px 0;"><h1 style="font-size:18px;margin:0;">Siu Tin Dei daily review {date}</h1></td></tr>'
         f"{''.join(blocks)}"
         "</table>"
     )
