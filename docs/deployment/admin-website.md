@@ -316,6 +316,17 @@ metadata (never the statements themselves) and query the admin tables:
         "arn:aws:ses:ap-southeast-1:<ACCOUNT_ID>:identity/siutindei.com",
         "arn:aws:ses:ap-southeast-1:<ACCOUNT_ID>:identity/partners.siutindei.com"
       ]
+    },
+    {
+      "Sid": "ReadPartnerKeySecurityMail",
+      "Effect": "Allow",
+      "Action": [
+        "ses:GetEmailIdentity",
+        "ses:PutEmailIdentityMailFromAttributes"
+      ],
+      "Resource": [
+        "arn:aws:ses:ap-southeast-1:<ACCOUNT_ID>:identity/security@lx-software.com"
+      ]
     }
   ]
 }
@@ -331,6 +342,21 @@ aws iam delete-user-policy --user-name cursor-cloud-agent --policy-name lxsoftwa
 `ReadBoardSesIdentities` lets a Health `AWS_SES_DKIM_PENDING_TO_FAILED` be
 diagnosed; `RetryBoardSesDkim` is only needed for
 `scripts/sync-ses-sending-dns.py --retry` and can be left out.
+`ReadPartnerKeySecurityMail` is the two actions the partner-key MAIL FROM
+sync needs on `security@lx-software.com`: `ses:GetEmailIdentity` and
+`ses:PutEmailIdentityMailFromAttributes`. It is a separate statement so the
+address does not pick up `ses:PutEmailIdentityDkimAttributes`.
+
+```bash
+python3 scripts/grant-partner-key-ses-read.py check
+python3 scripts/grant-partner-key-ses-read.py apply
+```
+
+`check` reads the inline policy and exits 1 when that statement is missing.
+`apply` adds it and leaves every other statement as it is. The caller needs
+`iam:GetUserPolicy` and, for `apply`, `iam:PutUserPolicy` on
+`cursor-cloud-agent`. That user cannot grant itself.
+
 No `s3:GetObject` on the assets bucket, no `dynamodb:Scan`, no KMS
 (AWS-managed keys). CloudWatch Logs read access is a separate policy on the
 user. S3 access logs under `assets-data-bucket/` follow the standard S3 log
