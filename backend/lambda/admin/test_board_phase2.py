@@ -384,4 +384,6 @@ class StaffDefaultTests(BoardTestCase):
         out = board_store.ensure_autonomy_defaults(self.table)
         self.assertEqual(out["boundaries"]["holds"]["catalog_import"], 12)
         self.assertEqual(out["tools"]["matrix"]["staff"]["coo"], "propose")
-        self.assertEqual(board_store._get_state(self.table, "autonomy_defaults")["version"], 2)  # noqa: SLF001
+        stored = board_store._get_state(self.table, "autonomy_defaults")  # noqa: SLF001
+        assert stored is not None
+        self.assertEqual(stored["version"], 2)
