@@ -402,6 +402,8 @@ class TestMailRoutes(MailTestCase):
         self.assertEqual(sent["Destination"]["ToAddresses"], ["owner@example.com"])
         raw = self.ses.last_raw()
         self.assertEqual(raw["Subject"], board_mail.SELFTEST_SUBJECT)
+        self.assertTrue(str(raw["Message-ID"]).endswith("@siutindei.com>"))
+        self.assertTrue(raw["X-Siutindei-Board"])
         self.assertIn("hello@siutindei.com", raw.get_content())
         # A test never lands in the company mail index.
         self.assertEqual(board_store.list_mail_threads(self.table), [])
@@ -455,6 +457,8 @@ class TestMailRoutes(MailTestCase):
         raw = self.ses.last_raw()
         self.assertEqual(raw["From"], "LX Software Security <security@lx-software.com>")
         self.assertEqual(raw["Subject"], "Partner key used")
+        self.assertTrue(str(raw["Message-ID"]).endswith("@lx-software.com>"))
+        self.assertIsNone(raw["X-Siutindei-Board"])
         with self.assertRaises(board_mail.MailError) as caught:
             board_mail.send_plan(
                 self.table,
@@ -467,7 +471,7 @@ class TestMailRoutes(MailTestCase):
                 sent_by="coo",
                 index=False,
             )
-        self.assertIn("sent_by is partner-key", str(caught.exception))
+        self.assertIn("Only partner-key mail may use this mailbox.", str(caught.exception))
         self.assertEqual(len(self.ses.sent), 1)
 
     def test_partner_key_refusal_logs_the_ses_resource(self) -> None:

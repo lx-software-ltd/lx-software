@@ -434,12 +434,18 @@ The send grant sits on the admin Lambda role (`SiutindeiBoardMailSendPolicy`).
 It allows `From` `security@lx-software.com` for any code in that function.
 `send_plan` accepts the address only when `sent_by` is `partner-key`.
 
-SES verifies the address by emailing a link to `security@lx-software.com`.
-The zone MX is iCloud. This repository does not route that mailbox, so the
-mailbox has to exist and someone has to open the link. Until then SES refuses
-the send and the partner request still succeeds. If the address identity
-already exists in SES, CloudFormation create fails and the deploy rolls back.
-A failed send logs `board_mail_send_failed` with the SES resource ARN, then
+Production already sets `SiutindeiBoardMailSendingEnabled` to `true`, so the
+first deploy creates the address identity and SES sends the verification
+message immediately. Create the `security@lx-software.com` mailbox in iCloud
+before that deploy. The zone MX is iCloud, and this repository does not route
+that mailbox. The link in the verification message expires 24 hours after SES
+sends it. If the mailbox does not exist yet, the message bounces. After the
+mailbox exists, resend the verification from the SES identity page, or delete
+the identity and deploy again so SES sends a new link. Until the link is
+opened, SES refuses the send and the partner request still succeeds. If the
+address identity already exists in SES, CloudFormation create fails and the
+deploy rolls back. A failed send logs `board_mail_send_failed` with the SES
+resource ARN, then
 `public_api_notify_failed` with the error cut to 200 characters.
 
 The address identity has no Easy DKIM tokens. SES signs as `amazonses.com`.

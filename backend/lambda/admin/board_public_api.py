@@ -9,6 +9,7 @@ from typing import Any
 from contract_constants import (
     ALL_SCOPES,
     BOARD_KEY,
+    PARTNER_KEY_FROM,
     SCOPE_ASSETS,
     SCOPE_BOARD_DELEGATE,
     SCOPE_BOARD_FULL,
@@ -466,7 +467,7 @@ def notify_key_use(
         board_mail.send_plan(
             table,
             {
-                "fromMailbox": "security@lx-software.com",
+                "fromMailbox": PARTNER_KEY_FROM,
                 "to": [digest_to],
                 "cc": [],
                 "subject": NOTIFY_SUBJECT,

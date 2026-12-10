@@ -37,6 +37,7 @@ export const PARSE_POLL_INITIAL_WAIT_MS = 1000;
 export const PARSE_POLL_BACKOFF_CAP_MS = 5000;
 
 export const ADMIN_WEB_HOSTNAME = "admin.lx-software.com";
+export const PARTNER_KEY_FROM = "security@lx-software.com";
 
 export type BoardPersonaDefault = {
   readonly id: string;

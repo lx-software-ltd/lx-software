@@ -19,6 +19,7 @@ The `Partner key used` mail is sent from `security@lx-software.com` with display
 
 ## Files
 
+- `contracts/admin-domains.json`
 - `backend/lambda/admin/board_mail.py`
 - `backend/lambda/admin/board_public_api.py`
 - `backend/lambda/admin/test_board_mail.py`
@@ -54,4 +55,4 @@ Revert the commit and deploy. CloudFormation deletes `LxSoftwareSecuritySendingI
 
 ## Open questions
 
-SES emails a verification link to `security@lx-software.com`. The zone MX is iCloud, and this repository does not route that mailbox. Sends fail until the link is opened. If that address identity was already created by hand in SES, CloudFormation create fails and the deploy rolls back. MAIL FROM records are published with `scripts/sync-ses-sending-dns.py --domain security@lx-software.com --zone lx-software.com` after confirming `mail.lx-software.com` has no MX or TXT. DKIM is `amazonses.com`. `_dmarc.lx-software.com` is `v=DMARC1; p=none` (checked 2026-12-10), so a DMARC failure is not a reject. A forwarder that rewrites the envelope fails DMARC.
+Create the `security@lx-software.com` mailbox in iCloud before the first deploy. Production has `SiutindeiBoardMailSendingEnabled` set to `true`, so that deploy creates the identity and SES sends the verification message immediately. The link expires 24 hours after it is sent. If the mailbox does not exist, the message bounces; resend it from the SES identity page once the mailbox exists, or delete the identity and deploy again. The zone MX is iCloud, and this repository does not route that mailbox. Sends fail until the link is opened. If that address identity was already created by hand in SES, CloudFormation create fails and the deploy rolls back. This environment has no AWS credentials, so `aws sesv2 list-email-identities` was not run. MAIL FROM on an address identity is what the SES API documents (the MAIL FROM domain must be a subdomain of the identity) and what the template test asserts; it has not been exercised in the live account. MAIL FROM records are published with `scripts/sync-ses-sending-dns.py --domain security@lx-software.com --zone lx-software.com` after confirming `mail.lx-software.com` has no MX or TXT. DKIM is `amazonses.com`. `_dmarc.lx-software.com` is `v=DMARC1; p=none` (checked 2026-12-10), so a DMARC failure is not a reject. A forwarder that rewrites the envelope fails DMARC. The CI display name has not been published: `publish-workflow-failure-mail.py apply` was not run.

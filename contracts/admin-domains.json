@@ -1,3 +1,4 @@
 {
-  "adminWebHostname": "admin.lx-software.com"
+  "adminWebHostname": "admin.lx-software.com",
+  "partnerKeyFrom": "security@lx-software.com"
 }
