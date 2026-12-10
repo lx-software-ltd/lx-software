@@ -5,10 +5,12 @@ import {
   MEETING_MODE_LABELS,
   memberLabel,
   catalogDraft,
+  DEFAULT_BOARD_BOUNDARIES,
   dmarcDraft,
   inboundIgnoreDraft,
   inboundIgnoreText,
   staffDraft,
+  type BoardBoundaries,
   type BoardMeetingMode,
   type BoardMember,
   type BoardOverview,
@@ -34,8 +36,8 @@ function qualifiedPerWeek(settings: BoardSettings): number | "" {
   return typeof raw === "number" && Number.isFinite(raw) ? raw : "";
 }
 
-function withQualifiedPerWeek(current: BoardSettings, value: number | undefined): BoardSettings["boundaries"] {
-  const boundaries = { ...(current.boundaries ?? {}) };
+function withQualifiedPerWeek(current: BoardSettings, value: number | undefined): BoardBoundaries {
+  const boundaries: BoardBoundaries = current.boundaries ?? DEFAULT_BOARD_BOUNDARIES;
   const outreach = { ...(boundaries.outreach ?? {}) };
   const previous = outreach.targets;
   const targets: Record<string, unknown> =
