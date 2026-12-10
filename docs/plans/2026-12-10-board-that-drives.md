@@ -1,7 +1,7 @@
 # Plan: A board that drives Siu Tin Dei
 
-**Status**: Draft
-**Zone**: red (the programme touches `contracts/**`; each work package states its own zone)
+**Status**: Phase 1 is implemented in pull request 813, which is open and not merged. Phases 0, 2, 3 and 4 are not started.
+**Zone**: This document is green. It changes docs only. The programme it describes is not one zone: each work package states its own. Packages that edit `contracts/**` are red. Nothing here is approval to write them.
 
 This is a review of the Executive Board's work so far and a plan to make it
 simpler, quicker and able to set strategy. It is written so that another
@@ -49,8 +49,9 @@ and draft the posts. The clever part of the system is outside the system.
 
 Three numbers summarise it (live read, 10 December 2026, about 13:17 HKT):
 
-- **32 sessions in the 8 days since launch**, against a target of 2,000
-  visitors in 30 days. No stand-up has put this on the agenda.
+- **32 sessions in the 8 days since launch.** The visibility plan's target
+  is 2,000 visitors in 30 days. Sessions and visitors are different counts.
+  No stand-up has put either on the agenda.
 - **0 organiser emails sent, ever.** The drafts were rejected twice for the
   same sentence, then expired.
 - **66% of the board's proposals are rejected** (78 of 118 in 60 days).
@@ -73,7 +74,7 @@ The plan has four moves, in this order:
 | The founder said | What the evidence shows | The fix |
 | --- | --- | --- |
 | Too many hops | One WhatsApp post became 4 tasks, then 4 help approvals. All four were rejected because the founder's agent had already done the checks directly. | 5.5, WP C3 to C5, C8 |
-| Too verbose | The latest stand-up read 1,261,594 prompt tokens to write 10,668. Eight members made the same tool calls and restated the same facts. The daily digest is about 9,000 characters of process. | 5.2 to 5.4, WP C1, C2, D4 |
+| Too verbose | The latest stand-up read 1,261,594 prompt tokens to write 10,668. The meeting record shows eight members restating the same facts. The calls route that day returned only the 50 most recent tool calls, all from 10 December, so this review states no tool-call total. The daily digest is about 9,000 characters of process. | 5.2 to 5.4, WP C1, C2, D4 |
 | Sometimes not useful | 28 stand-ups in a row carried the same headline. "Monitor AWS costs weekly" was opened 18 times. 62% of actions come from finance, technology, information and security seats, for a product whose problem is distribution. | 5.3, 5.6, WP D1 to D3 |
 | Should take decisions | Almost every write ends at the founder. 100 founder calendar items are open against 10 hours a week. | 5.5, section 7 |
 | Should be bold and outspoken | The stand-up closes with three questions to the founder that the board could have answered or decided itself. | 5.7, WP D7 |
@@ -90,7 +91,9 @@ it again, use the GET routes in `backend/lambda/admin/board_routes.py`
 (`overview`, `meetings`, `meetings/{id}`, `actions`, `tasks`, `approvals`,
 `review`, `staff`, `holds`, `ramp`, `lessons`, `progress`, `updates`,
 `content`, `calendar`, `chat/{persona}`, `tools/calls`). Each use of the key
-mails the founder a notice.
+mails the founder a notice. `tools/calls` returned the 50 most recent calls,
+all from 10 December. Meeting-level duplication is taken from the meeting
+record. No tool-call total is stated.
 
 ### 3.2 What works
 
@@ -174,8 +177,11 @@ mails the founder a notice.
 
 **Size**
 
-- 137 `board_*.py` modules, 55,557 lines. 71 test files. 67 console
-  components. 16 console sections.
+- On `main` at this read: 137 `board_*.py` modules, 55,557 lines. Pull
+  request 813 adds `board_meeting_positions.py`, `board_content_insights.py`
+  and `board_listings.py`: 140 modules, 56,033 lines on that branch. Recount
+  before quoting the figure again. 71 test files. 67 console components.
+  16 console sections.
 
 ### 3.4 Three stories about hops
 
@@ -349,10 +355,11 @@ Rows that loosen a rule are founder decisions (section 7). Rows marked
 
 Three rules go with the table:
 
-- **Founder budget.** The board gets 600 founder-minutes a week. Every ask
-  and calendar item carries an estimate. The week's plan must fit. What does
-  not fit is cut by the board and listed, not queued. Today 100 items are
-  queued.
+- **Founder budget.** The recommended cap is 600 founder-minutes a week.
+  The setting starts unset, so nothing is cut until the founder sets it
+  (C9). Every ask and calendar item carries an estimate. Once the cap is
+  set, the week's plan must fit. What does not fit is cut by the board and
+  listed, not queued. Today 100 items are queued.
 - **Group and fix once.** Approvals of one kind are shown as a group. An edit
   or a note on one is offered to the rest.
 - **No silent expiry.** When an ask runs out, the board applies the stated
@@ -407,7 +414,7 @@ checked. Draft text is in appendix B. In short:
 
 | Call | Model | Reasoning |
 | --- | --- | --- |
-| Strategy review, memo draft and final | The strongest reasoning model on the allowlist | On |
+| Strategy review, memo draft and final | The strongest reasoning model the executive-board key accepts | On |
 | Challenge, manager review, lesson check | Mid tier | Low |
 | Chat | Mid tier | Off, answer first |
 | Extraction, formatting, staff steps | Cheap tier, as today | Off |
@@ -438,64 +445,83 @@ These are owner-only writes. The partner key cannot make them.
 | S4 | Members | Override the finance, product, technology, information and security mandates with the directory thesis | Five members stop arguing for a booking app. |
 | S5 | Settings, models | After B1, choose the strongest allowed model for stand-up and deep dive | Better synthesis at once. |
 
-### Phase 1. Fix what is broken (yellow)
+### Phase 1. Fix what is broken
 
-**B1. Positions that fail to parse.**
-Files: `board_meeting.py` (`_phase_positions`, `normalize_positions`).
-`parse_json_object_text` in `openrouter_message.py` raises when the reply is
-a JSON array, and the fallback stores the raw text as the position for item
-1. Accept a top-level array and `{"positions": [...]}`. If parsing still
-fails, ask once more with the error, then record "no position". Never store
-raw JSON as prose. Do not change `parse_json_object_text` for other callers.
-Tests: `test_board.py` meeting tests with an array reply and a broken reply.
-Done when: a stand-up with array replies keeps every proposed action.
+Done in pull request 813 (yellow), which is open and not merged. Merge this
+plan first, then rebase 813: both add a row at the end of `docs/plans/README.md`.
+Two checks stay open and are named under B2 and under Risks.
 
-**B2. Content performance.**
-Files: `board_content.py` near lines 687 to 700. The Graph calls ask for
-`post_impressions` and `impressions`, which Meta has retired, so every
-read-back fails with HTTP 400. Replace them with metrics the current Graph
-version supports; check the Meta documentation before choosing. Record a
-failed read-back as a configuration gap, not as zero.
-Tests: the content tests, with the fake returning 400 for a retired metric.
-Done when: a published post shows reach within a day.
+**B1. Positions that fail to parse.** Done in pull request 813.
+The meeting parser accepts a top-level array and a `positions` list.
+`parse_json_object_text` is unchanged and still rejects an array. A reply
+that still does not parse is asked once, then stored as "No position." The
+raw JSON is never kept as the position. The retry sends the full context
+again, so a stand-up where most positions fail costs more until C1 lands.
+See Risks.
 
-**B3. Digest formatting.**
-Files: `board_review.py` (`_headline_lines`, `_preview_blob`,
-`_escalation_line`). Round money to two places. Remove raw JSON previews. Cut
-text at a sentence. D4 replaces the digest later; this makes it readable
-until then.
+**B2. Content performance.** Code done in pull request 813. The live
+read-back is unverified.
+Facebook post insights request `post_media_view`. Instagram feed requests
+`views`, `reach` and `saved`. An `instagram_story` omits `saved`, because
+requesting it fails the whole call. A failed read is the `content:insights`
+configuration gap and is not scored as zero. These names follow the Graph
+documentation current on 10 December 2026. No live post has been seen to
+report reach. "A published post shows reach within a day" stays open until
+one does.
 
-**B4. The brief is cut without warning.**
-Files: `board_context.py` (`MAX_BRIEF_CHARS = 12000`), the brief route in
-`board_routes.py`, the brief editor in `apps/admin_web/src`. The contract
-lets 32,768 characters be saved and the pack renders the first 12,000. New
-directives are added at the end, so the newest are the ones dropped. Warn on
-save when the brief is longer than the pack renders, and show how much the
-board will see.
+**B3. Digest formatting.** Done in pull request 813.
+Money is rounded to two places, raw JSON previews are gone, and text is cut
+at a sentence. D4 replaces the digest later.
 
-**B5. Reasoning shown as the answer in chat.**
-Files: `board_chat.py`, `board_budget.py`. On 3 December two chat replies of
-11,565 and 8,301 characters were the model's own deliberation.
-`extract_message_text` returns the reasoning field when the content is empty.
-Check whether the 7 December reasoning policy closed this. If not, chat drops
-a prose trace and asks again once.
+**B4. The brief is cut without warning.** Done in pull request 813.
+A brief longer than 12,000 characters is saved in full. The save response
+and the editor say how many characters at the end the pack leaves out. The
+warning is for a future brief. The brief on 10 December was 10,887
+characters, under the 12,000 the board reads, so the warning does not fire
+for it. The silent cut was an older brief of 17,351 characters.
 
-**B6. Listing ids that do not exist.**
-Files: `board_tools_product.py`, `board_product.py` (`ToolOp.validate`). A flag for an unknown
-listing id is refused before an approval is created.
+**B5. Reasoning shown as the answer in chat.** Done in pull request 813.
+The 7 December reasoning policy did not close this. It turns reasoning off
+when the model allows it, and it drops a prose trace only on thinking JSON
+calls. Chat still received the reasoning field when the content was empty.
+Chat now drops a reasoning-only reply and asks once. A second trace is
+stored as an empty reply. The shared reply reader is unchanged.
 
-**B7. The same action, again.**
-Files: `board_meeting.py` (`_phase_persist`), `board_actions.py`. Drop a new
-action whose normalised title matches an open action, or one closed or
-dismissed in the last 14 days. A dismissed action tells the next agenda it
-was dismissed.
+**B6. Listing ids that do not exist.** Done in pull request 813. This was a
+permission change.
+`board_api` cannot read the `activities` table, so a check inside the
+product tool modules was not enough. The fix adds view `v_board_activities`
+(the activity id only) and `GRANT SELECT` on that view in both copies of
+`receivables.sql`, which the schema lambda applies. A flag for an unknown
+id is refused before an approval. A catalog error fails closed. A reviewer
+should approve the grant as a permission change when merging pull request
+813.
 
-**B8. The stale one-line product description.**
-Files: `board_personas.py` (`PRODUCT_ONE_LINER`). Replace with the directory
-thesis from the brief. The contract mandates are red and are package E1; S4
-covers them meanwhile.
+**B7. The same action, again.** Done in pull request 813. The match is
+narrower than the success measure.
+Open actions with a similar title were already reaffirmed, and that stays.
+The first draft of this package said to drop a new action that matches an
+open one. That description was wrong. Pull request 813 drops a new action
+only when its normalised title exactly matches one done or dismissed in the
+last 14 days, and the next pack says that a dismissed action was dismissed.
+Exact match catches the 18 copies of "Monitor AWS costs weekly". It misses
+paraphrases: the 25 analytics-tracking actions used 11 titles. A dropped
+action leaves no trace, so "repeated actions: 0" cannot be read from the
+action list. Still open, as a follow-up: record each drop, and apply the
+near-duplicate test already used for open actions (similarity at least 0.8)
+to titles closed or dismissed in the last 14 days.
+
+**B8. The stale one-line product description.** Done in pull request 813.
+`PRODUCT_ONE_LINER` is the directory thesis. The contract mandates stay red
+and are package E1. S4 covers them meanwhile.
 
 ### Phase 2. Fewer hops, less noise (yellow)
+
+C1 is the first step of D4. Build the fact sheet so the memo cycle reads
+that same sheet. A stand-up-only gather that D4 then replaces wastes the
+work. C2 is temporary. It limits who speaks in today's stand-up until D4
+replaces that stand-up with the memo. Keep the attendee list. Do not add
+stand-up pack shapes the memo cycle will not use.
 
 **C1. Fact sheet.**
 Files: new `board_factsheet.py`, `board_meeting.py` (`_phase_prepare`),
@@ -504,7 +530,7 @@ stores them on the meeting. In a stand-up, positions run without the tool
 loop. A deep dive keeps tools. This also removes the mail listing that times
 out at 10 seconds twice per member.
 Done when: a stand-up makes no read tool call and stays under 300,000 prompt
-tokens before C2.
+tokens before C2, and the sheet stored on the meeting is the sheet D4 reads.
 
 **C2. Attendees and a pack per role.**
 Files: `board_meeting.py`, `board_context.py` (`render_context_pack` takes a
@@ -530,7 +556,9 @@ Skip this package if S2 is in place and enough.
 **C5. The daily headline without a model.**
 Files: `board_review.py` (`maybe_create_headline_duty`). Three sentences from
 JSON do not need a seat, a manager review and two returns. Build them from a
-template.
+template. Ship it behind a setting whose default is today's seat task. The
+template runs when the founder turns it on, so the default stays today's
+behaviour.
 
 **C6. Duties by yield.**
 Files: `board_duties.py`, `board_store.py` (today one switch,
@@ -541,13 +569,19 @@ steps finding.
 
 **C7. Corrections that stick.**
 Files: `board_lessons.py`, `board_personas.py`, `board_tools.py`
-(`create_approval`). A rejection, a veto or a returned task writes an
-*active* lesson at once. The memo lists new lessons with an undo. Before a
-proposal of the same kind becomes an approval, a cheap check compares it with
-the active lessons and sends it back to the seat if it breaks one. Once a
-week a model merges each seat's lessons into at most 12 rules.
-Done when: a draft rejected for a sentence cannot be proposed again with
-that sentence.
+(`create_approval`). A rejection, a veto or a returned task writes a
+*proposed* lesson. It does not become active at once. A raw note such as
+"Not needed, the check was done directly" would otherwise become a standing
+rule against checking. A merge step turns proposed lessons into at most 12
+rules per seat, and the memo offers a veto before a merged rule is active.
+Only an active rule reaches a prompt, which is today's behaviour until a
+rule is merged and kept. An undo line on its own is not the control. Before
+a proposal of the same kind becomes an approval, a cheap check compares it
+with the active rules and sends it back to the seat if it breaks one.
+Tests: a draft rejected for a sentence cannot be proposed again with that
+sentence, and the note "Not needed, the check was done directly" does not
+become a rule that forbids the check.
+Done when: both tests pass.
 
 **C8. Group and fix once.**
 Files: `board_tools.py` (`decide_approval` already takes edited arguments),
@@ -557,9 +591,11 @@ of one kind as a group. Offer an edit or a note on one to the others.
 **C9. Founder budget.**
 Files: `board_calendar.py`, `board_calendar_rules.py`, `board_store.py`.
 Calendar items and asks carry minutes. `settings.founder.minutesPerWeek`
-defaults to 600. The weekly plan lists what fits and what was cut.
+starts unset, so nothing is cut and today's queue remains. The recommended
+cap is 600 minutes (section 5.5). When the founder sets it, the weekly plan
+lists what fits and what was cut.
 
-### Phase 3. Drive (yellow, one red)
+### Phase 3. Drive (yellow, and red where a package says so)
 
 **D1. Goals and scoreboard.**
 Files: new `board_scoreboard.py`, `board_store.py`, `board_context.py`,
@@ -580,15 +616,22 @@ Files: `board_meeting.py`. Run it as a deep dive with a `purpose` of
 `strategy`, the phases of 5.3 and its own minutes schema. Adding a meeting
 mode would change the contract; a purpose does not. Use the Monday morning
 slot of the existing schedule, so no new schedule rule is needed.
+The review uses the strongest model with reasoning on, inside today's
+phase timeout of 100 seconds (`contracts/board-timeouts.json`,
+`phaseOpenRouterTimeoutSeconds`). That call may not finish. Prove it does
+before relying on it. Raising the timeout edits the contract and is red.
 Done when: Monday's minutes carry a verdict on every bet and rewrite the
-strategy.
+strategy, and the run finished inside the timeout that was approved.
 
 **D4. Daily memo.**
 Files: `board_meeting.py`, `board_review.py` (`send_digest`), the review
 section. The cycle of 5.3 and the memo of 5.4. The old digest sections stay
 reachable from a link.
+The same 100-second phase timeout applies to the draft and the final.
+Prove those calls finish, or stop and ask before raising the timeout. That
+raise is red.
 Done when: the 07:30 HKT mail is the memo, at most 250 words, at most three
-asks.
+asks, and the cycle finished inside the timeout that was approved.
 
 **D5. Search Console read tool.** Red.
 A read-only tool for clicks, impressions and indexed pages. It needs a
@@ -596,14 +639,17 @@ parameter, a credential and a contract entry. It is capability B8 in the
 visibility plan. Follow the `add-board-tool` and `cdk-parameter` skills after
 the founder's yes.
 
-**D6. Decision rights in settings.**
-Files: `board_tools.py` (`execute_call`), `board_holds.py`, `board_store.py`
-(`default_boundaries`), the settings page. A table from action class to do,
-hold or ask. Defaults equal today's behaviour. A template or format the
-founder has approved is a class of its own. Any change to
-`board_publish_gate.py` needs the founder's explicit yes whatever its zone.
-Ramp: 10 unedited approvals in a row promote a class to hold; one veto sends
-it back.
+**D6. Decision rights in settings.** Red.
+Today's promotion rule is `rampMinActions` 30 and `rampPromoteMaxVetoRate`
+0.02 in `contracts/board-staff.json`. Promoting a class after 10 unedited
+approvals replaces that rule, so this package edits a contract and needs
+the founder's yes before any write. Files once that yes exists:
+`board_tools.py` (`execute_call`), `board_holds.py`, `board_store.py`
+(`default_boundaries`), the settings page, and `contracts/board-staff.json`.
+A table maps each action class to do, hold or ask. Defaults of any new
+setting equal today's behaviour. A template or format the founder has
+approved is a class of its own. Any change to `board_publish_gate.py` needs
+the founder's explicit yes whatever its zone. One veto sends a class back.
 
 **D7. Voice.**
 Files: `board_personas.py` (`common_preamble`, `render_system_prompt`,
@@ -612,9 +658,15 @@ Files: `board_personas.py` (`common_preamble`, `render_system_prompt`,
 limits to the schemas.
 Tests: the prompt tests, plus one that fails when a memo exceeds its limits.
 
-**D8. Model policy.**
+**D8. Model policy.** Yellow when the executive-board key already accepts
+the model. Red when the key must be changed to allow it.
 Files: `board_budget.py` (`model_for`), `board_store.py`, the settings page.
 `strategy` and `memo` model kinds, with `think=True` and enough tokens.
+Settings already store any slug of at most 120 characters. The repository
+has no model allowlist. Before writing, call the chosen model once with the
+executive-board key. If the key refuses it, stop. Adding a model to the key
+is a credential change and the rest of the package is red. The 100-second
+phase timeout in D3 applies here too.
 
 **D9. Read the result of every bet.**
 Files: `board_strategy.py`, `board_duties.py`. A bet's read date creates one
@@ -646,7 +698,7 @@ Measure two weeks after phase 2 and again after phase 3.
 | Approvals that expire with no decision | 6 in 60 days | 0 |
 | Prompt tokens per stand-up or cycle | 1.26 million | Under 150,000 |
 | Memo length | About 9,000 characters | At most 250 words |
-| Repeated actions | 18 copies of one | 0 |
+| Repeated actions | 18 exact copies of one title, plus 25 analytics-tracking actions under 11 titles | 0 open repeats. A drop has to be recorded, or the count cannot be read |
 | Active lessons | 1 | Every correction |
 | Bets killed or doubled per week | None exist | At least 1 |
 | Organiser emails sent | 0 | Per the plan of record |
@@ -659,14 +711,14 @@ Each has a recommendation. None is assumed.
 
 | Id | Decision | Recommendation |
 | --- | --- | --- |
-| F1 | Who sends organiser emails | Approve one template and one list rule. Then 5 a day under a 24-hour hold, from the product mailbox. A complaint trips the breaker. Zero were sent under the current rule. |
+| F1 | Who sends organiser emails | Approve one template and one list rule. Then 5 a day under a 24-hour hold, from the product mailbox. Cold organiser email is a commercial electronic message. Hong Kong's Unsolicited Electronic Messages Ordinance requires an unsubscribe facility and honouring opt-outs. Do not send until both are in the design and a reviewer has agreed the notes are in scope. A complaint trips the breaker. Zero were sent under the current rule. |
 | F2 | Facebook and Instagram | Keep the gate. Approve the week as one batch. Move a format to hold after 10 unedited posts. |
 | F3 | Issues in the product repository | Allow issues labelled `board`, at most 5 open. No production promotion. |
 | F4 | AWS cost against the cap | Decide once. Ask for one costed proposal on the two largest lines within a week, then either cut or raise the cap. Close the weekly monitoring actions. |
 | F5 | Three standing voices | Yes, by setting, reversible. |
 | F6 | A stronger model for thinking calls | Yes, inside the existing USD 15 board budget. |
-| F7 | Contract edits (E1, E2, D5) | Yes to E1 and D5 now; D5 is the only way to read search results. E2 after phase 3 shows results. |
-| F8 | The 2,000-visitor target | Bring it to the first strategy review. At 32 sessions in 8 days the plan or the target has to change. |
+| F7 | Contract edits (E1, E2, D5, D6, and the phase timeout if D3 or D4 needs it) | Yes to E1 and D5 now; D5 is the only way to read search results. D6 is red because it changes the ramp in `contracts/board-staff.json`. E2 after phase 3 shows results. Raising the 100-second phase timeout is a separate yes. |
+| F8 | The 2,000-visitor target | Bring it to the first strategy review. The board has 32 sessions in 8 days and has not read visitors. Sessions and visitors are different counts, so the plan and the target have to be stated in one metric. |
 | F9 | Who owns the strategy | The board's strategy memory becomes the plan of record. Cloud agents build code, not strategy. |
 
 ## Goal
@@ -700,7 +752,11 @@ Listed per work package in section 6.
 - Facebook and Instagram posts need the founder's approval until he changes
   F2.
 - Every write by a persona or seat has an audit row.
-- Defaults of every new setting equal today's behaviour.
+- Defaults of every new setting equal today's behaviour. C5, C7 and C9
+  are written to keep that. C5 keeps the seat task until the founder enables
+  the template. C7 leaves a lesson proposed until it is merged and kept. C9
+  leaves the founder-minute cap unset, so nothing is cut until the founder
+  sets it.
 
 ## Done when
 
@@ -710,14 +766,43 @@ The measures in "How to tell it worked" hold for two weeks, and
 ## Rollback
 
 Every package ships behind a setting whose default is today's behaviour, or
-is a revert of one commit. Phase 0 is undone in Settings.
+is a revert of one commit. C5, C7 and C9 do not change behaviour until the
+founder enables the template, keeps a merged lesson, or sets the minute cap.
+Phase 0 is undone in Settings.
+
+## Risks
+
+- **Outreach law (F1).** Five cold organiser emails a day fall under Hong
+  Kong's Unsolicited Electronic Messages Ordinance. The message needs an
+  unsubscribe facility, and opt-outs have to be honoured. The plan does not
+  send until a reviewer has agreed the notes are in scope.
+- **Bad lessons (C7).** If a rejection note became an active rule at once,
+  "Not needed, the check was done directly" would be a standing rule against
+  checking. C7 keeps the note proposed until a merge step, and the founder
+  can veto the merged rule. The memo's undo is not a substitute for that
+  step. The package's tests cover this note.
+- **Timeouts (D3, D4, D8).** The strongest model with reasoning on may not
+  finish inside the 100-second phase timeout. The package proves the call
+  finishes, or it stops. Raising `phaseOpenRouterTimeoutSeconds` is red.
+- **Cost before C1.** B1 asks again when a position fails to parse, and the
+  retry sends the full context. In the latest stand-up 7 of 8 positions
+  failed, so the retry briefly spends more tokens. That extra cost is
+  accepted until C1.
+- **B2 live read-back.** The new metric names follow the Graph documentation.
+  A published post has not been seen to report reach.
+- **B6 grant.** `GRANT SELECT` on `v_board_activities` lets `board_api` read
+  activity ids. Merging pull request 813 is the approval of that permission.
 
 ## Open questions
 
-- Does the 7 December reasoning policy already close B5?
-- Which Graph metrics replace the retired ones in B2?
-- Which model on the allowlist is strongest for the strategy and memo calls,
-  and does it return valid JSON with reasoning on?
+Answered in phase 1: the 7 December reasoning policy did not stop a
+reasoning field from being shown as the chat answer (B5). The replacement
+metrics are `post_media_view` for Facebook, and `views` and `reach` for
+Instagram, with `saved` on feed only (B2).
+
+- Which model the executive-board key accepts is strongest for the strategy
+  and memo calls, and does it return valid JSON with reasoning on inside the
+  100-second phase timeout? If the key refuses it, D8 is red.
 - Can the routine reply and newsletter rows in 5.5 move to hold under the
   current mail and newsletter levels, or do they need D6?
 - Should the founder be able to answer an ask by replying to the memo mail?
@@ -726,20 +811,25 @@ is a revert of one commit. Phase 0 is undone in Settings.
 
 ## Appendix A. Example memo
 
-Illustration only. The scoreboard figures are from 10 December and from the
-visibility plan's baseline. The Done and Decided lines are invented.
+Illustration only. The Done and Decided lines are invented. Actuals are
+from 10 December. Listing views, contact taps and organisers contacted use
+the visibility plan's 31 January column (600, 30 and 60). Visitors use that
+plan's 2,000-in-30-days figure, and the visitors cell stays unread. The 32
+sessions stay in the verdict as sessions. On 10 December the 31 January
+goals have not arrived, and 68 listing views is the 4 December baseline.
 
-> **Thursday 10 December. Day 8 of 30.**
+> **Thursday 10 December.**
 >
-> **Off course.** 32 sessions in 8 days; the pace needs 533. More posts will
-> not close that. No organiser in Stanley has heard from us.
+> **Off course on what we can read.** 32 sessions in 8 days. The visitor
+> target is 2,000 in 30 days, and that count is unread. No organiser in
+> Stanley has heard from us.
 >
-> | | Target | Actual | Pace |
-> | --- | --- | --- | --- |
-> | Visitors, 30 days | 2,000 | 32 | Behind |
-> | Listing views a week | 600 | 68 | Behind |
-> | Contact taps a week | 30 | 0 | Behind |
-> | Organisers contacted | 60 | 0 | Not started |
+> | | Target | Due | Actual on 10 Dec | Reading |
+> | --- | --- | --- | --- | --- |
+> | Visitors | 2,000 | 30 days | not read | 32 sessions is a different count |
+> | Listing views a week | 600 | 31 January | 68 | January goal; 68 is the 4 December baseline |
+> | Contact taps a week | 30 | 31 January | 0 | January goal, not yet due |
+> | Organisers contacted | 60 | 31 January | 0 | Not started |
 >
 > **Done.** Opening hours corrected on 3 Stanley playground pages from the
 > official pages. 2 stale issues closed.
@@ -749,8 +839,9 @@ visibility plan's baseline. The Done and Decided lines are invented.
 >
 > **Needs you (2).**
 > 1. Approve the organiser note. Your sentence is removed. *Yes*: 5 a day
->    from Monday under a 24-hour hold. *Silence by Friday 18:00*: nothing is
->    sent and I ask once more on Monday. 3 minutes.
+>    from Monday under a 24-hour hold, after the note has an unsubscribe and
+>    opt-outs are honoured. *Silence by Friday 18:00*: nothing is sent and I
+>    ask once more on Monday. 3 minutes.
 > 2. AWS is HKD 3,446 a month against a cap of HKD 2,000. *Yes*: the engineer
 >    costs the two largest lines this week. *Silence*: the cap is treated as
 >    HKD 3,500 until January. 1 minute.
@@ -793,8 +884,9 @@ Chair, in addition:
 > You own the scoreboard and the strategy. If the pace is behind, say so in
 > the first line and say what changes this week.
 >
-> You have 600 founder-minutes a week. Spend them like money. Cut what does
-> not fit and list what you cut.
+> When a founder-minute cap is set, spend it like money. The recommendation
+> is 600 minutes a week. Cut what does not fit and list what you cut. With
+> no cap set, do not drop work on your own.
 
 Challenger, in addition:
 
@@ -836,5 +928,6 @@ board before it is adopted. They respect the organic-only rule.
    and community outlets. *Metric*: links earned. *Kill*: none after two
    stories.
 6. **Posts twice a week, not daily.** 59 vetoes in 100 social actions and no
-   read-back. Cut to two a week until B2 lands, then let results set the
-   cadence. *Metric*: reach per post against founder minutes per post.
+   read-back. Cut to two a week until a live post reports reach (B2), then
+   let results set the cadence. *Metric*: reach per post against founder
+   minutes per post.

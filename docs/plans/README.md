@@ -55,4 +55,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-08-messages-history-and-filters.md`](2026-12-08-messages-history-and-filters.md) | Plain WhatsApp history refusal, bold subscribed Page, mail-style channel chips |
 | [`2026-12-08-parse-notify-ingested-lines.md`](2026-12-08-parse-notify-ingested-lines.md) | Success parse mail lists the ingested statement lines |
 | [`2026-12-09-market-change-competitor-name.md`](2026-12-09-market-change-competitor-name.md) | Name the competitor on market change-note bullets |
-| [`2026-12-10-board-that-drives.md`](2026-12-10-board-that-drives.md) | Review of the Executive Board so far, and the programme to make it simpler, quicker and able to set strategy |
+| [`2026-12-10-board-that-drives.md`](2026-12-10-board-that-drives.md) | Review of the Executive Board so far, and the programme to make it simpler, quicker and able to set strategy. Phase 1 is in pull request 813 |
