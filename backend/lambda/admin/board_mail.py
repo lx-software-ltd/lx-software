@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 from email import policy
 from email.message import EmailMessage, Message
 from email.parser import BytesParser
-from email.utils import formataddr, getaddresses, make_msgid, parseaddr, parsedate_to_datetime
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from typing import Any
 
 import board_pii
@@ -1055,106 +1055,54 @@ def outgoing_plan(table: Any, op: str, args: dict[str, Any], *, require_sourced:
 
 
 def send_plan(table: Any, plan: dict[str, Any], *, sent_by: str, index: bool = True) -> dict[str, Any]:
-    """Send through SES v2 and (unless ``index`` is false) index the outbound copy."""
+    """Send a kit letter and (unless ``index`` is false) index the outbound copy."""
     if not sending_enabled():
         raise MailError(
             "Email sending is switched off for this deployment (SiutindeiBoardMailSendingEnabled). "
             "The founder can send it manually from their mail client."
         )
-    from_mailbox = resolve_mailbox(plan.get("fromMailbox"), partner=sent_by == "partner-key")
-    to = [board_pii.normalize_email(a) for a in (plan.get("to") or []) if a]
-    cc = [board_pii.normalize_email(a) for a in (plan.get("cc") or []) if a]
-    if not to:
-        raise MailError("At least one recipient is required.")
-    text = str(plan.get("text") or "").strip()
-    if not text:
+    text_body = str(plan.get("text") or plan.get("body") or "").strip()
+    if not text_body:
         raise MailError("The message body is empty.")
-    msg = EmailMessage()
-    from_name = "LX Software Security" if from_mailbox == PARTNER_KEY_FROM else "siutindei"
-    msg["From"] = formataddr((from_name, from_mailbox))
-    msg["To"] = ", ".join(to)
-    if cc:
-        msg["Cc"] = ", ".join(cc)
-    msg["Subject"] = _single_line(plan.get("subject"), BOARD_MAIL_SUBJECT_MAX_LEN) or "(no subject)"
-    msg["Message-ID"] = make_msgid(domain=from_mailbox.split("@", 1)[1])
-    in_reply_to = _clean_msgid(plan.get("inReplyTo"))
-    if in_reply_to:
-        msg["In-Reply-To"] = in_reply_to
-    references = " ".join(r for r in (_clean_msgid(x) for x in (plan.get("references") or [])) if r)
-    if references:
-        msg["References"] = references
-    if from_mailbox != PARTNER_KEY_FROM:
-        msg["X-Siutindei-Board"] = _single_line(sent_by, 80)
-    msg.set_content(text)
-    html_body = plan.get("html")
-    if isinstance(html_body, str) and html_body.strip():
-        msg.add_alternative(html_body.strip(), subtype="html")
-    for att in plan.get("attachments") or []:
-        if not isinstance(att, dict):
-            continue
-        payload = att.get("content")
-        if not isinstance(payload, (bytes, bytearray)):
-            continue
-        filename = str(att.get("filename") or "attachment.bin")[:180]
-        ctype = str(att.get("contentType") or "application/octet-stream")
-        main, _, sub = ctype.partition("/")
-        msg.add_attachment(
-            bytes(payload),
-            maintype=main or "application",
-            subtype=sub or "octet-stream",
-            filename=filename,
-        )
-    raw = msg.as_bytes()
-    # FromEmailAddress must be the bare mailbox: SES authorizes SendRawEmail
-    # against identity/<mailbox>, and a display-name form is a different
-    # identity again. The stack policy therefore grants on Resource * with a
-    # ses:FromAddress condition instead of guessing identity ARNs.
-    try:
-        response = _ses_client().send_email(
-            FromEmailAddress=from_mailbox,
-            Destination={"ToAddresses": to, "CcAddresses": cc},
-            Content={"Raw": {"Data": raw}},
-        )
-    except Exception as exc:
-        # Catch broader than botocore.ClientError: unit tests stub that class,
-        # and any SES failure must become MailError instead of crashing approve.
-        code, detail, resource = describe_ses_error(exc)
+    import board_letter
+    from mail_outbound import deliver
+
+    message, delivery = board_letter.letter_for({**plan, "text": text_body}, sent_by=sent_by)
+    if not delivery.to:
+        raise MailError("At least one recipient is required.")
+    result = deliver(message, delivery, client=_ses_client(), sent_by=sent_by)
+    to = list(delivery.to)
+    cc = list(delivery.cc)
+    if not result.ok:
+        code = result.error or result.skipped or "send_failed"
+        match = _SES_RESOURCE_RE.search(result.detail or "")
         _log_event(
             "error",
             tag="board_mail_send_failed",
             code=code,
-            detail=detail,
-            resource=resource,
-            frm=from_mailbox,
+            detail=result.detail,
+            resource=match.group(1) if match else "",
+            frm=delivery.from_address,
             to=len(to),
         )
-        raise MailError(f"SES refused to send ({code}): {detail}") from exc
-    ses_message_id = str((response or {}).get("MessageId") or "")
-    if not index:
+        raise MailError(f"SES refused to send ({code}): {result.detail or code}")
+    indexed: dict[str, Any] = {}
+    if index:
+        indexed = ingest_bytes(table, result.raw, direction="out", source=f"board:{sent_by}"[:80]) if result.raw else {}
+        if indexed.get("threadId"):
+            board_store.set_mail_thread_unread(table, str(indexed["threadId"]), unread=False)
+        _log_event("info", tag="board_mail_sent", to=len(to), thread=indexed.get("threadId"), by=sent_by)
+    else:
         _log_event("info", tag="board_mail_sent", to=len(to), by=sent_by, indexed=False)
-        return {
-            "ok": True,
-            "sesMessageId": ses_message_id,
-            "threadId": None,
-            "messageId": None,
-            "from": from_mailbox,
-            "to": to,
-            "cc": cc,
-            "subject": str(msg["Subject"]),
-        }
-    indexed = ingest_bytes(table, raw, direction="out", source=f"board:{sent_by}"[:80])
-    if indexed.get("threadId"):
-        board_store.set_mail_thread_unread(table, str(indexed["threadId"]), unread=False)
-    _log_event("info", tag="board_mail_sent", to=len(to), thread=indexed.get("threadId"), by=sent_by)
     return {
         "ok": True,
-        "sesMessageId": ses_message_id,
+        "sesMessageId": result.ses_message_id,
         "threadId": indexed.get("threadId"),
         "messageId": indexed.get("messageId"),
-        "from": from_mailbox,
+        "from": delivery.from_address,
         "to": to,
         "cc": cc,
-        "subject": str(msg["Subject"]),
+        "subject": message.subject,
     }
 
 
@@ -1425,17 +1373,8 @@ def owner_preview_phishing(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 def owner_preview(ctx: Any, args: dict[str, Any], *, op: str) -> dict[str, Any] | None:
     """Unmasked rendering of what would be sent, for the Approvals card."""
-    try:
-        plan = outgoing_plan(ctx.table, op, args)
-    except MailError as exc:
-        return {"error": str(exc)}
-    return {
-        "kind": "email",
-        "from": plan["fromMailbox"],
-        "to": plan["to"],
-        "cc": plan["cc"],
-        "subject": plan["subject"],
-        "text": plan["text"],
-        "threadId": plan["threadId"],
-        "sendEnabled": sending_enabled(),
-    }
+    import board_letter
+
+    return board_letter.preview_card(
+        ctx, args, op=op, plan_for=outgoing_plan, enabled=sending_enabled, mail_error=MailError
+    )

@@ -9,8 +9,6 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
 from typing import Any
 
 import board_breakers
@@ -152,7 +150,7 @@ def suppress(table: Any, *, email: str = "", domain: str = "", prospect: dict[st
     now = board_store.now_iso()
     doc = {"reason": reason[:200], "createdAt": now, "prospectId": (prospect or {}).get("prospectId") or ""}
     addr = board_pii.normalize_email(email)
-    if addr:
+    if addr and addr.lower() != os.environ.get("MAIL_STAGING_TO", "").strip().lower():
         board_store.put_suppress(table, suppress_digest(addr), doc)
     if domain:
         board_store.put_suppress(table, suppress_digest(domain.lower()), {**doc, "kind": "domain"})
@@ -361,18 +359,7 @@ def send(
     note = str(personalisation or "")[:400]
     subject, body = render_message(table, prospect, steps[step_index], personalisation=note)
     unsub = unsubscribe_url(str(prospect.get("prospectId") or ""))
-    msg = EmailMessage()
-    sender = from_address()
-    msg["From"] = formataddr(("Siu Tin Dei Partnerships", sender))
-    msg["To"] = contact
-    msg["Subject"] = board_mail._single_line(subject, 200) or "(no subject)"  # noqa: SLF001
-    msg["Reply-To"] = reply_to_address()
-    msg["Message-ID"] = make_msgid(domain=sending_domain())
-    msg["List-Unsubscribe"] = f"<{unsub}>"
-    msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
-    msg["X-Siutindei-Prospect"] = str(prospect.get("prospectId") or "")
-    msg.set_content(body)
-    raw = msg.as_bytes()
+    import outreach_mail
     now = board_store.now_iso()
     pending = {
         "stepIndex": step_index,
@@ -388,21 +375,16 @@ def send(
     prospect["updatedAt"] = now
     board_store.put_prospect(table, prospect)
     try:
-        response = _ses_client().send_email(
-            FromEmailAddress=sender,
-            Destination={"ToAddresses": [contact]},
-            Content={"Raw": {"Data": raw}},
-            ConfigurationSetName=CONFIG_SET,
-            EmailTags=[{"Name": "prospectId", "Value": str(prospect.get("prospectId") or "none")}],
-            ReplyToAddresses=[reply_to_address()],
+        response, raw = outreach_mail.send(
+            subject, body, contact, unsub, str(prospect.get("prospectId") or "none")
         )
     except Exception as exc:
         board_store.release_outreach_sent(table, today)
-        _log_event("warning", tag="board_outreach_ses_failed", error=str(exc)[:200])
+        _log_event("warning", tag="board_outreach_ses_failed", error=type(exc).__name__)
         return _refuse("ses send failed")
     indexed = {"threadId": ""}
     try:
-        indexed = board_mail.ingest_bytes(table, raw, direction="outbound", source="outreach")
+        indexed = board_mail.ingest_bytes(table, raw, direction="outbound", source="outreach") if raw else {}
         if indexed.get("threadId"):
             board_store.set_mail_thread_unread(table, str(indexed["threadId"]), unread=False)
     except Exception as exc:

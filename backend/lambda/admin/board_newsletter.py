@@ -1,12 +1,10 @@
-"""Fortnightly parent/provider newsletter (WP8). Double opt-in, SES bulk send."""
+"""Fortnightly parent/provider newsletter (WP8). Double opt-in, kit send."""
 
 from __future__ import annotations
 
 import json
-import logging
 import os
 from datetime import timedelta
-from email.message import EmailMessage
 from typing import Any
 
 import board_hk
@@ -21,7 +19,6 @@ from http_common import _json_response, _log_event, _parse_json_body, html_heade
 
 LISTS = tuple(BOARD_STAFF_NEWSLETTER_LISTS)
 BATCH = 50
-TEMPLATE_NAME = "lxsoftware-siutindei-newsletter-issue"
 CONFIG_SET = (os.environ.get("NEWSLETTER_CONFIG_SET") or "lxsoftware-admin-siutindei-newsletter").strip()
 FROM_LOCAL = (os.environ.get("NEWSLETTER_FROM_LOCAL_PART") or "news").strip() or "news"
 
@@ -131,37 +128,17 @@ def _send_confirm(table: Any, email: str, list_name: str, digest: str, lang: str
     if not board_mail.sending_enabled():
         _log_event("info", tag="board_newsletter_confirm_skipped", reason="sending off")
         return
-    url = confirm_url(list_name, digest)
-    if lang.startswith("zh"):
-        subject = "確認訂閱 Siu Tin Dei 清單"
-        text = (
-            "請開啟此連結確認電郵（附近有什麼活動；可隨時取消）：\n"
-            f"{url}\n\n用途：確認後寄上附近活動的消息。取消：同一封郵件的確認頁或日後郵件內的連結。"
-        )
-    else:
-        subject = "Confirm your Siu Tin Dei list"
-        text = (
-            "Open this link to confirm your email for the Siu Tin Dei list "
-            "(what is on near you; you can unsubscribe any time):\n"
-            f"{url}\n\nPurpose: email you about activities near you after you confirm. "
-            "Unsubscribe: the link in every issue, or this confirm page."
-        )
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = from_address()
-    msg["To"] = email
-    msg.set_content(text)
-    raw = msg.as_bytes()
-    try:
-        board_outreach._ses_client().send_email(  # noqa: SLF001
-            FromEmailAddress=from_address(),
-            Destination={"ToAddresses": [email]},
-            Content={"Raw": {"Data": raw}},
-            ConfigurationSetName=CONFIG_SET,
-        )
-        board_mail.ingest_bytes(table, raw, direction="outbound", source="newsletter-confirm")
-    except Exception as exc:
-        _log_event("warning", tag="board_newsletter_confirm_failed", error=str(exc)[:200])
+    import newsletter_mail
+
+    ok = newsletter_mail.send_confirm(
+        table,
+        email,
+        confirm_url(list_name, digest),
+        lang,
+        client=board_outreach._ses_client(),  # noqa: SLF001
+    )
+    if not ok:
+        _log_event("warning", tag="board_newsletter_confirm_failed", error="not_sent")
 
 
 def handle_confirm(event: dict[str, Any], token: str) -> dict[str, Any]:
@@ -290,7 +267,7 @@ def _subject_from_markdown(markdown: str, list_name: str) -> str:
     for line in markdown.splitlines():
         if line.startswith("# "):
             return line[2:].strip()[:120]
-    return f"Siu Tin Dei — {list_name} update"
+    return f"Siu Tin Dei {list_name} update"
 
 
 def _default_markdown(table: Any, settings: dict[str, Any], list_name: str) -> str:
@@ -319,22 +296,6 @@ def _default_markdown(table: Any, settings: dict[str, Any], list_name: str) -> s
         catalog or "See siutindei.com for listings.",
     ]
     return "\n".join(lines)
-
-
-def _ensure_template(ses: Any) -> None:
-    try:
-        ses.get_email_template(TemplateName=TEMPLATE_NAME)
-        return
-    except Exception:
-        logging.getLogger(__name__).debug("suppressed", exc_info=True)
-    ses.create_email_template(
-        TemplateName=TEMPLATE_NAME,
-        TemplateContent={
-            "Subject": "{{subject}}",
-            "Text": "{{text}}\n\nUnsubscribe: {{unsub}}",
-            "Html": '{{html}}<p style="font-size:12px"><a href="{{unsub}}">Unsubscribe</a></p>',
-        },
-    )
 
 
 def _claim_issue_sending(table: Any, issue_id: str) -> bool:
@@ -374,8 +335,9 @@ def send_issue(table: Any, settings: dict[str, Any], *, issue_id: str, list_name
             return {"ok": True, "sent": 0, "issueId": issue_id, "noop": True}
         return {"error": "could not claim issue"}
     issue = get_issue(table, issue_id) or issue
+    import newsletter_mail
+
     ses = board_outreach._ses_client()  # noqa: SLF001
-    _ensure_template(ses)
     sent_through = int(issue.get("sentThrough") or 0)
     metrics = dict(issue.get("metrics") or {})
     sent = int(metrics.get("sent") or 0)
@@ -394,56 +356,28 @@ def send_issue(table: Any, settings: dict[str, Any], *, issue_id: str, list_name
             continue
         start = max(0, sent_through - offset)
         chunk = people[start:]
-        entries = []
-        for row in chunk:
+        for index, row in enumerate(chunk):
             digest = str(row.get("digest") or board_outreach.suppress_digest(str(row.get("email") or "")))
-            unsub = unsubscribe_url(list_name, digest)
-            entries.append(
-                {
-                    "Destination": {"ToAddresses": [row["email"]]},
-                    "ReplacementEmailContent": {
-                        "ReplacementTemplate": {
-                            "ReplacementTemplateData": json.dumps(
-                                {
-                                    "subject": issue.get("subject") or "Siu Tin Dei",
-                                    "html": issue.get("html") or "",
-                                    "text": issue.get("markdown") or "",
-                                    "unsub": unsub,
-                                }
-                            )
-                        }
-                    },
-                }
+            ok = newsletter_mail.send_issue_copy(
+                email=str(row["email"]),
+                subject=str(issue.get("subject") or ""),
+                body=str(issue.get("markdown") or ""),
+                list_name=list_name,
+                unsubscribe_url=unsubscribe_url(list_name, digest),
+                issue_id=issue_id,
+                client=ses,
             )
-        if entries:
-            result = ses.send_bulk_email(
-                FromEmailAddress=from_address(),
-                DefaultContent={
-                    "Template": {
-                        "TemplateName": TEMPLATE_NAME,
-                        "TemplateData": json.dumps({"subject": "", "html": "", "text": "", "unsub": ""}),
-                    }
-                },
-                BulkEmailEntries=entries,
-                ConfigurationSetName=CONFIG_SET,
-                DefaultEmailTags=[{"Name": "issueId", "Value": str(issue_id)}],
-            )
-            results = (result or {}).get("BulkEmailEntryResults") or []
-            if results:
-                success = sum(1 for row in results if str(row.get("Status") or "").upper() == "SUCCESS")
-                failures = [row for row in results if str(row.get("Status") or "").upper() != "SUCCESS"]
-                if failures:
-                    _log_event("warning", tag="board_newsletter_bulk_failed", count=len(failures))
+            if ok:
+                sent += 1
             else:
-                success = len(entries)
-            sent += success
+                _log_event("warning", tag="board_newsletter_issue_failed", count=1)
+            sent_through = offset + start + index + 1
+            issue["sentThrough"] = sent_through
+            issue["metrics"] = {**metrics, "sent": sent}
+            issue["status"] = "sending"
+            issue["updatedAt"] = board_store.now_iso()
+            put_issue(table, issue)
         offset += len(people)
-        sent_through = offset
-        issue["sentThrough"] = sent_through
-        issue["metrics"] = {**metrics, "sent": sent}
-        issue["status"] = "sending"
-        issue["updatedAt"] = board_store.now_iso()
-        put_issue(table, issue)
         if not cursor:
             break
     if not saw_any and sent == 0:

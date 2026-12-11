@@ -137,7 +137,7 @@ def _delivery_rules(
     reply_to = delivery.reply_to
     if message.template is Template.LETTER and reply_to is None:
         local = delivery.from_address.split("@", 1)[0]
-        if local.lower() != "board":
+        if local.lower() not in {"board", "security"}:
             reply_to = delivery.from_address
     if message.template in CUSTOMER and message.template is not Template.LETTER and not reply_to:
         raise MailKitError("Customer mail needs a Reply-To a person reads.")

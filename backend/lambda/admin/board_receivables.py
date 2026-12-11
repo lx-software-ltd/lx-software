@@ -509,37 +509,16 @@ def owner_preview_send(_ctx: Any, args: dict[str, Any], *, op: str) -> dict[str,
     return preview
 
 
-def _send_mail(ctx: Any, inv: dict[str, Any], *, subject: str, body: str) -> dict[str, Any]:
+def _send_mail(ctx: Any, inv: dict[str, Any], *, reminder: bool) -> dict[str, Any]:
     email = payer_email(inv)
     if not email:
         raise ReceivablesError("subscription has no payer contact")
     if not board_mail.sending_enabled():
         _q("UPDATE invoices SET status = 'sent' WHERE id = :id AND status = 'draft'", id=Uuid(inv["id"]))
         return {"ok": True, "sent": False, "note": "Sending is off; invoice marked sent in the ledger only."}
-    plan = board_mail.outgoing_plan(
-        ctx.table,
-        op="mail_send",
-        args={
-            "fromMailbox": "billing",
-            "to": [email],
-            "subject": subject,
-            "body": body,
-        },
-        require_sourced=False,
-    )
-    pdf = _load_invoice_pdf(inv)
-    if pdf:
-        plan["attachments"] = [
-            {"filename": f"{inv.get('number') or 'invoice'}.pdf", "contentType": "application/pdf", "content": pdf}
-        ]
-    result = board_mail.send_plan(ctx.table, plan, sent_by=getattr(ctx, "persona_id", "cfo"))
-    if inv.get("pdf_key") and not pdf:
-        result = {
-            **result,
-            "attachmentMissing": True,
-            "warning": "The invoice PDF could not be loaded, so the email went without an attachment.",
-        }
-    return result
+    import billing_mail
+
+    return billing_mail.send_invoice(ctx, inv, reminder=reminder)
 
 
 def _send_extras(result: dict[str, Any]) -> dict[str, Any]:
@@ -552,12 +531,7 @@ def _send_extras(result: dict[str, Any]) -> dict[str, Any]:
 def op_send_invoice(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     inv = _invoice(str(args.get("invoiceId") or ""))
     _require_status(inv, SENDABLE_STATUSES, action="sent")
-    subject = f"Invoice {inv['number']} — HK${inv['amount_hkd']} (FPS {inv.get('fps_reference')})"
-    body = (
-        f"Please pay HK${inv['amount_hkd']} by FPS quoting {inv.get('fps_reference')}. "
-        f"Due {inv.get('due_on')}.\n\nThe siutindei team"
-    )
-    result = _send_mail(ctx, inv, subject=subject, body=body)
+    result = _send_mail(ctx, inv, reminder=False)
     _q("UPDATE invoices SET status = 'sent' WHERE id = :id AND status IN ('draft', 'sent')", id=Uuid(inv["id"]))
     return {"ok": True, "invoiceId": inv["id"], "number": inv["number"], **_send_extras(result)}
 
@@ -565,12 +539,7 @@ def op_send_invoice(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 def op_send_reminder(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     inv = _invoice(str(args.get("invoiceId") or ""))
     _require_status(inv, REMINDABLE_STATUSES, action="reminded")
-    subject = f"Reminder: invoice {inv['number']} is due (FPS {inv.get('fps_reference')})"
-    body = (
-        f"This is a reminder that invoice {inv['number']} for HK${inv['amount_hkd']} "
-        f"was due {inv.get('due_on')}. Please pay by FPS quoting {inv.get('fps_reference')}.\n\nThe siutindei team"
-    )
-    result = _send_mail(ctx, inv, subject=subject, body=body)
+    result = _send_mail(ctx, inv, reminder=True)
     if str(inv.get("status")) == "sent":
         _q("UPDATE invoices SET status = 'overdue' WHERE id = :id AND status = 'sent'", id=Uuid(inv["id"]))
     out = {"ok": True, "invoiceId": inv["id"], "number": inv["number"], **_send_extras(result)}

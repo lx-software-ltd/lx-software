@@ -136,6 +136,11 @@ class TestSamples(unittest.TestCase):
             "board_security_mail.py",
             "board_review_mail.py",
             "mail_selftest.py",
+            "billing_mail.py",
+            "leads_mail.py",
+            "newsletter_mail.py",
+            "outreach_mail.py",
+            "board_letter.py",
         }
         root = Path(__file__).resolve().parent
         offenders: list[str] = []

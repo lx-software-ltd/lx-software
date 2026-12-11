@@ -89,7 +89,7 @@ def ops() -> list[ToolOp]:
             kind="write",
             description=(
                 "Reply to the last inbound message of a thread from the mailbox it was sent to. "
-                "Plain text only; write as the company, sign off as 'The siutindei team'."
+                "Plain text only; write as the company, sign off as 'The Siu Tin Dei team'."
             ),
             parameters=_obj(
                 {

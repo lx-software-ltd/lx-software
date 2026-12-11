@@ -289,6 +289,7 @@ def ops() -> list[ToolOp]:
                         "Approved WhatsApp template name (required with providerPhone).", max_len=80
                     ),
                     "language": _str_param("Template language code.", max_len=8),
+                    "providerName": _str_param("Provider name for the parent confirmation.", max_len=120),
                     "parentEmail": _str_param("Parent address.", max_len=120),
                     "summary": _str_param("What the parent asked for.", max_len=800),
                     "reason": REASON_PARAM,
