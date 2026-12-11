@@ -624,6 +624,7 @@ stack-wide knobs are unprefixed. Lambda env vars stay short
 | `SiutindeiBoardMetaPageId` / `MetaIgUserId` / `MetaWaPhoneNumberId` / `MetaAdAccountId` / `MetaWabaId` | Graph ids for the `meta` tools. |
 | `SiutindeiBoardAppStoreConnectAppId` / `AppStoreConnectVendorNumber` / `GooglePlayPackageName` | Store ids if not inside the secrets. The vendor number is needed for Apple download counts. |
 | `SiutindeiBoardGa4PropertyIds` / `SiutindeiBoardGtmContainers` | CSV of GA4 properties; `account:container` pairs. |
+| `SiutindeiBoardSearchConsoleSite` | Search Console property (`sc-domain:siutindei.com` or an https origin). Empty leaves the scoreboard rows as "needs D5". Production sets `sc-domain:siutindei.com`. |
 | `SiutindeiBoardMailDomain` | Domain the board indexes (default `siutindei.com`). |
 | `SiutindeiBoardMailSendingEnabled` | `false` (default) / `true`. Flip only after DKIM / SPF / DMARC are in the zone; creates the SES identity and send policy. The Lambda reads `BOARD_MAIL_SENDING_ENABLED` with the shared flag parser (`1`, `true`, `yes`, `on`). |
 | `SiutindeiBoardChatModel` / `MeetingModel` / `DeepDiveModel` | Default OpenRouter slugs (`openai/gpt-4.1-mini`, `openai/gpt-4.1-mini`, `anthropic/claude-sonnet-4`); overridable in **Settings**. They are also sent as `models` fallbacks so a 429 on a cheap primary continues on the defaults. Each call turns reasoning off when that model's row allows it, and otherwise uses the lowest effort plus 1000 tokens. |
@@ -1326,13 +1327,17 @@ organisations.
 3. `stores_reply_review`: CMO may **act**; `stores_draft_release_notes`
    always stays in **Approvals**.
 
-### Board web (GA4 + GTM)
+### Board web (GA4 + GTM + Search Console)
 
-1. Create a GCP service account with `analytics.readonly` and
-   `tagmanager.readonly`; grant Viewer on every GA4 property and GTM
-   container; replace `…-board-google-analytics-sa`.
+1. Create a GCP service account with `analytics.readonly`,
+   `tagmanager.readonly` and `webmasters.readonly`; grant Viewer on every
+   GA4 property and GTM container; add the same account as a user on the
+   Search Console property; replace `…-board-google-analytics-sa`.
 2. Set `SiutindeiBoardGa4PropertyIds` and `SiutindeiBoardGtmContainers`
    (or `propertyIds` / `gtmContainers` inside the secret).
+3. Set `SiutindeiBoardSearchConsoleSite`. Production uses
+   `sc-domain:siutindei.com`. An empty value leaves search clicks and
+   indexed pages as "needs D5".
 
 ### Shared inbound SES rule set
 

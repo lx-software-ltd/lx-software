@@ -520,7 +520,7 @@ export const BOARD_TOOL_DEFINITIONS: readonly BoardToolDefinition[] = [
   {
     "id": "web",
     "label": "Web analytics",
-    "description": "GA4 sessions, top pages, referrers and conversions across configured properties, plus GTM live-version status. Read-only; cached hourly. GTM publish and Google Ads are later milestones.",
+    "description": "GA4 sessions, top pages, referrers and conversions across configured properties, plus GTM live-version status and Search Console clicks and indexed pages. Read-only; cached hourly. GTM publish and Google Ads are later milestones.",
     "maxLevel": "read",
     "defaults": {
       "ceo": "read",

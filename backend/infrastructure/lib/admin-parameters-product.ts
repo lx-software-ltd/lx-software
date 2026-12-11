@@ -198,6 +198,12 @@ export function defineProductParameters(scope: cdk.Stack) {
     description:
       "Comma-separated GTM account:container pairs (e.g. 123:456,123:789). Used for web_gtm_status.",
   });
+  const searchConsoleSite = new cdk.CfnParameter(scope, "SiutindeiBoardSearchConsoleSite", {
+    type: "String",
+    default: "",
+    description:
+      "Search Console property (sc-domain:siutindei.com or an https origin). Empty leaves search clicks and indexed pages as needs D5. Uses the Analytics service account.",
+  });
   const boardAwsStackPrefix = new cdk.CfnParameter(
     scope,
     "SiutindeiBoardAwsStackPrefix",
@@ -388,6 +394,7 @@ export function defineProductParameters(scope: cdk.Stack) {
     googlePlayPackageName,
     ga4PropertyIds,
     gtmContainers,
+    searchConsoleSite,
     boardAwsStackPrefix,
     boardAwsLambdaNames,
     boardToolsEnabled,

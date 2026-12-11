@@ -13,6 +13,7 @@ from typing import Any
 import board_aws
 import board_dmarc
 import board_product
+import board_search
 import board_security
 import board_store
 import board_stores
@@ -33,6 +34,7 @@ def refresh_all(table: Any) -> dict[str, Any]:
         ("dmarc", board_dmarc.refresh),
         ("stores", board_stores.refresh_caches),
         ("web", board_web.refresh_caches),
+        ("search", board_search.refresh),
         ("product", board_product.refresh_caches),
         ("meta", _refresh_meta),
     )

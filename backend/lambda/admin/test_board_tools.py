@@ -327,6 +327,7 @@ _REGISTRY_SNAPSHOT = (
     ("web_sessions", "web", "read"),
     ("web_conversions", "web", "read"),
     ("web_gtm_status", "web", "read"),
+    ("web_search", "web", "read"),
     ("intel_list_watchlist", "intel", "read"),
     ("intel_get_changes", "intel", "read"),
     ("intel_fetch_page", "intel", "read"),
@@ -484,7 +485,7 @@ class TestLevels(unittest.TestCase):
 
         actual = tuple((op.name, op.tool_id, op.kind) for op in board_tools.REGISTRY.values())
         self.assertEqual(actual, _REGISTRY_SNAPSHOT)
-        self.assertEqual(len(actual), 127)
+        self.assertEqual(len(actual), 128)
         public_ids = [tool["id"] for tool in board_tools.public_registry()]
         self.assertEqual(
             public_ids,
