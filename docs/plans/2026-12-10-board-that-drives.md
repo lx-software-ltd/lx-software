@@ -1,6 +1,6 @@
 # Plan: A board that drives Siu Tin Dei
 
-**Status**: Phase 1 is implemented in pull request 813, which is open and not merged. Phases 0, 2, 3 and 4 are not started.
+**Status**: Phase 1 is merged in pull request 813 and phase 2 in pull request 818. The phase 0 settings are in place. Phases 3 and 4 are not started. The review after phase 2, and the fixes that come before phase 3, are in [`2026-12-11-board-phase-3-readiness.md`](2026-12-11-board-phase-3-readiness.md).
 **Zone**: This document is green. It changes docs only. The programme it describes is not one zone: each work package states its own. Packages that edit `contracts/**` are red. Nothing here is approval to write them.
 
 This is a review of the Executive Board's work so far and a plan to make it

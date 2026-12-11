@@ -1,0 +1,11 @@
+Recovered · LX Software · CI
+
+lint recovered on the default branch.
+
+Open the run: https://example.com/runs/101
+
+Sent automatically.
+lx.ci.workflow-recovered
+production
+run-101
+11 Dec 2026, 08:43 HKT

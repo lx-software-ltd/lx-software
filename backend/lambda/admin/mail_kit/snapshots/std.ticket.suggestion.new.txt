@@ -1,0 +1,16 @@
+Info · Siu Tin Dei · Place suggestion
+
+New place suggestion from Northwind Tutors.
+
+Organisation: Northwind Tutors
+Ticket: S-88
+
+> A hall in Sham Shui Po with room for twenty.
+
+Open the ticket: https://admin.example.com/tickets/S-88
+
+Sent automatically.
+std.ticket.suggestion.new
+production
+S-88
+11 Dec 2026, 08:43 HKT

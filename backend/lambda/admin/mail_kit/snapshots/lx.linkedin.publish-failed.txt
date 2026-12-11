@@ -1,0 +1,13 @@
+Failed · LX Software · LinkedIn
+
+The post did not publish.
+
+> LinkedIn returned 401 from the share endpoint.
+
+Open the post: https://admin.example.com/linkedin/post-2
+
+Sent automatically.
+lx.linkedin.publish-failed
+production
+linkedin-slot-2
+11 Dec 2026, 08:43 HKT

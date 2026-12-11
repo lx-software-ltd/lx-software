@@ -1,0 +1,16 @@
+Info · Siu Tin Dei · Access request
+
+New access request from Northwind Tutors.
+
+Organisation: Northwind Tutors
+Ticket: R-1042
+
+> We would like to list our Saturday class.
+
+Open the ticket: https://admin.example.com/tickets/R-1042
+
+Sent automatically.
+std.ticket.access-request.new
+production
+R-1042
+11 Dec 2026, 08:43 HKT
