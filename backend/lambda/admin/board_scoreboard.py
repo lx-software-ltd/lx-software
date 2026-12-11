@@ -28,7 +28,7 @@ _NEEDS_TOOL = frozenset({"searchClicks", "indexedPages"})
 
 def build(facts: dict[str, Any], *, goals: dict[str, Any], weekday: int) -> list[dict[str, Any]]:
     """One row per metric. ``weekday`` is Monday 0, so pace can use the week so far."""
-    rows = []
+    rows: list[dict[str, Any]] = []
     for metric_id, label, weekly in _METRICS:
         if metric_id in _NEEDS_TOOL:
             rows.append(
@@ -107,13 +107,13 @@ def _facts(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
         facts["conversions"] = conversions
     progress = _call(lambda: __import__("board_progress").snapshot(table, settings))
     if isinstance(progress, dict):
-        listings = progress.get("listings") if isinstance(progress.get("listings"), dict) else {}
+        listings = _mapping(progress.get("listings"))
         if not listings.get("error") and listings.get("activities") is not None:
             facts["listings"] = _whole(listings.get("activities"))
         score = listings.get("completenessAvg")
         if isinstance(score, (int, float)) and not isinstance(score, bool):
             facts["completeness"] = score
-        partnerships = progress.get("partnerships") if isinstance(progress.get("partnerships"), dict) else {}
+        partnerships = _mapping(progress.get("partnerships"))
         if partnerships.get("qualifiedThisWeek") is not None:
             facts["qualified"] = _whole(partnerships.get("qualifiedThisWeek"))
     published, reach = _call(lambda: _content(table)) or (None, None)
@@ -140,7 +140,7 @@ def _conversions(table: Any) -> int | None:
     for prop in payload.get("properties") or []:
         if not isinstance(prop, dict):
             continue
-        totals = prop.get("totals") if isinstance(prop.get("totals"), dict) else {}
+        totals = _mapping(prop.get("totals"))
         raw = totals.get("keyEvents")
         if raw is None:
             raw = totals.get("eventCount")
@@ -251,6 +251,10 @@ def _whole(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _call(fn: Any) -> Any:
