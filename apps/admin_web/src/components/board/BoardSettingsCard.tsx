@@ -52,6 +52,7 @@ function phase2Of(settings: BoardSettings) {
     minutesPerWeek: settings.phase2?.minutesPerWeek ?? 600,
     headlineFromTemplate: settings.phase2?.headlineFromTemplate ?? false,
     pausedDuties: [...(settings.phase2?.pausedDuties ?? ["target-qualify"])],
+    memoMail: settings.phase2?.memoMail ?? false,
   };
 }
 
@@ -186,6 +187,23 @@ export function BoardSettingsCard({
               }
             />
             <label className="form-check-label" htmlFor="board-pause-qualify">Pause prospect qualification</label>
+          </div>
+          <div className="form-check form-switch">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="board-memo-mail"
+              checked={phase2Of(draft).memoMail}
+              onChange={(ev) =>
+                setDraft((current) => ({
+                  ...current,
+                  phase2: { ...phase2Of(current), memoMail: ev.target.checked },
+                }))
+              }
+            />
+            <label className="form-check-label" htmlFor="board-memo-mail">
+              Send the 250-word memo at 07:30 <span className="text-muted small">(off: keep today&apos;s digest)</span>
+            </label>
           </div>
 
           <h3 className="h6 mt-4">Defaults</h3>

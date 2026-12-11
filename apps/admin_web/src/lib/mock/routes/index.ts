@@ -134,6 +134,11 @@ export const mockRoutes: readonly MockRoute[] = [
   {
     method: "PUT",
     pattern: new RegExp('^/v1/admin/siutindei/board/settings$'),
+    handler: boardGate.handleSettingsStrategy,
+  },
+  {
+    method: "PUT",
+    pattern: new RegExp('^/v1/admin/siutindei/board/settings$'),
     handler: modules.board.handleB1,
   },
   {

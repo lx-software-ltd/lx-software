@@ -170,7 +170,14 @@ next. The SPA polls the meeting row.
   one evidence line: owner, last state change, last done, and how many
   meetings it has been carried. When a fact is not
   on the sheet, the speaker states the assumption and what follows, and
-  does not ask for the fact. The stand-up prompt stays under 300,000
+  does not ask for the fact. A speaker opens with a verdict and the one
+  fact behind it, writes Decided for what it may decide, and writes
+  agree when it has nothing to add. The chair owns the scoreboard and
+  spends a set founder-minute cap like money. A challenge is at most 80
+  words. A memo is at most 250 words. Strategy is a stored thesis and at most
+  five bets; a compact form sits in every pack. The console opens on Today
+  (memo, asks, scoreboard, strategy). 07:30 mail stays the digest until
+  `phase2.memoMail` is on. The stand-up prompt stays under 300,000
   tokens, and the sheet plus the four-speaker cap are what keep it under
   150,000. A deep dive still asks the whole roster and still uses tools.
   Calls run in parallel (`maxParallelPersonaCalls`). A position reply
@@ -1843,7 +1850,8 @@ actions: no TTL.
 ## 14. Code map
 
 **Backend (`backend/lambda/admin/`).** Core: `board_store.py` (all
-DynamoDB access, settings normalisation), `board_personas.py`,
+DynamoDB access, settings normalisation), `board_personas.py`, `board_voice.py` (verdict rules, 250-word memo
+cap, 80-word challenge),
 `board_context.py`, `board_chat.py`, `board_meeting.py`,
 `board_actions.py`, `board_budget.py`, `board_async.py`,
 `board_deadline.py`, `board_hk.py` (HKT helpers, districts),
@@ -1861,7 +1869,7 @@ DynamoDB access, settings normalisation), `board_personas.py`,
 partnership progress snapshot), `board_scoreboard.py` (target, actual
 and pace at the top of the pack and the fact sheet; the first reading of
 the day is kept; founder minutes are a cap; search clicks and indexed
-pages say they need the Search Console tool), `board_catalog.py`,
+pages say they need the Search Console tool), `board_strategy.py` (thesis and at most five bets; compact text in every pack; a due bet creates one read task), `board_memo.py` (a stored memo of at most 250 words; 07:30 mail stays the digest until `phase2.memoMail`), `board_catalog.py`,
 `board_catalog_import.py`. Content: `board_content.py`,
 `board_content_brief.py` (grounded brief, item checks, card fields),
 `board_content_render.py` (rendering, slides, picture checks),

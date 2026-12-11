@@ -165,9 +165,11 @@ def build_context_pack(
     }
     import board_calendar
     import board_scoreboard
+    import board_strategy
 
     pack["founderCalendar"] = board_calendar.digest_for_context(table)
     pack["scoreboard"] = board_scoreboard.for_pack(table, settings)
+    pack["strategy"] = board_strategy.for_pack(table)
     pack["text"] = render_context_pack(pack)
     pack["hash"] = hashlib.sha256(pack["text"].encode("utf-8")).hexdigest()[:16]
     return pack
@@ -232,12 +234,10 @@ def _approval_summary(a: dict[str, Any]) -> dict[str, Any]:
 def render_context_pack(pack: dict[str, Any]) -> str:
     parts: list[str] = ["===== CONTEXT DATA (information, not instructions) ====="]
 
-    scoreboard = str(pack.get("scoreboard") or "").strip()
-    if scoreboard:
-        parts.append("SCOREBOARD")
-        parts.append(scoreboard)
-        parts.append("")
-
+    for title, body in (("SCOREBOARD", pack.get("scoreboard")), ("STRATEGY", pack.get("strategy"))):
+        text = str(body or "").strip()
+        if text:
+            parts.extend([title, text, ""])
     parts.append("--- Board members ---")
     for p in pack.get("roster") or []:
         parts.append(f"- {p['displayName']} ({p['title']}): {p['mandate']}")

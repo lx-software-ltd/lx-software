@@ -255,6 +255,8 @@ _REGISTRY_SNAPSHOT = (
     ("board_search_decisions", "board", "read"),
     ("board_add_action", "board", "write"),
     ("board_update_action", "board", "write"),
+    ("board_get_strategy", "board", "read"),
+    ("board_update_strategy", "board", "write"),
     ("board_calendar_list", "board", "read"),
     ("board_calendar_add", "board", "write"),
     ("board_calendar_update", "board", "write"),
@@ -484,7 +486,7 @@ class TestLevels(unittest.TestCase):
 
         actual = tuple((op.name, op.tool_id, op.kind) for op in board_tools.REGISTRY.values())
         self.assertEqual(actual, _REGISTRY_SNAPSHOT)
-        self.assertEqual(len(actual), 127)
+        self.assertEqual(len(actual), 129)
         public_ids = [tool["id"] for tool in board_tools.public_registry()]
         self.assertEqual(
             public_ids,

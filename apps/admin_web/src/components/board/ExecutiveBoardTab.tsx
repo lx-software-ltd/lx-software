@@ -9,6 +9,7 @@ import { BoardContentPlanCard } from "./BoardContentPlanCard";
 import { BoardHoldsList } from "./BoardHoldsList";
 import { BoardLessonsList } from "./BoardLessonsList";
 import { BoardReviewSection } from "./BoardReviewSection";
+import { BoardTodaySection } from "./BoardTodaySection";
 import { BoardBriefEditor } from "./BoardBriefEditor";
 import { BoardCharterEditor } from "./BoardCharterEditor";
 import { BoardChatOffcanvas } from "./BoardChatOffcanvas";
@@ -64,13 +65,14 @@ import {
   type BoardOverview,
 } from "../../lib/boardModel";
 
-type BoardSection = "review" | "calendar" | "progress" | "market" | "pipeline" | "content" | "actions" | "staff" | "tasks" | "approvals" | "mail" | "messages" | "receivables" | "meetings" | "members" | "brief" | "settings";
+type BoardSection = "today" | "review" | "calendar" | "progress" | "market" | "pipeline" | "content" | "actions" | "staff" | "tasks" | "approvals" | "mail" | "messages" | "receivables" | "meetings" | "members" | "brief" | "settings";
 
 const CLOSED_MEETING = "__closed__";
 const SECTION_ID_PREFIX = "board-section";
 const SECTION_PANEL_ID = "board-section-panel";
 
 const SECTIONS: readonly { readonly id: BoardSection; readonly label: string; readonly icon: string }[] = [
+  { id: "today", label: "Today", icon: "bi-sunrise" },
   { id: "review", label: "Daily review", icon: "bi-sun" },
   { id: "calendar", label: "Calendar", icon: "bi-calendar-check" },
   { id: "progress", label: "Progress", icon: "bi-speedometer2" },
@@ -144,7 +146,7 @@ export function ExecutiveBoardTab() {
   const overviewEarly = board.overview;
   const section = sectionFromSearch(
     location.search,
-    overviewEarly?.settings.staff?.enabled ? "review" : "actions",
+    overviewEarly?.settings.staff?.enabled ? "today" : "actions",
   );
   const updatesQuery = useBoardUpdates(section === "brief");
   const actions = useBoardActions(section === "actions" || section === "members");
@@ -313,6 +315,10 @@ export function ExecutiveBoardTab() {
             role="tabpanel"
             aria-labelledby={adminTabButtonId(SECTION_ID_PREFIX, section)}
           >
+          {overview && section === "today" ? (
+            <BoardTodaySection overview={overview} onOpenReview={() => setSection("review")} />
+          ) : null}
+
           {overview && section === "review" ? <BoardReviewSection /> : null}
 
           {overview && section === "calendar" ? <BoardCalendarSection /> : null}

@@ -446,7 +446,7 @@ export const boardOverviewFixture: BoardOverview = {
     isOverridden: { vision: false, mission: false, mandate: false, displayName: false },
     profileHash: `hash-${p.id}`,
   })),
-  chairDefault: "ceo",
+  chairDefault: "ceo", strategy: { thesis: "Parents find a Saturday activity in one search.", bets: [{ id: "bet-search", hypothesis: "Search clicks move listing views.", metric: "searchClicks", target: "unread until D5", readOn: "2026-12-18", kill: "No click growth in four weeks", owner: "cmo", next: "Connect Search Console" }], stopped: [], learned: [], compact: "Parents find a Saturday activity in one search. Search clicks move listing views. [searchClicks]" },
   openActionCount: 2,
   runningMeeting: null,
   latestMeeting: boardMeetingsFixture[0],
@@ -768,7 +768,7 @@ export const boardMailThreadsFixture: BoardMailThread[] = [
 export const boardReviewFixture: BoardReviewSnapshot = {
   date: dateDaysAgo(0),
   compiledAt: isoDaysAgo(0),
-  narrative: "Three parent threads closed. One Facebook post is waiting out its hold. Spend is inside the staff cap.",
+  narrative: "Three parent threads closed. One Facebook post is waiting out its hold. Spend is inside the staff cap.", memo: "Pace is unread on search. Three parent threads closed. Stop carrying items with no owner.",
   headlineTemplate: "Delivered 1, 1 still running, 1 blocked. Holds executed 0 and vetoed 0. Staff spend was 0.12 USD of a 20.00 USD budget.",
   digestHtml:
     "<h1>Siu Tin Dei daily review</h1><h2>Headline numbers</h2><ul><li>Three parent threads closed. One Facebook post is waiting out its hold. Spend is inside the staff cap.</li><li>Delivered 1 · running 1 · blocked 1.</li><li>Catalog: 6 districts imported, 2 ≥ 50%, next Islands.</li></ul><h2>On hold, executing soon</h2><ul><li>Propose Page post · publish:facebook</li></ul><h2>Escalations</h2><ul><li>Reconcile last week's unmatched payments. (accountant)</li></ul>",
