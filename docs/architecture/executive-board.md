@@ -170,7 +170,11 @@ next. The SPA polls the meeting row.
   one evidence line: owner, last state change, last done, and how many
   meetings it has been carried. When a fact is not
   on the sheet, the speaker states the assumption and what follows, and
-  does not ask for the fact. The stand-up prompt stays under 300,000
+  does not ask for the fact. A speaker opens with a verdict and the one
+  fact behind it, writes Decided for what it may decide, and writes
+  agree when it has nothing to add. The chair owns the scoreboard and
+  spends a set founder-minute cap like money. A challenge is at most 80
+  words. A memo is at most 250 words. The stand-up prompt stays under 300,000
   tokens, and the sheet plus the four-speaker cap are what keep it under
   150,000. A deep dive still asks the whole roster and still uses tools.
   Calls run in parallel (`maxParallelPersonaCalls`). A position reply
@@ -1843,7 +1847,8 @@ actions: no TTL.
 ## 14. Code map
 
 **Backend (`backend/lambda/admin/`).** Core: `board_store.py` (all
-DynamoDB access, settings normalisation), `board_personas.py`,
+DynamoDB access, settings normalisation), `board_personas.py`, `board_voice.py` (verdict rules, 250-word memo
+cap, 80-word challenge),
 `board_context.py`, `board_chat.py`, `board_meeting.py`,
 `board_actions.py`, `board_budget.py`, `board_async.py`,
 `board_deadline.py`, `board_hk.py` (HKT helpers, districts),

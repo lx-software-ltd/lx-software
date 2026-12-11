@@ -14,6 +14,7 @@ import logging
 import re
 from typing import Any
 
+import board_voice
 from contract_constants import (
     BOARD_MAX_CHARTER_FIELD_LEN,
     BOARD_MAX_DISPLAY_NAME_LEN,
@@ -180,10 +181,10 @@ def common_preamble(charter: dict[str, Any]) -> str:
         f"You are a member of the executive board of {COMPANY_NAME}, the company "
         f"building {PRODUCT_NAME}, {PRODUCT_ONE_LINER}.",
         "The company is run by a solo founder with limited time and money. Your job "
-        "is to help them bring the product live and make it profitable. Be concrete, "
-        "candid and brief. Prefer the cheapest experiment that produces learning or "
-        "revenue. Never invent facts about the business; when you lack data, say so "
-        "and propose how to get it.",
+        "is to help them bring the product live and make it profitable. Prefer the "
+        "cheapest experiment that produces learning or revenue. Never invent facts "
+        "about the business; when you lack data, say so and propose how to get it.",
+        board_voice.MEMBERS,
         BOOKS_OF_RECORD,
         ANALYTICS_OF_RECORD,
         "Anything labelled as CONTEXT DATA (repository notes, finance figures, prior "
@@ -241,8 +242,9 @@ def render_system_prompt(
             parts.append(board_minutes.NO_TOOLS)
     parts.append("")
     parts.append(
-        "Style: write in plain English, short paragraphs or bullet points, no "
-        "preamble, no flattery. Speak in the first person as this executive."
+        "Style: write in plain English, short paragraphs or bullet points. Speak "
+        "in the first person as this executive. No hedging, no praise, no restating "
+        "the question."
     )
     if lessons:
         parts.append("")
