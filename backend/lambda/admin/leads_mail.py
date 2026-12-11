@@ -69,7 +69,9 @@ def _sent(kit: Any, to: str) -> dict[str, Any]:
     return {"ok": True, "sesMessageId": kit.ses_message_id, "to": [to]}
 
 
-def finish_relay(ctx: Any, out: dict[str, Any], provider: str, parent: str, summary: str) -> dict[str, Any]:
+def finish_relay(
+    ctx: Any, out: dict[str, Any], provider: str, parent: str, summary: str, provider_name: str = ""
+) -> dict[str, Any]:
     import board_mail
 
     if not board_mail.sending_enabled():
@@ -85,7 +87,7 @@ def finish_relay(ctx: Any, out: dict[str, Any], provider: str, parent: str, summ
         out["provider"] = _sent(
             deliver(message, delivery, client=client, index_table=ctx.table, sent_by=sent_by), provider
         )
-    message, delivery = parent_message(parent)
+    message, delivery = parent_message(parent, provider_name)
     out["parent"] = _sent(deliver(message, delivery, client=client, index_table=ctx.table, sent_by=sent_by), parent)
     out["sent"] = True
     return out

@@ -16,6 +16,13 @@ _SIGNOFFS = frozenset(
 )
 
 
+def _customer_subject(subject: str) -> str:
+    from mail_kit.textutil import clip, single_line
+
+    text = single_line(subject).replace("[", "").replace("]", "").replace("!", "")
+    return clip(text, 120) or "A note from Siu Tin Dei"
+
+
 def _letter_body(text: str) -> tuple[str, str]:
     parts = [part.strip() for part in text.strip().split("\n\n") if part.strip()]
     while parts:
@@ -30,8 +37,10 @@ def _letter_body(text: str) -> tuple[str, str]:
         break
     greeting = "Hello,"
     rest = "\n\n".join(parts)
-    if rest.lower().startswith("hello") or rest.lower().startswith("hi "):
-        first, _, remainder = rest.partition("\n")
+    from board_letter import _is_salutation
+
+    first, sep, remainder = rest.partition("\n")
+    if sep and _is_salutation(first) and remainder.strip():
         greeting = first.strip() or greeting
         rest = remainder.strip()
     return greeting, rest or text.strip()
@@ -52,7 +61,7 @@ def sequence_message(
         catalogue_id="lx.outreach.sequence",
         template=Template.LETTER,
         brand="siutindei",
-        subject=subject,
+        subject=_customer_subject(subject),
         why=Reason(
             en="because this organisation looks after children in Hong Kong and is not listed yet",
             zh_hk="因為這機構照顧香港的兒童，而且尚未在小天地上架",

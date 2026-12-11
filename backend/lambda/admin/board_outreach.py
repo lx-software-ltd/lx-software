@@ -150,7 +150,7 @@ def suppress(table: Any, *, email: str = "", domain: str = "", prospect: dict[st
     now = board_store.now_iso()
     doc = {"reason": reason[:200], "createdAt": now, "prospectId": (prospect or {}).get("prospectId") or ""}
     addr = board_pii.normalize_email(email)
-    if addr:
+    if addr and addr.lower() != os.environ.get("MAIL_STAGING_TO", "").strip().lower():
         board_store.put_suppress(table, suppress_digest(addr), doc)
     if domain:
         board_store.put_suppress(table, suppress_digest(domain.lower()), {**doc, "kind": "domain"})

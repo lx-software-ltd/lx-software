@@ -479,6 +479,7 @@ class TestMailRoutes(MailTestCase):
         self.assertEqual(self.ses.sent[0]["Destination"]["ToAddresses"], ["owner@example.com"])
         raw = self.ses.last_raw()
         self.assertEqual(raw["From"], "LX Software Security <security@lx-software.com>")
+        self.assertIsNone(raw["Reply-To"])
         self.assertEqual(raw["Subject"], "Partner key used")
         self.assertTrue(str(raw["Message-ID"]).endswith("@lx-software.com>"))
         self.assertIsNone(raw["X-Siutindei-Board"])

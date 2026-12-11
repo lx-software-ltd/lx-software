@@ -901,7 +901,7 @@ def op_relay_lead(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
         return out
     import leads_mail
 
-    return leads_mail.finish_relay(ctx, out, provider, parent, summary)
+    return leads_mail.finish_relay(ctx, out, provider, parent, summary, str(args.get("providerName") or ""))
 
 
 def act_guard_whatsapp(ctx: Any, args: dict[str, Any]) -> str | None:

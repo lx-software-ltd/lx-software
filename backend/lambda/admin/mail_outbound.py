@@ -68,5 +68,13 @@ def deliver(
     if result.ok and result.raw and index_table is not None:
         import board_mail
 
-        board_mail.ingest_bytes(index_table, result.raw, direction="out", source=f"board:{sent_by}"[:80])
+        try:
+            board_mail.ingest_bytes(index_table, result.raw, direction="out", source=f"board:{sent_by}"[:80])
+        except Exception as exc:
+            board_mail._log_event(
+                "warning",
+                tag="board_mail_index_failed",
+                id=message.catalogue_id,
+                error=type(exc).__name__,
+            )
     return result

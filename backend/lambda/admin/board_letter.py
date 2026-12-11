@@ -16,7 +16,7 @@ def from_name(address: str) -> tuple[str, str | None]:
     local = address.split("@", 1)[0].lower()
     domain = board_mail.mail_domain()
     if address.lower() == board_mail.PARTNER_KEY_FROM.lower():
-        return "LX Software Security", address
+        return "LX Software Security", None
     if local == "board":
         return "Siu Tin Dei Board", None
     if local == "billing":
@@ -24,6 +24,13 @@ def from_name(address: str) -> tuple[str, str | None]:
     if local == "news":
         return "Siu Tin Dei", f"hello@{domain}"
     return "Siu Tin Dei", address
+
+
+def _is_salutation(line: str) -> bool:
+    low = line.strip().lower()
+    if low in {"hi", "hi,", "hello", "hello,"}:
+        return True
+    return low.startswith(("dear ", "hi ", "hello "))
 
 
 def _split_body(text: str) -> tuple[str, str]:
@@ -66,8 +73,8 @@ def letter_for(plan: dict[str, Any], *, sent_by: str) -> tuple[Message, Delivery
         )
     greeting = ""
     rest = body
-    if body.lower().startswith("dear ") or body.lower().startswith("hi ") or body.lower().startswith("hello"):
-        first, _, remainder = body.partition("\n")
+    first, sep, remainder = body.partition("\n")
+    if sep and _is_salutation(first) and remainder.strip():
         greeting = first.strip()
         rest = remainder.strip()
     blocks: list[Any] = []
@@ -102,6 +109,40 @@ def letter_for(plan: dict[str, Any], *, sent_by: str) -> tuple[Message, Delivery
         attachments=tuple(attachments),
     )
     return message, delivery
+
+
+def preview_card(
+    ctx: Any,
+    args: dict[str, Any],
+    *,
+    op: str,
+    plan_for: Any,
+    enabled: Any,
+    mail_error: type[BaseException],
+) -> dict[str, Any]:
+    """The subject and text the seat approves are the ones the kit sends."""
+    try:
+        plan = plan_for(ctx.table, op, args)
+    except mail_error as exc:
+        return {"error": str(exc)}
+    message, delivery = letter_for(plan, sent_by="preview")
+    from mail_kit.build import build_mail
+    from mail_kit.model import MailKitError
+
+    try:
+        built = build_mail(message, delivery)
+    except MailKitError as exc:
+        return {"error": str(exc)}
+    return {
+        "kind": "email",
+        "from": plan.get("fromMailbox"),
+        "to": plan.get("to") or [],
+        "cc": plan.get("cc") or [],
+        "subject": built.subject,
+        "text": built.text,
+        "threadId": plan.get("threadId"),
+        "sendEnabled": enabled(),
+    }
 
 
 def _msgid(value: Any) -> str | None:

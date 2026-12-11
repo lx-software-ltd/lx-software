@@ -66,4 +66,5 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-11-mail-kit.md`](2026-12-11-mail-kit.md) | Phase 1 mail kit: one renderer for all 38 messages, no live sender changed |
 | [`2026-12-11-mail-kit-phase-2.md`](2026-12-11-mail-kit-phase-2.md) | Phase 2: lx-software internal notices, including the CI worker, send through the kit |
 | [`2026-12-11-mail-kit-phase-3.md`](2026-12-11-mail-kit-phase-3.md) | Phase 3: lx-software customer mail. Siu Tin Dei and Finding Alpha move in their own repositories. Evolve Sprouts stays out |
+| [`2026-12-11-mail-kit-phase-3-review.md`](2026-12-11-mail-kit-phase-3-review.md) | Phase 3 review: one-line board replies, outreach subjects, per-recipient issue progress, confirm copy, security Reply-To |
 | [`2026-12-11-board-phase-3-readiness.md`](2026-12-11-board-phase-3-readiness.md) | Review after phase 2: speakers without facts, minutes that fail first time, asks with no answer path, lessons that miss most rejections. Nine fixes, a ten-line gate, and a changed order for phase 3 |

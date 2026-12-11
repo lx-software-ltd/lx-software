@@ -17,15 +17,21 @@ def from_address() -> str:
     return board_newsletter.from_address()
 
 
-def confirm_message(url: str, lang: str) -> tuple[Message, Delivery]:
+def confirm_message(url: str, lang: str, *, to: str) -> tuple[Message, Delivery]:
     chinese = lang.startswith("zh")
     locale = "zh-HK" if chinese else "en"
     subject = "確認訂閱小天地清單" if chinese else "Confirm your Siu Tin Dei list"
     headline = "確認訂閱" if chinese else "Confirm your Siu Tin Dei list"
     paragraph = (
-        "請按下面的按鈕。如果你沒有要求訂閱，可以不理這封信。"
+        "請開啟此連結確認電郵（附近有什麼活動；可隨時取消）。"
+        "用途：確認後寄上附近活動的消息。取消：同一封郵件的確認頁或日後郵件內的連結。"
         if chinese
-        else "Press the button to start receiving the list. If you did not ask for it, you can ignore this message."
+        else (
+            "Open this link to confirm your email for the Siu Tin Dei list "
+            "(what is on near you; you can unsubscribe any time). "
+            "Purpose: email you about activities near you after you confirm. "
+            "Unsubscribe: the link in every issue, or this confirm page."
+        )
     )
     label = "確認訂閱" if chinese else "Confirm"
     why = "因為你要求訂閱清單" if chinese else "because you asked to join the list"
@@ -41,7 +47,7 @@ def confirm_message(url: str, lang: str) -> tuple[Message, Delivery]:
     delivery = Delivery(
         from_address=from_address(),
         from_name="Siu Tin Dei",
-        to=("operator@example.com",),
+        to=(to,),
         reply_to=_hello(),
         environment=environment_name(),
     )
@@ -52,13 +58,16 @@ def issue_blocks(markdown: str, fallback: str) -> tuple[Paragraph | Section, ...
     sections: list[tuple[str, list[str]]] = []
     title = ""
     lines: list[str] = []
+    saw_title = False
     for raw in markdown.splitlines():
-        if raw.startswith("# "):
+        is_h1 = raw.startswith("# ") and not raw.startswith("## ")
+        if is_h1 and not saw_title:
+            saw_title = True
             continue
-        if raw.startswith("## "):
+        if is_h1 or raw.startswith("## "):
             if title or any(item.strip() for item in lines):
                 sections.append((title, lines))
-            title = raw[3:].strip()
+            title = (raw[2:] if is_h1 else raw[3:]).strip()
             lines = []
             continue
         lines.append(raw)
@@ -107,14 +116,12 @@ def issue_message(
 
 
 def send_confirm(table: Any, email: str, url: str, lang: str, *, client: Any) -> bool:
-    from dataclasses import replace
-
     import board_newsletter
 
-    message, delivery = confirm_message(url, lang)
+    message, delivery = confirm_message(url, lang, to=email)
     result = deliver(
         message,
-        replace(delivery, to=(email,)),
+        delivery,
         client=client,
         index_table=table,
         sent_by="newsletter-confirm",

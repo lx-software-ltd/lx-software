@@ -34,7 +34,7 @@ def invoice_message(
         template=Template.TRANSACTIONAL,
         brand="siutindei",
         subject=subject,
-        why="because an invoice was issued",
+        why="because this invoice is due" if reminder else "because an invoice was issued",
         blocks=(
             Headline(subject),
             Greeting("Hello,"),

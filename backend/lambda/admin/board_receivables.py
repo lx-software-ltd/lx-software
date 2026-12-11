@@ -509,7 +509,7 @@ def owner_preview_send(_ctx: Any, args: dict[str, Any], *, op: str) -> dict[str,
     return preview
 
 
-def _send_mail(ctx: Any, inv: dict[str, Any], *, subject: str, body: str) -> dict[str, Any]:
+def _send_mail(ctx: Any, inv: dict[str, Any], *, reminder: bool) -> dict[str, Any]:
     email = payer_email(inv)
     if not email:
         raise ReceivablesError("subscription has no payer contact")
@@ -518,7 +518,7 @@ def _send_mail(ctx: Any, inv: dict[str, Any], *, subject: str, body: str) -> dic
         return {"ok": True, "sent": False, "note": "Sending is off; invoice marked sent in the ledger only."}
     import billing_mail
 
-    return billing_mail.send_invoice(ctx, inv, reminder=subject.startswith("Reminder:"))
+    return billing_mail.send_invoice(ctx, inv, reminder=reminder)
 
 
 def _send_extras(result: dict[str, Any]) -> dict[str, Any]:
@@ -531,7 +531,7 @@ def _send_extras(result: dict[str, Any]) -> dict[str, Any]:
 def op_send_invoice(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     inv = _invoice(str(args.get("invoiceId") or ""))
     _require_status(inv, SENDABLE_STATUSES, action="sent")
-    result = _send_mail(ctx, inv, subject="Invoice", body="")
+    result = _send_mail(ctx, inv, reminder=False)
     _q("UPDATE invoices SET status = 'sent' WHERE id = :id AND status IN ('draft', 'sent')", id=Uuid(inv["id"]))
     return {"ok": True, "invoiceId": inv["id"], "number": inv["number"], **_send_extras(result)}
 
@@ -539,7 +539,7 @@ def op_send_invoice(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 def op_send_reminder(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     inv = _invoice(str(args.get("invoiceId") or ""))
     _require_status(inv, REMINDABLE_STATUSES, action="reminded")
-    result = _send_mail(ctx, inv, subject="Reminder:", body="")
+    result = _send_mail(ctx, inv, reminder=True)
     if str(inv.get("status")) == "sent":
         _q("UPDATE invoices SET status = 'overdue' WHERE id = :id AND status = 'sent'", id=Uuid(inv["id"]))
     out = {"ok": True, "invoiceId": inv["id"], "number": inv["number"], **_send_extras(result)}

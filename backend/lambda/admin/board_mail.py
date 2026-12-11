@@ -1373,17 +1373,8 @@ def owner_preview_phishing(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 def owner_preview(ctx: Any, args: dict[str, Any], *, op: str) -> dict[str, Any] | None:
     """Unmasked rendering of what would be sent, for the Approvals card."""
-    try:
-        plan = outgoing_plan(ctx.table, op, args)
-    except MailError as exc:
-        return {"error": str(exc)}
-    return {
-        "kind": "email",
-        "from": plan["fromMailbox"],
-        "to": plan["to"],
-        "cc": plan["cc"],
-        "subject": plan["subject"],
-        "text": plan["text"],
-        "threadId": plan["threadId"],
-        "sendEnabled": sending_enabled(),
-    }
+    import board_letter
+
+    return board_letter.preview_card(
+        ctx, args, op=op, plan_for=outgoing_plan, enabled=sending_enabled, mail_error=MailError
+    )

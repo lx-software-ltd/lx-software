@@ -356,7 +356,7 @@ def send_issue(table: Any, settings: dict[str, Any], *, issue_id: str, list_name
             continue
         start = max(0, sent_through - offset)
         chunk = people[start:]
-        for row in chunk:
+        for index, row in enumerate(chunk):
             digest = str(row.get("digest") or board_outreach.suppress_digest(str(row.get("email") or "")))
             ok = newsletter_mail.send_issue_copy(
                 email=str(row["email"]),
@@ -371,13 +371,13 @@ def send_issue(table: Any, settings: dict[str, Any], *, issue_id: str, list_name
                 sent += 1
             else:
                 _log_event("warning", tag="board_newsletter_issue_failed", count=1)
+            sent_through = offset + start + index + 1
+            issue["sentThrough"] = sent_through
+            issue["metrics"] = {**metrics, "sent": sent}
+            issue["status"] = "sending"
+            issue["updatedAt"] = board_store.now_iso()
+            put_issue(table, issue)
         offset += len(people)
-        sent_through = offset
-        issue["sentThrough"] = sent_through
-        issue["metrics"] = {**metrics, "sent": sent}
-        issue["status"] = "sending"
-        issue["updatedAt"] = board_store.now_iso()
-        put_issue(table, issue)
         if not cursor:
             break
     if not saw_any and sent == 0:
