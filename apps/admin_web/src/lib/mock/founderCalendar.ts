@@ -40,6 +40,8 @@ export function founderCalendarFixture(now: Date = new Date()): CalendarItem[] {
   const today = todayHkt(now);
   return [
     row({ itemId: "vis-old-posts", title: "Delete the 41 old posts", dueDate: addCalendarDays(today, -1), category: "publish", minutes: 20 }, today),
+    row({ itemId: "gate-overdue", title: "Give a date for the old visit", dueDate: addCalendarDays(today, -10), category: "visit", minutes: 30 }, today),
+    row({ itemId: "gate-estimate", title: "Estimate the hall visit", dueDate: today, category: "visit" }, today),
     row({ itemId: "rt-week-posts", title: "Approve the week's posts", dueDate: today, dueKind: "on", category: "approve", minutes: 20, repeat: "weekly", repeatUntil: "2027-09-30" }, today),
     row({
       itemId: "vis-camp-guide",

@@ -77,6 +77,9 @@ class ToolContext:
             return None
         return max(0.0, self.deadline - time.monotonic())
 
+    def lesson_subject(self) -> str:
+        return str(self.seat_id or self.persona_id or "")
+
     def public(self) -> dict[str, Any]:
         out: dict[str, Any] = {"kind": self.kind}
         if self.meeting_id:

@@ -18,10 +18,13 @@ _THINK_OPEN_RE = re.compile(r"<think>.*\Z", re.DOTALL | re.IGNORECASE)
 class OpenRouterError(RuntimeError):
     """Transport or API failure talking to OpenRouter."""
 
-    def __init__(self, message: str, *, status: int | None = None, body: str = "") -> None:
+    def __init__(
+        self, message: str, *, status: int | None = None, body: str = "", usage: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.body = body
+        self.usage = usage
 
 
 def assistant_fields(payload: dict[str, Any]) -> tuple[str, str]:

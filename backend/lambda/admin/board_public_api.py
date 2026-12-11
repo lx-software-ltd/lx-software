@@ -47,9 +47,7 @@ FINANCE_PATHS = frozenset(
     }
 )
 BOARD_OPS_HEADS = frozenset({"staff", "tasks", "breakers", "review", "holds", "ramp", "tools"})
-# Third-party contact / billing data that has no alias layer, so it cannot be
-# masked like mail; these heads need `siutindei-pii` on top of board-full.
-PII_HEADS = frozenset({"prospects", "outreach", "receivables"})
+PII_HEADS = frozenset({"prospects", "outreach", "receivables"})  # no alias layer; needs siutindei-pii
 WRITE_METHODS = frozenset({"PUT", "POST", "DELETE"})
 NOTIFY_COALESCE_SECONDS = 600
 NOTIFY_ROW_TTL = timedelta(days=1)
@@ -198,6 +196,8 @@ def write_blocked(method: str, path: str) -> bool:
     if method == "POST" and head == "tasks" and len(rest) == 3 and tail == "cancel":
         return True
     if method == "POST" and head == "content" and len(rest) == 3 and tail == "delete-post":
+        return True
+    if method == "POST" and head == "asks" and len(rest) == 3 and tail == "answer":
         return True
     if method == "DELETE" and head == "chat" and len(rest) == 2:
         return True

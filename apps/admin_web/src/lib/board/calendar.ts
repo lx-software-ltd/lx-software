@@ -64,6 +64,8 @@ export type CalendarList = {
   counts: CalendarCounts;
   seed: { version: number; pending: number };
   weekCut?: string[];
+  overdueGiveDate?: string[];
+  needsEstimate?: string[];
   options: {
     categories: string[];
     repeats: CalendarRepeat[];

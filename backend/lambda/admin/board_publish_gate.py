@@ -408,9 +408,4 @@ def _sync_calendar(table: Any, approval: dict[str, Any]) -> None:
         if by_founder and note:
             import board_lessons
 
-            board_lessons.create_from_rejection(
-                table,
-                approval,
-                subject=str((approval.get("context") or {}).get("seatId") or approval.get("personaId") or ""),
-                class_key=f"publish:{row.get('channel') or 'content'}",
-            )
+            board_lessons.note_rejection(table, approval)

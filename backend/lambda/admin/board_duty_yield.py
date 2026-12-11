@@ -29,29 +29,34 @@ def duty_base(task: dict[str, Any]) -> str:
     return parts[0] if parts else ""
 
 
-def recount(table: Any) -> dict[str, dict[str, int]]:
-    """Count how runs ended. Waiting for a first review is not a return."""
-    totals: dict[str, dict[str, int]] = {}
+def recount(table: Any) -> dict[str, dict[str, Any]]:
+    """Count how runs ended, including revisions on a delivered task, and what the duty spent."""
+    totals: dict[str, dict[str, Any]] = {}
 
-    def bump(duty: str, key: str) -> None:
-        row = totals.setdefault(duty, {"delivered": 0, "returned": 0, "blocked": 0})
-        row[key] += 1
+    def row_for(duty: str) -> dict[str, Any]:
+        return totals.setdefault(duty, {"delivered": 0, "returned": 0, "blocked": 0, "spendUsd": 0.0})
 
     for status in ("delivered", "needs_owner", "queued", "running", "review"):
         for task in board_store.list_tasks(table, status, limit=200):
             duty = duty_base(task)
             if not duty:
                 continue
+            row = row_for(duty)
             try:
                 revisions = int(task.get("revisions") or 0)
             except (TypeError, ValueError):
                 revisions = 0
+            try:
+                spent = float((task.get("usage") or {}).get("cost") or 0)
+            except (TypeError, ValueError):
+                spent = 0.0
+            row["spendUsd"] = round(float(row["spendUsd"]) + spent, 4)
+            if revisions > 0:
+                row["returned"] += revisions
             if status == "delivered":
-                bump(duty, "delivered")
+                row["delivered"] += 1
             elif status == "needs_owner":
-                bump(duty, "blocked")
-            elif revisions > 0:
-                bump(duty, "returned")
+                row["blocked"] += 1
     board_store.put_cache(table, _CACHE, {"duties": totals}, ttl_seconds=14 * 86400)
     return totals
 

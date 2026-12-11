@@ -53,6 +53,9 @@ class PathClassTests(unittest.TestCase):
                     )
                 )
             self.assertEqual(board_public_api.write_deny_reason("POST", reject, write_ctx, full), "owner_only")
+            answer = f"{base}/asks/ask-1/answer"
+            self.assertTrue(board_public_api.write_blocked("POST", answer))
+            self.assertEqual(board_public_api.write_deny_reason("POST", answer, write_ctx, full), "owner_only")
             self.assertEqual(board_public_api.write_deny_reason("POST", approve, write_ctx, delegated), "owner_only")
             self.assertEqual(
                 board_public_api.write_deny_reason("PUT", f"{base}/settings", write_ctx, delegated), "owner_only"

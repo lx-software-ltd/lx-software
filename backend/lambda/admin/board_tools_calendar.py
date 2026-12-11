@@ -215,7 +215,7 @@ def ops() -> list[ToolOp]:
             kind="write",
             description=(
                 "Add one activity for the founder. Check board_calendar_list first; a near-duplicate is rejected. "
-                "You cannot mark it done."
+                "You cannot mark it done. Minutes are required."
             ),
             parameters=_obj(
                 {
@@ -229,13 +229,13 @@ def ops() -> list[ToolOp]:
                     ),
                     "minutes": {
                         "type": "integer",
-                        "description": "Optional minutes, 0 to 600.",
-                        "minimum": 0,
+                        "description": "Minutes the founder spends, from 1 to 600.",
+                        "minimum": 1,
                         "maximum": 600,
                     },
                     "reason": REASON_PARAM,
                 },
-                ["title", "detail", "dueDate", "reason"],
+                ["title", "detail", "dueDate", "minutes", "reason"],
             ),
             run=_add,
             summarize=_summ("Add to the founder's calendar: {title}"),

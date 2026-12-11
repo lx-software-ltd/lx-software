@@ -92,6 +92,9 @@ export function BoardMinutesView({ minutes, members, createdActionCount, reaffir
               <li key={i} className="mb-2">
                 <span className={`badge ${PRIORITY_BADGE_CLASS[a.priority] ?? "text-bg-secondary"} me-2`}>{PRIORITY_LABELS[a.priority] ?? a.priority}</span>
                 <span className="fw-semibold">{a.title}</span>
+                {(a as { carried?: number }).carried ? (
+                  <span className="small text-muted"> — carried {(a as { carried?: number }).carried} meetings</span>
+                ) : null}
                 <div className="small text-muted">
                   {memberLabel(members, a.persona)} · effort {a.effort}
                   {a.dueInDays ? ` · due in ${a.dueInDays} days` : ""}
@@ -104,6 +107,17 @@ export function BoardMinutesView({ minutes, members, createdActionCount, reaffir
           </ol>
         )}
       </section>
+
+      {(minutes.founderAsks ?? []).length > 0 ? (
+        <section className="mb-3">
+          <h3 className="admin-card-title">Asks for the founder</h3>
+          <ul className="mb-0 ps-3">
+            {(minutes.founderAsks ?? []).map((ask) => (
+              <li key={ask.ask}>{ask.line || ask.ask}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {minutes.questionsForOwner.length > 0 ? (
         <section>

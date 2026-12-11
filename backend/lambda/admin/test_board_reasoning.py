@@ -299,7 +299,7 @@ class MeetingThinkingTests(test_board.BoardTestCase):
             elif "Write the minutes" in user:
                 saw_minutes = True
                 self.assertEqual(request["reasoning"], {"effort": "low", "exclude": True})
-                self.assertEqual(request["max_tokens"], 2200 + headroom)
+                self.assertEqual(request["max_tokens"], 4000 + headroom)
             elif (
                 "Draft the agenda" in user
                 or "For EACH agenda item" in user
@@ -319,7 +319,7 @@ class MeetingThinkingTests(test_board.BoardTestCase):
             self.assertEqual(request["reasoning"], {"enabled": False, "exclude": True})
             if "Write the minutes" in user:
                 saw_minutes = True
-                self.assertEqual(request["max_tokens"], 2200)
+                self.assertEqual(request["max_tokens"], 4000)
         self.assertTrue(saw_minutes)
 
     def test_a_thinking_json_call_keeps_an_array(self) -> None:

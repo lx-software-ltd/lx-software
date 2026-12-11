@@ -12,6 +12,8 @@ from typing import Any
 
 MINUTES_DEFAULT = 600
 PAUSED_DEFAULT = ("target-qualify",)
+TOOLS_CAP_HKD = 2000.0
+USD_TO_HKD = 7.8
 _MANAGERS_AT_ACT = "act"
 
 
@@ -20,7 +22,29 @@ def defaults() -> dict[str, Any]:
         "minutesPerWeek": MINUTES_DEFAULT,
         "headlineFromTemplate": False,
         "pausedDuties": list(PAUSED_DEFAULT),
+        "toolsCapHkd": TOOLS_CAP_HKD,
+        "usdToHkd": USD_TO_HKD,
     }
+
+
+def tools_rate(settings: dict[str, Any]) -> tuple[float, float]:
+    """Monthly tools cap in HKD, and the USD to HKD rate. Absent keys stay at today's figures."""
+    block = settings.get("phase2") if isinstance(settings.get("phase2"), dict) else {}
+    cap = TOOLS_CAP_HKD
+    rate = USD_TO_HKD
+    if isinstance(block, dict) and "toolsCapHkd" in block:
+        cap = _money(block.get("toolsCapHkd"), TOOLS_CAP_HKD)
+    if isinstance(block, dict) and "usdToHkd" in block:
+        rate = _money(block.get("usdToHkd"), USD_TO_HKD)
+    return cap, rate
+
+
+def _money(value: Any, fallback: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return number if number > 0 else fallback
 
 
 def normalize(raw: Any) -> dict[str, Any]:
@@ -40,6 +64,10 @@ def normalize(raw: Any) -> dict[str, Any]:
         out["headlineFromTemplate"] = bool(raw.get("headlineFromTemplate"))
     if "pausedDuties" in raw and isinstance(raw.get("pausedDuties"), list):
         out["pausedDuties"] = [str(item) for item in raw["pausedDuties"] if isinstance(item, str)][:40]
+    if "toolsCapHkd" in raw:
+        out["toolsCapHkd"] = _money(raw.get("toolsCapHkd"), TOOLS_CAP_HKD)
+    if "usdToHkd" in raw:
+        out["usdToHkd"] = _money(raw.get("usdToHkd"), USD_TO_HKD)
     return out
 
 

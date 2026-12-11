@@ -6,6 +6,7 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 
 | File | What it covers |
 | --- | --- |
+| [`2026-12-11-board-before-phase-3.md`](2026-12-11-board-before-phase-3.md) | G1–G9 before phase 3. P8 Search Console is approved and not built here |
 | [`linkedin-reach-rules.md`](linkedin-reach-rules.md) | LinkedIn reach rules |
 | [`2026-11-24-bandit-application-asserts.md`](2026-11-24-bandit-application-asserts.md) | Reviewed assert Bandit still reports in the GitHub client |
 | [`2026-11-25-board-sweep-fixes.md`](2026-11-25-board-sweep-fixes.md) | Executive Board fixes from the 2026-11-25 sweep |
@@ -64,3 +65,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-10-partnerships-target-field.md`](2026-12-10-partnerships-target-field.md) | Settings field for qualified partnerships per week, so the owner can finish that target from the console |
 | [`2026-12-11-mail-kit.md`](2026-12-11-mail-kit.md) | Phase 1 mail kit: one renderer for all 38 messages, no live sender changed |
 | [`2026-12-11-mail-kit-phase-2.md`](2026-12-11-mail-kit-phase-2.md) | Phase 2: lx-software internal notices, including the CI worker, send through the kit |
+| [`2026-12-11-board-phase-3-readiness.md`](2026-12-11-board-phase-3-readiness.md) | Review after phase 2: speakers without facts, minutes that fail first time, asks with no answer path, lessons that miss most rejections. Nine fixes, a ten-line gate, and a changed order for phase 3 |

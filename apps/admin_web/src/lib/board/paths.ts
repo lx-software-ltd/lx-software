@@ -132,6 +132,11 @@ export function boardRampPromotePath(classKey: string): string {
 }
 
 
+export function boardAskAnswerPath(askId: string): string {
+  return `${BOARD_API_BASE}/asks/${encodeURIComponent(askId)}/answer`;
+}
+
+
 export function boardReviewPath(date?: string): string {
   const params = new URLSearchParams();
   if (date) params.set("date", date);

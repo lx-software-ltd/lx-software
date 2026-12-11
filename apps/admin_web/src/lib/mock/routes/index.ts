@@ -10,6 +10,7 @@ import * as companyBrief from "./companyBrief";
 import * as social from "./social";
 import * as linkedin from "./linkedin";
 import * as resume from "./resume";
+import * as boardGate from "./boardGate";
 
 const modules = { admin, finance, banking, board, calendar, content, companyBrief, linkedin, resume, messages, social };
 
@@ -337,6 +338,16 @@ export const mockRoutes: readonly MockRoute[] = [
     method: "POST",
     pattern: new RegExp('^/v1/admin/siutindei/board/code/promote$'),
     handler: modules.board.handleB37,
+  },
+  {
+    method: "GET",
+    pattern: new RegExp('^/v1/admin/siutindei/board/review$'),
+    handler: boardGate.handleReviewFront,
+  },
+  {
+    method: "POST",
+    pattern: new RegExp('^/v1/admin/siutindei/board/asks/[^/]+/answer$'),
+    handler: boardGate.handleAskAnswer,
   },
   {
     pattern: new RegExp('^/v1/admin/siutindei/board/review$'),

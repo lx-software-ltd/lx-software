@@ -29,16 +29,15 @@ _KEYS = (
     "catalog",
     "founderCalendar",
 )
-# The programme's tools cap is HKD 2,000 a month. 441.81 USD was about HKD 3,446.
-USD_TO_HKD = 7.8
-TOOLS_CAP_HKD = 2000.0
 # One stand-up stays under this many prompt tokens. Four characters is one token.
 STANDUP_TOKEN_LIMIT = 300_000
 
 
 def signals(pack: dict[str, Any], settings: dict[str, Any]) -> dict[str, bool]:
     """Cost is last month's AWS bill against the monthly tools cap, not the daily model budget."""
-    del settings
+    import board_phase2
+
+    cap, rate = board_phase2.tools_rate(settings)
     raw_aws = pack.get("aws")
     aws: dict[str, Any] = raw_aws if isinstance(raw_aws, dict) else {}
     raw_security = pack.get("security")
@@ -51,80 +50,25 @@ def signals(pack: dict[str, Any], settings: dict[str, Any]) -> dict[str, bool]:
         high = int(security.get("openHighOrCritical") or 0)
     except (TypeError, ValueError):
         high = 0
-    return {
-        "costOverCap": spent_usd * USD_TO_HKD > TOOLS_CAP_HKD,
-        "securityFinding": high > 0,
-        "privacy": False,
-    }
+    return {"costOverCap": spent_usd * rate > cap, "securityFinding": high > 0}
 
 
 def freeze(pack: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
+    import board_phase2
+
     sheet: dict[str, Any] = {key: pack.get(key) for key in _KEYS}
+    cap, rate = board_phase2.tools_rate(settings)
+    sheet["toolsCapHkd"] = cap
+    sheet["usdToHkd"] = rate
     sheet["signals"] = signals(pack, settings)
     sheet["text"] = render(sheet)
     return sheet
 
 
-def _titles(rows: Any, limit: int = 8) -> list[str]:
-    found: list[str] = []
-    if not isinstance(rows, list):
-        return found
-    for row in rows:
-        title = ""
-        if isinstance(row, dict):
-            title = str(row.get("title") or row.get("summary") or "")
-        elif isinstance(row, str):
-            title = row
-        title = " ".join(title.split())
-        if title:
-            found.append(title[:120])
-        if len(found) >= limit:
-            break
-    return found
-
-
 def render(sheet: dict[str, Any]) -> str:
-    flags = sheet.get("signals") or {}
-    raw_aws = sheet.get("aws")
-    aws: dict[str, Any] = raw_aws if isinstance(raw_aws, dict) else {}
-    try:
-        spent_usd = float(aws.get("totalUsd") or 0)
-    except (TypeError, ValueError):
-        spent_usd = 0.0
-    lines = [
-        "FACT SHEET",
-        (
-            "Cost over cap: "
-            + ("yes" if flags.get("costOverCap") else "no")
-            + ". Security finding: "
-            + ("yes" if flags.get("securityFinding") else "no")
-            + ". Privacy question: "
-            + ("yes" if flags.get("privacy") else "no")
-            + "."
-        ),
-        f"AWS last month USD {spent_usd:.2f} (HKD {spent_usd * USD_TO_HKD:.0f}) against a HKD {TOOLS_CAP_HKD:.0f} tools cap.",
-    ]
-    actions = _titles(sheet.get("openActions"))
-    lines.append("Open actions: " + ("; ".join(actions) if actions else "none") + ".")
-    approvals = _titles(sheet.get("pendingApprovals"), 5)
-    lines.append("Pending approvals: " + ("; ".join(approvals) if approvals else "none") + ".")
-    raw_security = sheet.get("security")
-    security: dict[str, Any] = raw_security if isinstance(raw_security, dict) else {}
-    if security:
-        try:
-            high = int(security.get("openHighOrCritical") or 0)
-        except (TypeError, ValueError):
-            high = 0
-        lines.append(f"Open high or critical findings: {high}.")
-    raw_mail = sheet.get("mail")
-    if isinstance(raw_mail, dict):
-        lines.append(f"Mail sections on the sheet: {len(raw_mail)}.")
-    elif isinstance(raw_mail, list):
-        lines.append(f"Mail items on the sheet: {len(raw_mail)}.")
-    raw_catalog = sheet.get("catalog")
-    if isinstance(raw_catalog, dict) and raw_catalog.get("summary"):
-        lines.append("Catalog: " + str(raw_catalog.get("summary"))[:200])
-    return "\n".join(lines)[:4000]
+    import board_sheet
+
+    return board_sheet.render(sheet)
 
 
 def for_persona(text: str, persona_id: str) -> str:
@@ -192,12 +136,16 @@ def prepare(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
     pack = board_context.build_context_pack(table, settings, roster=roster)
     sheet = freeze(pack, settings)
     try:
+        import board_asks
         import board_founder
+        import board_sheet
 
         board_founder.apply_due(table)
-        extra = board_founder.pending_lines(board_founder.open_asks(table))
+        board_asks.raise_facts(table, board_sheet.unknowns(sheet))
+        sheet["openAsks"] = board_founder.open_asks(table)
+        extra = board_founder.pending_lines(sheet["openAsks"]) + board_sheet.answer_lines(table)
         if extra:
-            sheet["text"] = (str(sheet["text"]) + "\n" + "\n".join(extra))[:4000]
+            sheet["text"] = (str(sheet["text"]) + "\n" + "\n".join(extra))[: board_sheet.SHEET_CAP]
     except Exception:
         import logging
 

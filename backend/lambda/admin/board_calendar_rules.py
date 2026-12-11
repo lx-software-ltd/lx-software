@@ -154,7 +154,7 @@ def _clock(body: dict[str, Any]) -> str:
     return raw
 
 
-def checked_item(body: dict[str, Any], *, item_id: str) -> dict[str, Any]:
+def checked_item(body: dict[str, Any], *, item_id: str, require_minutes: bool = False) -> dict[str, Any]:
     """Return the stored fields for one activity. ``item_id`` is already chosen."""
     title = _text(body, "title", limit=MAX_TITLE, required=True)
     detail = _text(body, "detail", limit=MAX_DETAIL)
@@ -176,6 +176,9 @@ def checked_item(body: dict[str, Any], *, item_id: str) -> dict[str, Any]:
         raise CalendarError(400, "A repeating activity has no start date")
     if until is not None and until < due:
         raise CalendarError(400, "repeatUntil must be on or after dueDate")
+    minutes = _minutes(body)
+    if require_minutes and minutes < 1:
+        raise CalendarError(400, "minutes is required on a new activity")
     persona = body.get("persona") or ""
     if not isinstance(persona, str) or (persona and persona not in BOARD_PERSONA_IDS):
         raise CalendarError(400, "persona must be a board member id")
@@ -194,7 +197,7 @@ def checked_item(body: dict[str, Any], *, item_id: str) -> dict[str, Any]:
         "repeatDay": due.day if repeat == "monthly" else 0,
         "category": category,
         "persona": persona,
-        "minutes": _minutes(body),
+        "minutes": minutes,
         "source": source,
         "note": note,
     }

@@ -22,7 +22,7 @@ backend/lambda/admin/board_duties.py 697
 backend/lambda/admin/board_github.py 909
 backend/lambda/admin/board_holds.py 641
 backend/lambda/admin/board_mail.py 1441
-backend/lambda/admin/board_meeting.py 1197
+backend/lambda/admin/board_meeting.py 1195
 backend/lambda/admin/board_meta.py 1109
 backend/lambda/admin/board_newsletter.py 533
 backend/lambda/admin/board_opendata.py 625
@@ -37,7 +37,7 @@ backend/lambda/admin/board_staff.py 2467
 backend/lambda/admin/board_staff_help.py 571
 backend/lambda/admin/board_store.py 2620
 backend/lambda/admin/board_stores.py 1002
-backend/lambda/admin/board_tools.py 1670
+backend/lambda/admin/board_tools.py 1673
 backend/lambda/admin/dispatch.py 1119
 backend/lambda/admin/finance_store.py 2426
 backend/lambda/admin/linkedin.py 821
