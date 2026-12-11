@@ -7,7 +7,7 @@ import unittest
 from email import message_from_bytes
 from unittest.mock import patch
 
-from mail_kit.model import Attachment, Template
+from mail_kit.model import Attachment, Paragraph, Section, Template
 from mail_kit.send import submit
 from mail_outbound import deliver
 from test_mail_kit_send import FakeSes, _delivery, _invoice
@@ -25,6 +25,7 @@ class TestSubmitStaging(unittest.TestCase):
         )
         self.assertTrue(result.ok)
         dest = client.calls[0]["Destination"]
+        assert isinstance(dest, dict)
         self.assertEqual(dest["ToAddresses"], ["qa@example.com"])
         self.assertNotIn("CcAddresses", dest)
 
@@ -36,7 +37,9 @@ class TestSubmitStaging(unittest.TestCase):
             reset_ses_client_for_tests()
             result = deliver(_invoice(), _delivery(environment="staging"), client=client)
         self.assertTrue(result.ok)
-        self.assertEqual(client.calls[0]["Destination"]["ToAddresses"], ["qa@example.com"])
+        dest = client.calls[0]["Destination"]
+        assert isinstance(dest, dict)
+        self.assertEqual(dest["ToAddresses"], ["qa@example.com"])
 
 
 class TestNewsletter(unittest.TestCase):
@@ -67,9 +70,14 @@ class TestNewsletter(unittest.TestCase):
             "# Heading\n\nIntro line.\n\n## From the last two weeks\n- Saturday swim\n",
             "Siu Tin Dei parents update",
         )
-        self.assertEqual(titled[0].text, "Intro line.")
-        self.assertEqual(titled[1].title, "From the last two weeks")
-        self.assertEqual(titled[1].lines, ("Saturday swim",))
+        intro, section = titled[0], titled[1]
+        self.assertIsInstance(intro, Paragraph)
+        self.assertIsInstance(section, Section)
+        assert isinstance(intro, Paragraph)
+        assert isinstance(section, Section)
+        self.assertEqual(intro.text, "Intro line.")
+        self.assertEqual(section.title, "From the last two weeks")
+        self.assertEqual(section.lines, ("Saturday swim",))
 
 
 class TestBillingAndLeads(unittest.TestCase):
