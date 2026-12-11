@@ -28,6 +28,9 @@ def front(review: dict[str, Any]) -> list[str]:
             text = str(row.get("line") or row.get("ask") or "").strip()
             if text:
                 lines.append(text)
+    scoreboard = review.get("scoreboard")
+    if isinstance(scoreboard, str) and scoreboard.strip():
+        lines.extend(line for line in scoreboard.splitlines() if line.strip())
     raw_duties = review.get("dutyYield")
     duties = raw_duties if isinstance(raw_duties, dict) else {}
     for duty, row in list(duties.items())[:8]:

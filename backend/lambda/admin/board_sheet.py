@@ -83,16 +83,18 @@ def render(sheet: dict[str, Any]) -> str:
         rate = float(sheet.get("usdToHkd") or 7.8)
     except (TypeError, ValueError):
         rate = 7.8
-    lines = [
-        "FACT SHEET",
-        (
-            "Cost over cap: "
-            + ("yes" if flags.get("costOverCap") else "no")
-            + ". Security finding: "
-            + ("yes" if flags.get("securityFinding") else "no")
-            + "."
-        ),
-    ]
+    lines = ["FACT SHEET"]
+    scoreboard = str(sheet.get("scoreboard") or "").strip()
+    if scoreboard:
+        lines.append("SCOREBOARD")
+        lines.append(scoreboard)
+    lines.append(
+        "Cost over cap: "
+        + ("yes" if flags.get("costOverCap") else "no")
+        + ". Security finding: "
+        + ("yes" if flags.get("securityFinding") else "no")
+        + "."
+    )
     if aws:
         lines.append(f"AWS last month USD {spent:.2f} (HKD {spent * rate:.0f}) against a HKD {cap:.0f} tools cap.")
     web = _map(sheet.get("web"))

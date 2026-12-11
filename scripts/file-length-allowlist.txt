@@ -7,7 +7,7 @@ apps/admin_web/src/components/FinanceInvestmentsPanel.tsx 1082
 apps/admin_web/src/components/FinanceLedgerSheetPanel.tsx 951
 apps/admin_web/src/components/FinanceSavingsAndPensionPanels.tsx 987
 apps/admin_web/src/components/HouseStatementPanel.tsx 959
-apps/admin_web/src/lib/board/types.ts 1313
+apps/admin_web/src/lib/board/types.ts 1314
 apps/admin_web/src/lib/mock/fixtures.ts 1240
 apps/admin_web/src/lib/mock/routes/board.ts 1132
 backend/lambda/admin/bank_sync.py 800
@@ -17,6 +17,7 @@ backend/lambda/admin/board_catalog_candidates.py 871
 backend/lambda/admin/board_catalog_import.py 2127
 backend/lambda/admin/board_code.py 2812
 backend/lambda/admin/board_content.py 732
+backend/lambda/admin/board_context.py 503
 backend/lambda/admin/board_dmarc.py 1179
 backend/lambda/admin/board_duties.py 697
 backend/lambda/admin/board_github.py 909
@@ -31,7 +32,7 @@ backend/lambda/admin/board_progress.py 545
 backend/lambda/admin/board_prospects.py 601
 backend/lambda/admin/board_receivables.py 977
 backend/lambda/admin/board_research.py 517
-backend/lambda/admin/board_review.py 721
+backend/lambda/admin/board_review.py 727
 backend/lambda/admin/board_routes.py 1504
 backend/lambda/admin/board_staff.py 2467
 backend/lambda/admin/board_staff_help.py 571
