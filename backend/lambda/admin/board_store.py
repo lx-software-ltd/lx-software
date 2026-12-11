@@ -177,7 +177,6 @@ def _query_all(table: Any, **kwargs: Any) -> list[dict[str, Any]]:
     return items
 
 
-# ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
 
@@ -765,6 +764,7 @@ def load_settings(table: Any) -> dict[str, Any]:
     import board_phase2
 
     merged["phase2"] = board_phase2.normalize(stored.get("phase2"))
+    merged["goals"] = __import__("board_scoreboard").goals_from(stored.get("goals"))
     try:
         merged["version"] = int(stored.get("version") or 0)
     except (TypeError, ValueError):

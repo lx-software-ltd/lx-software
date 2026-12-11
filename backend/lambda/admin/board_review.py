@@ -336,6 +336,12 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
 
     board_headline.attach(table, doc, settings)
     doc.update(board_review_gate.gate_fields(table))
+    try:
+        import board_scoreboard
+
+        doc["scoreboard"] = board_scoreboard.for_pack(table, settings)
+    except Exception:
+        doc["scoreboard"] = ""
     doc["digestHtml"] = render_digest_html(doc)
     board_store.put_review_snapshot(table, date_hkt, doc)
     return doc

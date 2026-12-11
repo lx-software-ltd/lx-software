@@ -57,6 +57,7 @@ BOARD_BASE_PATH = "/siutindei/board"
 ALLOW_LIST_EMAIL_RE = re.compile(r"^(?:[a-z0-9._%+\-]+)?@[a-z0-9.\-]+\.[a-z]{2,}$")
 ALLOW_LIST_PHONE_RE = re.compile(r"^\+?\d{8,15}$")
 
+
 def handle_board_route(event: dict[str, Any], method: str, path: str, user_sub: str | None) -> dict[str, Any] | None:
     """Return a response for board routes, or None when the path is not ours."""
     if path != BOARD_BASE_PATH and not path.startswith(BOARD_BASE_PATH + "/"):
@@ -221,6 +222,7 @@ def handle_board_route(event: dict[str, Any], method: str, path: str, user_sub: 
 
     return not_found()
 
+
 def _overview() -> dict[str, Any]:
     table = board_store.records_table()
     settings = board_store.load_settings(table)
@@ -275,10 +277,12 @@ def _overview() -> dict[str, Any]:
         },
     )
 
+
 def _tools_get() -> dict[str, Any]:
     table = board_store.records_table()
     settings = board_store.load_settings(table)
     return _json_response(200, _tools_payload(settings))
+
 
 def _tools_payload(settings: dict[str, Any]) -> dict[str, Any]:
     return {
@@ -463,11 +467,7 @@ def _mail_list(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _mail_selftest(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:
-    """Owner-only: send one test mail from hello@ to the signed-in address.
-
-    Turns "no email received" into a one-click check that surfaces the exact
-    SES refusal instead of spending a persona proposal and an approval.
-    """
+    """Owner-only test mail from hello@ to the signed-in address."""
     to_address = str(_claims(event).get("email") or "").strip()
     table = board_store.records_table()
     try:
@@ -630,9 +630,9 @@ def validate_settings(body: Any, current: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("dmarc must be an object")
         out["dmarc"] = board_store.normalize_dmarc_config({**(current.get("dmarc") or {}), **body["dmarc"]})
     if "phase2" in body:
-        import board_phase2
-
-        out["phase2"] = board_phase2.apply_patch(current.get("phase2"), body.get("phase2"))
+        out["phase2"] = __import__("board_phase2").apply_patch(current.get("phase2"), body.get("phase2"))
+    if "goals" in body:
+        out["goals"] = __import__("board_scoreboard").goals_from(body.get("goals"))
     if "boundaries" in body:
         if not isinstance(body.get("boundaries"), dict):
             raise ValueError("boundaries must be an object")

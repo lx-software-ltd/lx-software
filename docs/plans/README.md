@@ -66,3 +66,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-11-mail-kit.md`](2026-12-11-mail-kit.md) | Phase 1 mail kit: one renderer for all 38 messages, no live sender changed |
 | [`2026-12-11-mail-kit-phase-2.md`](2026-12-11-mail-kit-phase-2.md) | Phase 2: lx-software internal notices, including the CI worker, send through the kit |
 | [`2026-12-11-board-phase-3-readiness.md`](2026-12-11-board-phase-3-readiness.md) | Review after phase 2: speakers without facts, minutes that fail first time, asks with no answer path, lessons that miss most rejections. Nine fixes, a ten-line gate, and a changed order for phase 3 |
+| [`2026-12-11-board-scoreboard.md`](2026-12-11-board-scoreboard.md) | Phase 3 D1: target, actual and pace from the numbers the board can already read. Search rows say they need the Search Console tool |

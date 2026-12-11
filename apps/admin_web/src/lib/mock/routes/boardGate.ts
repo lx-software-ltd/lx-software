@@ -28,6 +28,12 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
   return json({
     review: {
       ...boardReviewFixture,
+      scoreboard: [
+        "Web sessions, last 7 days: 32. Target: none. Pace: no target.",
+        "Founder minutes used this week: 40. Cap: 600. Room: 560.",
+        "Search clicks: needs D5.",
+        "Pages indexed: needs D5.",
+      ].join("\n"),
       openAsks: asks.filter((ask) => ask.status === "open"),
       actionDrops: [{ title: "Post the WhatsApp update" }],
       lessonBlocks: [],

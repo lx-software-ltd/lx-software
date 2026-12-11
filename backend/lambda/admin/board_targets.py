@@ -65,13 +65,30 @@ def weekly_target(settings: dict[str, Any] | None) -> int:
     return clamp_weekly(raw)
 
 
-def prorated_target(settings: dict[str, Any], now: datetime | None = None) -> int:
-    weekly = weekly_target(settings)
+def pace_bar(weekly: int, weekday: int) -> int:
+    """How much of a weekly target should be in by this weekday. Monday is 0."""
     if weekly <= 0:
         return 0
+    return max(1, int(round(weekly * (weekday + 1) / 7)))
+
+
+def prorated_target(settings: dict[str, Any], now: datetime | None = None) -> int:
     local = board_hk.as_hkt(now or datetime.now())
     # Monday = day 1 of 7.
-    return max(1, int(round(weekly * (local.weekday() + 1) / 7)))
+    return pace_bar(weekly_target(settings), local.weekday())
+
+
+def qualified_marked_this_week(table: Any, now: datetime | None = None) -> int:
+    """Prospects whose ``qualifiedAt`` falls in the current Hong Kong week.
+
+    A warm prospect that was only edited this week does not count.
+    """
+    start = board_hk.to_iso(_week_start_hkt(now))
+    count = 0
+    for row in board_store.list_prospects(table, None, limit=400):
+        if str(row.get("qualifiedAt") or "") >= start:
+            count += 1
+    return count
 
 
 def _maybe_raise_cap(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
