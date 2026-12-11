@@ -1,0 +1,16 @@
+Daily review for 11 Dec 2026
+
+Pipeline
+- 4 prospects qualified
+- 1 reply waiting
+
+Needs you
+- Approve the Saturday post
+
+Open the review: https://admin.example.com/review
+
+Sent automatically.
+lx.board.daily-review
+production
+review-2026-12-11
+11 Dec 2026, 08:43 HKT

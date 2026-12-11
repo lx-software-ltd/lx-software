@@ -1,0 +1,11 @@
+Info · Siu Tin Dei · Mail
+
+This is a test from the mail kit.
+
+If you can read this, the sender, DKIM and the policy are working.
+
+Sent automatically.
+lx.mail.self-test
+production
+self-test
+11 Dec 2026, 08:43 HKT

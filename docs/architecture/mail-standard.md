@@ -5,8 +5,11 @@ lx-software, siutindei, evolvesprouts and findingalpha. The messages
 themselves are listed in [`mail-catalogue.md`](mail-catalogue.md). A new
 message gets a catalogue row before it gets code.
 
-Status: agreed on 11 December 2026. No sender follows it yet. The
-rollout is the phase list at the end of this page.
+Status: agreed on 11 December 2026. The kit is
+`backend/lambda/admin/mail_kit`. No live sender imports it yet. From
+that directory, `python3 -m mail_kit.gallery -o mail-gallery.html`
+writes a page of every catalogue message. The rollout is the phase
+list at the end of this page.
 
 ## Decisions
 
@@ -29,7 +32,7 @@ sign-off and footer.
 
 | Template | Audience | Used for | Layout |
 | --- | --- | --- | --- |
-| Notice | Internal | One event: a failure, a new ticket, a key use, a lead | Severity line, headline, facts, optional quote, one link, footer |
+| Notice | Internal | One event: a failure, a new ticket, a key use, a lead | Severity line, headline, facts, optional section, optional quote, one link, footer |
 | Digest | Internal | A scheduled summary | Headline, titled sections, one link, footer |
 | Account | Customer | A sign-in code, confirming an address | Brand header, headline, one code or one button, footer |
 | Transactional | Customer | A booking, an invoice, a decision, an acknowledgement | Brand header, headline, greeting, short lead, facts, one button, sign-off, footer |
@@ -47,7 +50,7 @@ template allows a subset of them in a fixed order:
 | Greeting | | | | yes | yes | |
 | Paragraph | yes | yes | yes | yes | yes | yes |
 | Facts (label and value rows) | yes | | | yes | | |
-| Section (title and lines) | | yes | | | | yes |
+| Section (title and lines) | yes | yes | | | | yes |
 | Quote (text from outside) | yes | | | yes | yes | |
 | Code | | | yes | | | |
 | Action (one button or link) | yes | yes | yes | yes | | yes |

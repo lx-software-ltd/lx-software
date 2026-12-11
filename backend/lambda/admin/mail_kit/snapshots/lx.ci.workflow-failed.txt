@@ -1,0 +1,15 @@
+Failed · LX Software · CI
+
+lint failed on the default branch.
+
+Repository: siutindei
+Workflow: lint
+Conclusion: failure
+
+Open the run: https://example.com/runs/100
+
+Sent automatically.
+lx.ci.workflow-failed
+production
+run-100
+11 Dec 2026, 08:43 HKT

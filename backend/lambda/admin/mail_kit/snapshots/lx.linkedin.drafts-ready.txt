@@ -1,0 +1,16 @@
+Info · LX Software · LinkedIn
+
+3 drafts are ready for review
+
+The week's posts are waiting in the admin console.
+
+Drafts: 3
+Week: 15 Dec 2026
+
+Review the drafts: https://admin.example.com/linkedin
+
+Sent automatically.
+lx.linkedin.drafts-ready
+production
+linkedin-batch-1
+11 Dec 2026, 08:43 HKT

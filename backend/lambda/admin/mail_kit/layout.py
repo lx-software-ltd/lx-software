@@ -1,0 +1,160 @@
+"""Turn a message into an ordered list of pieces both renderers share."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from mail_kit.brands import SEVERITY_WORD, Brand
+from mail_kit.model import (
+    CUSTOMER,
+    Action,
+    Block,
+    Code,
+    Delivery,
+    Facts,
+    Greeting,
+    Headline,
+    MailKitError,
+    Message,
+    Paragraph,
+    Quote,
+    Section,
+    SignOff,
+    Template,
+)
+from mail_kit.textutil import format_hkt, single_line
+
+_HTTPS = re.compile(r"^https://[^\s<>]+$")
+_ID = re.compile(r"^[a-z0-9]+(?:\.[a-z0-9-]+)+$")
+
+_ALLOWED: dict[Template, frozenset[type[Block]]] = {
+    Template.NOTICE: frozenset({Headline, Paragraph, Facts, Section, Quote, Action}),
+    Template.DIGEST: frozenset({Headline, Paragraph, Section, Action}),
+    Template.ACCOUNT: frozenset({Headline, Paragraph, Code, Action}),
+    Template.TRANSACTIONAL: frozenset({Headline, Greeting, Paragraph, Facts, Quote, Action, SignOff}),
+    Template.LETTER: frozenset({Greeting, Paragraph, Quote, SignOff}),
+    Template.NEWSLETTER: frozenset({Paragraph, Section, Action, SignOff}),
+}
+_REPEATABLE = frozenset({Paragraph, Section})
+_ORDER = (Headline, Greeting, Paragraph, Facts, Section, Quote, Code, Action, SignOff)
+_BRAND_HEADER = frozenset({Template.ACCOUNT, Template.TRANSACTIONAL, Template.NEWSLETTER})
+_SIGN_OFF = frozenset({Template.TRANSACTIONAL, Template.LETTER, Template.NEWSLETTER})
+
+
+@dataclass(frozen=True)
+class Piece:
+    kind: str
+    text: str = ""
+    label: str = ""
+    url: str = ""
+    rows: tuple[tuple[str, str], ...] = ()
+    lines: tuple[str, ...] = ()
+
+
+def layout(message: Message, delivery: Delivery, brand: Brand) -> tuple[Piece, ...]:
+    if not _ID.fullmatch(message.catalogue_id):
+        raise MailKitError(f"The catalogue id {message.catalogue_id!r} is not valid.")
+    grouped = _grouped(message)
+    pieces: list[Piece] = []
+    if message.template in _BRAND_HEADER:
+        pieces.append(Piece("brand", text=brand.name(message.locale)))
+    if message.template is Template.NOTICE:
+        pieces.append(_severity(message))
+    for kind in _ORDER:
+        for block in grouped.get(kind, ()):
+            pieces.append(_piece(block))
+    if message.template in _SIGN_OFF and not grouped.get(SignOff):
+        pieces.append(Piece("signoff", text=brand.sign_off(message.locale)))
+    pieces.append(Piece("footer", text=_footer(message, delivery, brand)))
+    return tuple(pieces)
+
+
+def check_action_url(url: str) -> str:
+    if not _HTTPS.fullmatch(url):
+        raise MailKitError("An action link must be an https URL.")
+    return url
+
+
+def _grouped(message: Message) -> dict[type[Block], list[Block]]:
+    allowed = _ALLOWED[message.template]
+    grouped: dict[type[Block], list[Block]] = {}
+    for block in message.blocks:
+        kind = type(block)
+        if kind not in allowed:
+            raise MailKitError(f"{message.template.value} does not use {kind.__name__}.")
+        grouped.setdefault(kind, []).append(block)
+        if kind not in _REPEATABLE and len(grouped[kind]) > 1:
+            raise MailKitError(f"{message.template.value} takes one {kind.__name__}.")
+    if message.template in {Template.NOTICE, Template.DIGEST, Template.ACCOUNT, Template.TRANSACTIONAL}:
+        if not grouped.get(Headline):
+            raise MailKitError(f"{message.template.value} needs a headline.")
+    if message.template is Template.ACCOUNT and not (grouped.get(Code) or grouped.get(Action)):
+        raise MailKitError("An account message needs a code or a button.")
+    if message.template is Template.LETTER and not grouped.get(Paragraph):
+        raise MailKitError("A letter needs a paragraph.")
+    if message.template is Template.NEWSLETTER and not (grouped.get(Paragraph) or grouped.get(Section)):
+        raise MailKitError("A newsletter needs a paragraph or a section.")
+    if message.template is Template.NOTICE and not single_line(message.area):
+        raise MailKitError("A notice needs an area.")
+    return grouped
+
+
+def _severity(message: Message) -> Piece:
+    if message.severity is None:
+        raise MailKitError("A notice needs a severity.")
+    product = message.subject.split("]", 1)[0].lstrip("[")
+    line = f"{SEVERITY_WORD[message.severity]} · {product} · {single_line(message.area)}"
+    return Piece("severity", text=line, label=message.severity.value)
+
+
+def _piece(block: Block) -> Piece:
+    if isinstance(block, Headline):
+        return Piece("headline", text=block.text)
+    if isinstance(block, Greeting):
+        return Piece("greeting", text=block.text)
+    if isinstance(block, Paragraph):
+        return Piece("paragraph", text=block.text)
+    if isinstance(block, Facts):
+        return Piece("facts", rows=tuple((str(label), str(value)) for label, value in block.rows))
+    if isinstance(block, Section):
+        return Piece("section", text=block.title, lines=tuple(block.lines))
+    if isinstance(block, Quote):
+        return Piece("quote", text=block.text)
+    if isinstance(block, Code):
+        return Piece("code", text=block.text)
+    if isinstance(block, Action):
+        return Piece("action", label=block.label, url=check_action_url(block.url))
+    if isinstance(block, SignOff):
+        return Piece("signoff", text=block.text)
+    raise MailKitError(f"Unknown block {type(block).__name__}.")
+
+
+def _footer(message: Message, delivery: Delivery, brand: Brand) -> str:
+    when = message.sent_at or datetime.now(timezone.utc)
+    if message.template not in CUSTOMER:
+        lines = ["Sent automatically.", message.catalogue_id, single_line(delivery.environment)]
+        if message.job_id:
+            lines.append(message.job_id)
+        lines.append(format_hkt(when))
+        return "\n".join(lines)
+    if not message.why.strip():
+        raise MailKitError("Customer mail says why the reader got it.")
+    if not brand.support:
+        raise MailKitError(f"{brand.key} has no mailbox a person reads.")
+    name = brand.name(message.locale)
+    why = message.why.strip()
+    if message.locale == "zh-CN":
+        lines = [f"{name}发出这封信，{why}。", f"如有问题：{brand.support}"]
+        if delivery.unsubscribe_url:
+            lines.append(f"取消订阅：{delivery.unsubscribe_url}")
+    elif message.locale == "zh-HK":
+        lines = [f"{name}寄出這封信，{why}。", f"如有問題：{brand.support}"]
+        if delivery.unsubscribe_url:
+            lines.append(f"取消訂閱：{delivery.unsubscribe_url}")
+    else:
+        lines = [f"{name} sent this {why}.", f"Questions: {brand.support}"]
+        if delivery.unsubscribe_url:
+            lines.append(f"Unsubscribe: {delivery.unsubscribe_url}")
+    return "\n".join(lines)
