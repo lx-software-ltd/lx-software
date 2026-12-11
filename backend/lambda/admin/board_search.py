@@ -89,7 +89,7 @@ def op_search(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
         raise board_web.WebError("SEARCH_CONSOLE_SITE is not set.")
     hit = board_store.get_cache(ctx.table, CACHE)
     payload = hit.get("payload") if isinstance(hit, dict) else None
-    if isinstance(payload, dict) and payload.get("site") == site():
+    if isinstance(hit, dict) and isinstance(payload, dict) and payload.get("site") == site():
         return {**payload, "cached": True, "fetchedAt": hit.get("fetchedAt")}
     stored = _store(ctx.table, fetch())
     return {**stored, "cached": False}

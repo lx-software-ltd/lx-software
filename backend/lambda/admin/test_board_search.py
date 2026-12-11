@@ -47,6 +47,7 @@ class SearchFetchTests(unittest.TestCase):
         def google(method: str, url: str, *, body: dict | None = None) -> dict:
             calls.append((method, url))
             if url.endswith("/searchAnalytics/query"):
+                assert body is not None
                 self.assertEqual(body["startDate"], "2026-12-04")
                 self.assertEqual(body["endDate"], "2026-12-10")
                 self.assertEqual(body["dataState"], "all")
