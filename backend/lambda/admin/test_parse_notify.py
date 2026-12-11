@@ -73,7 +73,7 @@ class TestBuildMessage(unittest.TestCase):
                     }
                 )
             )
-        self.assertEqual(subject, "[32 Hillmarton] Statement parse succeeded")
+        self.assertEqual(subject, "[LX Software] Statements: parse succeeded (32 Hillmarton)")
         self.assertIn("Lines added: 4", body)
         self.assertIn("KDQ170167_-_Landlord_Statement.pdf", body)
         self.assertNotIn("00_KDQ", body)
@@ -109,8 +109,8 @@ class TestBuildMessage(unittest.TestCase):
                 }
             )
         )
-        self.assertIn("Lines added: 2", body)
-        self.assertIn("Ingested lines:", body)
+        self.assertLess(body.index("Files:"), body.index("Lines added:"))
+        self.assertLess(body.index("Lines added:"), body.index("Ingested lines:"))
         self.assertIn("2026-11-01 · income · HKD 15000.00 · Rent received", body)
         self.assertIn("2026-11-05 · expenditure · HKD 120.50 · Water rates", body)
 
@@ -209,7 +209,7 @@ class TestBuildMessage(unittest.TestCase):
                 }
             )
         )
-        self.assertIn("… and 5 more", body)
+        self.assertLess(body.index("Lines added:"), body.index("… and 5 more"))
 
     def test_success_shows_question_mark_for_unknown_amount(self) -> None:
         _subject, body = _nn(
@@ -247,7 +247,8 @@ class TestBuildMessage(unittest.TestCase):
                 }
             )
         )
-        self.assertEqual(subject, "[LX Software] Statement parse failed")
+        self.assertEqual(subject, "[LX Software] Statements: parse failed (LX Software)")
+        self.assertLess(body.index("Files:"), body.index("Error:"))
         self.assertIn("Error: OpenRouter request failed with status 400", body)
         self.assertIn("admin upload", body)
         self.assertIn("invoice.pdf", body)
@@ -267,7 +268,10 @@ class TestBuildMessage(unittest.TestCase):
                 }
             )
         )
-        self.assertIn("(repeated filename)", subject)
+        self.assertEqual(subject, "[LX Software] Statements: parse succeeded (The Morrison)")
+        self.assertNotIn("(repeated filename)", subject)
+        self.assertLess(body.index("Files:"), body.index("Lines added:"))
+        self.assertLess(body.index("Lines added:"), body.index("Repeated filename:"))
         self.assertIn("Repeated filename: 00_advice-note.pdf", body)
         self.assertIn("same size and S3 etag", body)
         self.assertIn("Lines added: 2", body)
@@ -327,7 +331,7 @@ class TestSend(unittest.TestCase):
             "STATEMENT_PARSE_NOTIFY_EMAIL": "ops@example.com",
             "STATEMENT_PARSE_NOTIFY_FROM": "statements@inbound.lx-software.com",
         }
-        with patch.dict("os.environ", env, clear=False):
+        with patch.dict("os.environ", env, clear=False), patch("http_common._log_event") as logged:
             self.assertTrue(
                 parse_notify.notify_parse_job_outcome(
                     {
@@ -344,10 +348,18 @@ class TestSend(unittest.TestCase):
         kwargs = ses.send_email.call_args.kwargs
         self.assertEqual(kwargs["FromEmailAddress"], "statements@inbound.lx-software.com")
         self.assertEqual(kwargs["Destination"]["ToAddresses"], ["ops@example.com"])
-        self.assertIn(
-            "failed",
-            kwargs["Content"]["Simple"]["Subject"]["Data"],
-        )
+        from email import policy
+        from email.parser import BytesParser
+
+        raw = kwargs["Content"]["Raw"]["Data"]
+        parsed = BytesParser(policy=policy.default).parsebytes(raw)
+        self.assertIn("failed", str(parsed["Subject"]))
+        self.assertEqual(parsed["From"], "LX Software Statements <statements@inbound.lx-software.com>")
+        self.assertTrue(str(parsed["X-LX-Mail"]).startswith("lx.statements.parse-result;"))
+        sent = [call.kwargs for call in logged.call_args_list]
+        self.assertIn({"job_id": "j1"}, [{k: row.get(k) for k in ("job_id",)} for row in sent])
+        self.assertTrue(any(row.get("tag") == "parse_job_notify_sent" and row.get("job_id") == "j1" for row in sent))
+        self.assertNotIn("ops@example.com", str(sent))
 
     def test_ses_error_does_not_raise(self) -> None:
         ses = MagicMock()

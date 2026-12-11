@@ -11,7 +11,6 @@ from typing import Any
 
 import boto3
 from contract_constants import STATEMENT_BOOK_LABELS
-from http_common import _log_event
 
 _OWNER_LABELS = {
     "hillmarton": "32 Hillmarton",
@@ -154,8 +153,64 @@ def _format_ingested_line(row: dict[str, Any]) -> str:
     )
 
 
-def _ingested_line_body(doc: dict[str, Any]) -> list[str]:
-    """Human-readable rows for what the successful parse appended."""
+def notice_for(doc: dict[str, Any]) -> tuple[Any, Any] | None:
+    """The kit message for a terminal parse job, or ``None``."""
+    from mail_kit.model import Action, Delivery, Facts, Headline, Message, Quote, Section, Severity, Template
+    from mail_kit.subjects import internal_subject
+    from mail_outbound import environment_name
+
+    status = str(doc.get("status") or "").strip()
+    if status not in ("succeeded", "failed"):
+        return None
+    label = owner_display_label(str(doc.get("house") or "").strip())
+    reference = label.replace("[", "").replace("]", "").strip() or "statement"
+    job_id = str(doc.get("jobId") or "").strip() or "unknown"
+    source = source_display_label(str(doc.get("source") or ""))
+    files = _file_names(doc)
+    origin = (os.environ.get("ADMIN_WEB_ORIGIN") or "https://admin.lx-software.com").rstrip("/")
+    succeeded = status == "succeeded"
+    outcome = "succeeded" if succeeded else "failed"
+    rows = [("Entity", label), ("Job", job_id), ("Source", source)]
+    blocks: list[Any] = [
+        Headline(f"A statement parse job {outcome}."),
+        Facts(rows=tuple(rows)),
+        Section("Files:", tuple(files)) if files else Section("Files: (none recorded)", ()),
+    ]
+    if succeeded:
+        try:
+            added = int(doc.get("addedLines") or 0)
+        except (TypeError, ValueError):
+            added = 0
+        blocks.append(Section(f"Lines added: {added}", ()))
+        ingested = _ingested_lines(doc)
+        if ingested:
+            blocks.append(Section("Ingested lines:", tuple(ingested)))
+        blocks.extend(Section(line, ()) for line in _repeated_filename_lines(doc))
+    else:
+        err = str(doc.get("errorMessage") or "Statement parse failed").strip()
+        blocks.append(Quote(f"Error: {err}"))
+    if origin.startswith("https://") and " " not in origin:
+        blocks.append(Action("Open admin", origin))
+    message = Message(
+        catalogue_id="lx.statements.parse-result",
+        template=Template.NOTICE,
+        brand="lx-software",
+        blocks=tuple(blocks),
+        subject=internal_subject("LX Software", "Statements", f"parse {outcome}", reference),
+        severity=Severity.SUCCESS if succeeded else Severity.FAILURE,
+        area="Statements",
+        job_id=job_id[:80],
+    )
+    delivery = Delivery(
+        from_address=notify_from_address(),
+        from_name="LX Software Statements",
+        to=("operator@example.com",),
+        environment=environment_name(),
+    )
+    return message, delivery
+
+
+def _ingested_lines(doc: dict[str, Any]) -> list[str]:
     raw = doc.get("addedLineSummaries")
     if not isinstance(raw, list):
         return []
@@ -166,96 +221,54 @@ def _ingested_line_body(doc: dict[str, Any]) -> list[str]:
         added = int(doc.get("addedLines") or 0)
     except (TypeError, ValueError):
         added = len(summaries)
-    out = ["Ingested lines:"]
     shown = summaries[:_INGESTED_LINES_IN_EMAIL]
-    for row in shown:
-        out.append(f"  - {_format_ingested_line(row)}")
-    # Prefer the job's line count so a missing summary cannot hide the gap.
+    lines = [_format_ingested_line(row) for row in shown]
     remaining = max(added, len(summaries)) - len(shown)
     if remaining > 0:
-        out.append(f"  … and {remaining} more")
-    return out
+        lines.append(f"… and {remaining} more")
+    return lines
 
 
 def build_parse_notify_message(doc: dict[str, Any]) -> tuple[str, str] | None:
     """Return ``(subject, body)`` for a terminal parse job, or ``None``."""
-    status = str(doc.get("status") or "").strip()
-    if status not in ("succeeded", "failed"):
+    from mail_kit.build import build_mail
+
+    pair = notice_for(doc)
+    if pair is None:
         return None
-    house = str(doc.get("house") or "").strip()
-    label = owner_display_label(house)
-    job_id = str(doc.get("jobId") or "").strip() or "unknown"
-    source = source_display_label(str(doc.get("source") or ""))
-    files = _file_names(doc)
-    origin = (os.environ.get("ADMIN_WEB_ORIGIN") or "https://admin.lx-software.com").rstrip("/")
-    outcome = "succeeded" if status == "succeeded" else "failed"
-    subject = f"[{label}] Statement parse {outcome}"
-    repeated = _repeated_filename_lines(doc) if status == "succeeded" else []
-    if repeated:
-        subject = f"{subject} (repeated filename)"
-    lines = [
-        f"A statement parse job {outcome}.",
-        "",
-        f"Entity: {label}",
-        f"Job: {job_id}",
-        f"Source: {source}",
-    ]
-    if files:
-        lines.append("Files:")
-        for name in files:
-            lines.append(f"  - {name}")
-    else:
-        lines.append("Files: (none recorded)")
-    if status == "succeeded":
-        try:
-            added = int(doc.get("addedLines") or 0)
-        except (TypeError, ValueError):
-            added = 0
-        lines.append(f"Lines added: {added}")
-        lines.extend(_ingested_line_body(doc))
-        lines.extend(repeated)
-    else:
-        err = str(doc.get("errorMessage") or "Statement parse failed").strip()
-        lines.append(f"Error: {err}")
-    lines.extend(["", f"Open admin: {origin}"])
-    return subject, "\n".join(lines) + "\n"
+    built = build_mail(*pair)
+    return built.subject, built.text
 
 
 def notify_parse_job_outcome(doc: dict[str, Any]) -> bool:
     """Send a success/failure email when notify is configured. Never raises."""
+    from dataclasses import replace
+
+    from http_common import _log_event
+    from mail_outbound import deliver
+
     recipients = notify_recipients()
     if not recipients:
         return False
-    built = build_parse_notify_message(doc)
-    if built is None:
+    pair = notice_for(doc)
+    if pair is None:
         return False
-    subject, body = built
-    from_addr = notify_from_address()
+    message, delivery = pair
+    result = deliver(message, replace(delivery, to=tuple(recipients)), client=_ses_client())
     job_id = str(doc.get("jobId") or "")[:64]
-    try:
-        _ses_client().send_email(
-            FromEmailAddress=from_addr,
-            Destination={"ToAddresses": recipients},
-            Content={
-                "Simple": {
-                    "Subject": {"Data": subject, "Charset": "UTF-8"},
-                    "Body": {"Text": {"Data": body, "Charset": "UTF-8"}},
-                }
-            },
+    if result.ok:
+        _log_event(
+            "info",
+            tag="parse_job_notify_sent",
+            job_id=job_id,
+            status=str(doc.get("status") or ""),
+            recipients=len(recipients),
         )
-    except Exception as exc:  # noqa: BLE001 — notify must not fail the job
+    else:
         _log_event(
             "warning",
             tag="parse_job_notify_send_failed",
             job_id=job_id,
-            error=str(exc)[:300],
+            error=result.error or result.skipped or "send_failed",
         )
-        return False
-    _log_event(
-        "info",
-        tag="parse_job_notify_sent",
-        job_id=job_id,
-        status=str(doc.get("status") or ""),
-        recipients=len(recipients),
-    )
-    return True
+    return result.ok

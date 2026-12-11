@@ -51,7 +51,6 @@ PII_HEADS = frozenset({"prospects", "outreach", "receivables"})  # no alias laye
 WRITE_METHODS = frozenset({"PUT", "POST", "DELETE"})
 NOTIFY_COALESCE_SECONDS = 600
 NOTIFY_ROW_TTL = timedelta(days=1)
-NOTIFY_SUBJECT = "Partner key used"
 
 
 def parse_scopes(raw: Any) -> list[str]:
@@ -446,39 +445,33 @@ def notify_key_use(
         return
     scopes = scopes_from_key_context(key_ctx)
     now = datetime.now(timezone.utc).isoformat()
-    lines = [
-        f"A partner key was used ({kind}).",
-        "",
-        f"time: {now}",
-        f"product: {_mail_product(product)}",
-        f"keyId: {key_id}",
-        f"label: {key_ctx.get('label') or ''}",
-        f"scopes: {','.join(scopes)}",
-        f"method: {method}",
-        f"path: {path}",
-        f"pathClass: {path_cls}",
-        f"sourceIp: {source_ip or 'unknown'}",
-        f"userAgent: {_user_agent(event)}",
-        f"requestId: {_request_id(event)}",
-    ]
-    if reason:
-        lines.append(f"reason: {reason}")
     try:
-        board_mail.send_plan(
-            table,
-            {
-                "fromMailbox": PARTNER_KEY_FROM,
-                "to": [digest_to],
-                "cc": [],
-                "subject": NOTIFY_SUBJECT,
-                "text": "\n".join(lines) + "\n",
-            },
-            sent_by="partner-key",
-            index=False,
+        import board_security_mail
+
+        sent = board_security_mail.send_key_use(
+            digest_to=digest_to,
+            from_address=PARTNER_KEY_FROM,
+            kind=kind,
+            product=_mail_product(product),
+            key_id=key_id,
+            label=str(key_ctx.get("label") or ""),
+            scopes=scopes,
+            method=method,
+            path=path,
+            path_cls=path_cls,
+            source_ip=source_ip or "unknown",
+            user_agent=_user_agent(event),
+            request_id=_request_id(event),
+            reason=reason,
+            sent_at=now,
         )
-        _log_event("info", tag="public_api_notify_sent", key_id=key_id, path_class=path_cls, kind=kind)
     except Exception as exc:
-        _log_event("warning", tag="public_api_notify_failed", key_id=key_id, error=str(exc)[:200])
+        _log_event("warning", tag="public_api_notify_failed", key_id=key_id, error=type(exc).__name__)
+        return
+    if not sent:
+        _log_event("warning", tag="public_api_notify_failed", key_id=key_id, error="not_sent")
+        return
+    _log_event("info", tag="public_api_notify_sent", key_id=key_id, path_class=path_cls, kind=kind)
 
 
 def handle_internal_notify(event: dict[str, Any]) -> dict[str, Any]:

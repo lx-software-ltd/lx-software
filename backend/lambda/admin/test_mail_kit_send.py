@@ -148,8 +148,50 @@ class TestSend(unittest.TestCase):
         self.assertEqual(result.skipped, "")
         blob = json.dumps(notes)
         self.assertNotIn("patron@example.com", blob)
+        self.assertIn("patron@example.com", result.detail)
         self.assertIn("RuntimeError", blob)
+        self.assertEqual(result.error, "RuntimeError")
         self.assertIn("lx.billing.invoice", blob)
+
+    def test_a_ses_refusal_logs_the_code_and_keeps_the_address_off_the_log(self) -> None:
+        class Denied(Exception):
+            def __init__(self) -> None:
+                super().__init__("not authorized on identity/patron@example.com")
+                self.response = {"Error": {"Code": "AccessDeniedException", "Message": "identity/patron@example.com"}}
+
+        notes: list[dict[str, object]] = []
+        built = build_mail(_invoice(), _delivery(environment="production"))
+        result = send(built, client=FakeSes(fail=Denied()), production=True, log=notes.append)
+        blob = json.dumps(notes)
+        self.assertEqual(result.error, "AccessDeniedException")
+        self.assertIn("AccessDeniedException", blob)
+        self.assertNotIn("patron@example.com", blob)
+        self.assertIn("patron@example.com", result.detail)
+
+    def test_a_bad_recipient_is_a_result(self) -> None:
+        from mail_outbound import deliver
+
+        message = Message(
+            catalogue_id="lx.mail.self-test",
+            template=Template.NOTICE,
+            brand="lx-software",
+            blocks=(Headline("A test"),),
+            subject=internal_subject("LX Software", "Mail", "self-test"),
+            severity=Severity.INFO,
+            area="Mail",
+        )
+        result = deliver(
+            message,
+            Delivery(
+                from_address="hello@example.com",
+                from_name="LX Software",
+                to=("owner@localhost",),
+                environment="production",
+            ),
+            client=FakeSes(),
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.error, "invalid")
 
     def test_building_the_message_does_not_raise(self) -> None:
         notes: list[dict[str, object]] = []

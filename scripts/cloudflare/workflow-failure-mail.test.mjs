@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import worker, {
@@ -7,6 +8,7 @@ import worker, {
   ignoreReason,
   messageFor,
   outcome,
+  renderNotice,
   verifySignature,
 } from "./workflow-failure-mail.mjs";
 
@@ -127,7 +129,10 @@ test("mail names the run and drops a non-github link", () => {
   assert.equal(message.to, "owner@example.com");
   assert.deepEqual(message.from, { email: "ci@lx-software.com", name: "LX Software CI" });
   assert.equal(message.subject.includes("\n"), false);
-  assert.equal(message.subject, "failure: lx-software-ltd/example Test Bcc: injected");
+  assert.equal(message.subject, "[LX Software] CI: Test Bcc: injected failed in lx-software-ltd/example");
+  assert.equal(message.headers["Auto-Submitted"], "auto-generated");
+  assert.match(message.headers["X-LX-Mail"], /^lx\.ci\.workflow-failed;/);
+  assert.match(message.html, /Test Bcc: injected failed on the default branch\./);
   assert.equal(message.text.includes("evil.example"), false);
   assert.match(message.text, /Actor: octocat/);
   assert.match(message.text, /Commit: 0123456789abcdef0123456789abcdef01234567/);
@@ -240,9 +245,9 @@ test("a repeated failure sends once and a success sends a recovery", async () =>
   assert.deepEqual(await recovered.json(), { sent: true });
   assert.deepEqual(await quiet.json(), { ignored: "ok" });
   assert.deepEqual(sent, [
-    "failure: lx-software-ltd/example Test",
-    "failure: lx-software-ltd/example Test",
-    "recovered: lx-software-ltd/example Test",
+    "[LX Software] CI: Test failed in lx-software-ltd/example",
+    "[LX Software] CI: Test failed in lx-software-ltd/example",
+    "[LX Software] CI: Test recovered in lx-software-ltd/example",
   ]);
 });
 
@@ -257,7 +262,7 @@ test("a failed send leaves the workflow eligible to mail again", async () => {
     sent.push(message.subject);
   });
   assert.equal(retry.status, 200);
-  assert.deepEqual(sent, ["failure: lx-software-ltd/example Test"]);
+  assert.deepEqual(sent, ["[LX Software] CI: Test failed in lx-software-ltd/example"]);
 });
 
 test("a fork run does not send or record state", async () => {
@@ -286,4 +291,18 @@ test("the default fetch uses the email binding", async () => {
   });
   assert.equal(response.status, 200);
   assert.equal(sent.length, 1);
+});
+
+test("a live notice does not invent a message id", () => {
+  const message = messageFor(payload(), env());
+  assert.equal(message.headers["X-LX-Mail"].includes("id="), false);
+  assert.equal(message.headers["X-LX-Mail"].includes("@"), false);
+  assert.equal(message.headers["Auto-Submitted"], "auto-generated");
+});
+
+test("the notice matches the kit fixture", () => {
+  const fixture = JSON.parse(readFileSync(new URL("./ci-notice-fixture.json", import.meta.url), "utf8"));
+  for (const row of fixture.cases) {
+    assert.deepEqual(renderNotice(row.input), row.output);
+  }
 });

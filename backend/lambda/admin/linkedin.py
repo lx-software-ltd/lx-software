@@ -21,6 +21,7 @@ import linkedin_draft
 import linkedin_gallery
 import linkedin_image
 import linkedin_metrics
+import linkedin_notice
 import linkedin_plan
 import linkedin_relink
 import linkedin_store
@@ -32,47 +33,18 @@ from openrouter_client import OpenRouterError
 
 PREFIX = "/lx-software/linkedin"
 
-_sesv2: Any = None
-
-
-def _ses_client() -> Any:
-    global _sesv2
-    if _sesv2 is None:
-        import boto3
-
-        _sesv2 = boto3.client("sesv2")
-    return _sesv2
-
-
-def reset_ses_client_for_tests() -> None:
-    global _sesv2
-    _sesv2 = None
-
 
 def notify_from_address() -> str:
     return f"linkedin@{(os.environ.get('INBOUND_MAIL_DOMAIN') or 'inbound.lx-software.com').strip()}"
 
 
-def send_notice(to_address: str, subject: str, body: str) -> bool:
+def send_notice(to_address: str, subject: str, body: str, **_fields: Any) -> bool:
+    """Send the notice when subject and body are that notice's own strings."""
     address = str(to_address or "").strip()
-    if not address:
-        return False
-    try:
-        _ses_client().send_email(
-            FromEmailAddress=notify_from_address(),
-            Destination={"ToAddresses": [address]},
-            Content={
-                "Simple": {
-                    "Subject": {"Data": subject, "Charset": "UTF-8"},
-                    "Body": {"Text": {"Data": body, "Charset": "UTF-8"}},
-                }
-            },
-        )
-    except Exception as exc:  # noqa: BLE001 — a missed note must not fail the job
-        _log_event("warning", tag="linkedin_notice_failed", error=str(exc)[:300])
-        return False
-    _log_event("info", tag="linkedin_notice_sent", subject=subject[:80])
-    return True
+    notice = _fields.get("notice")
+    if address and isinstance(notice, linkedin_notice.Notice) and (notice.subject, notice.body) == (subject, body):
+        return linkedin_notice.deliver_notice(address, notice, from_address=notify_from_address())
+    return False
 
 
 def _admin_origin() -> str:
@@ -375,15 +347,8 @@ def _notify_ready(table: Any, count: int) -> None:
     address = str(settings.get("notifyEmail") or "")
     if not address:
         return
-    origin = _admin_origin()
-    send_notice(
-        address,
-        "LinkedIn drafts are ready",
-        (
-            f"{count} new draft{'s' if count != 1 else ''} {'are' if count != 1 else 'is'} "
-            f"waiting for review.\n\n{origin}/lx-software?tab=linkedin\n"
-        ),
-    )
+    notice = linkedin_notice.drafts_ready(count, f"{_admin_origin()}/lx-software?tab=linkedin")
+    send_notice(address, notice.subject, notice.body, notice=notice)
 
 
 def handle_weekly_plan(event: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -813,36 +778,23 @@ def handle_publish_due(event: dict[str, Any] | None = None) -> dict[str, Any]:
         if address:
             hook = linkedin_store.hook_text(str(row.get("body") or ""))[:120]
             if failure and _reconnect_error(failure):
-                notice = (
-                    f"Automatic posting failed: {failure}\n\n"
-                    "Reconnect LinkedIn in Settings. This post stays approved.\n\n"
-                )
-                subject = "A LinkedIn post did not publish"
+                cause = "reconnect"
             elif failure:
-                notice = (
-                    f"Automatic posting failed: {failure}\n\n"
-                    "It will be tried again. You can also use the share box and mark it posted.\n\n"
-                )
-                subject = "A LinkedIn post did not publish"
+                cause = "failed"
             elif publish == "not_connected":
-                notice = (
-                    "LinkedIn is not connected, so this post was not published. Connect it, or use the share box.\n\n"
-                )
-                subject = "A LinkedIn post is due"
+                cause = "not_connected"
             elif linkedin_store.publish_enabled() and stale:
-                notice = (
-                    "This slot is more than three hours old, so it was not posted automatically. "
-                    "Open it, use the share box, then mark it posted.\n\n"
-                )
-                subject = "A LinkedIn post is due"
+                cause = "stale"
             else:
-                notice = "This post is due. Open it, use the share box, then mark it posted.\n\n"
-                subject = "A LinkedIn post is due"
-            send_notice(
-                address,
-                subject,
-                f"{notice}{hook}\n\n{_admin_origin()}/lx-software?tab=linkedin&linkedin-post={post_id}\n",
+                cause = "due"
+            notice = linkedin_notice.publish_reminder(
+                cause,
+                failure=failure,
+                hook=hook,
+                url=f"{_admin_origin()}/lx-software?tab=linkedin&linkedin-post={post_id}",
+                post_id=post_id,
             )
+            send_notice(address, notice.subject, notice.body, notice=notice)
         linkedin_store.stamp_due_notified(table, post_id)
         reminded += 1
     gave_up = 0
@@ -852,16 +804,13 @@ def handle_publish_due(event: dict[str, Any] | None = None) -> dict[str, Any]:
             if address:
                 hook = linkedin_store.hook_text(str(row.get("body") or ""))[:120]
                 failure = str(row.get("publishError") or "")
-                send_notice(
-                    address,
-                    "A LinkedIn post stopped retrying",
-                    (
-                        "Automatic posting failed three times and will not be tried again. "
-                        "Use the share box and mark it posted.\n\n"
-                        f"{failure}\n\n{hook}\n\n"
-                        f"{_admin_origin()}/lx-software?tab=linkedin&linkedin-post={post_id}\n"
-                    ),
+                notice = linkedin_notice.retries_stopped(
+                    failure=failure,
+                    hook=hook,
+                    url=f"{_admin_origin()}/lx-software?tab=linkedin&linkedin-post={post_id}",
+                    post_id=post_id,
                 )
+                send_notice(address, notice.subject, notice.body, notice=notice)
             linkedin_store.stamp_gave_up(table, post_id)
             gave_up += 1
     linkedin_metrics.refresh_connected(table)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -650,37 +649,20 @@ def digest_section_lines(review: dict[str, Any]) -> list[tuple[str, str, list[st
 
 
 def render_digest_html(review: dict[str, Any]) -> str:
-    date = html.escape(str(review.get("date") or ""))
-    blocks: list[str] = []
-    for _sid, title, lines in digest_section_lines(review):
-        items = "".join(f"<li>{html.escape(line)}</li>" for line in lines)
-        blocks.append(
-            '<tr><td style="padding:12px 0 4px 0;">'
-            f'<h2 style="font-size:15px;margin:0 0 6px 0;">{html.escape(title)}</h2>'
-            f'<ul style="margin:0;padding-left:18px;">{items}</ul>'
-            "</td></tr>"
-        )
-    return (
-        '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
-        'style="max-width:640px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;">'
-        f'<tr><td style="padding:16px 0;"><h1 style="font-size:18px;margin:0;">Siu Tin Dei daily review {date}</h1></td></tr>'
-        f"{''.join(blocks)}"
-        "</table>"
-    )
+    import board_review_mail
+
+    return board_review_mail.render_html(review)
 
 
 def render_digest_text(review: dict[str, Any]) -> str:
-    date = str(review.get("date") or "")
-    lines = [f"Siu Tin Dei daily review {date}", ""]
-    for _sid, title, body in digest_section_lines(review):
-        lines.append(title)
-        for item in body:
-            lines.append(f"- {item}")
-        lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
+    import board_review_mail
+
+    return board_review_mail.render_text(review)
 
 
 def send_digest(table: Any, settings: dict[str, Any], review: dict[str, Any]) -> dict[str, Any]:
+    import board_review_mail
+
     digest_to = str((settings.get("review") or {}).get("digestTo") or "").strip()
     if not digest_to:
         _log_event("info", tag="board_review_digest_skipped", reason="empty digestTo")
@@ -689,25 +671,13 @@ def send_digest(table: Any, settings: dict[str, Any], review: dict[str, Any]) ->
         _log_event("info", tag="board_review_digest_skipped", reason="sending disabled")
         return {"ok": True, "skipped": "sending disabled"}
     review = {**review, "promotion": _promotion_section()}
-    html_body = render_digest_html(review)
-    text = render_digest_text(review)
-    date = str(review.get("date") or "")
-    plan = {
-        "fromMailbox": "board",
-        "to": [digest_to],
-        "cc": [],
-        "subject": f"Siu Tin Dei daily review {date}",
-        "text": text,
-        "html": html_body,
-        "inReplyTo": "",
-        "references": [],
-        "threadId": "",
-    }
-    sent = board_mail.send_plan(table, plan, sent_by="board_review")
+    result, html_body = board_review_mail.send(table, review, digest_to)
+    if not result.ok:
+        raise board_mail.MailError(f"Daily review was not sent ({result.error or result.skipped or 'send_failed'}).")
     review = {**review, "digestHtml": html_body, "digestSentAt": board_store.now_iso()}
     if review.get("date"):
         board_store.put_review_snapshot(table, str(review["date"]), review)
-    return {"ok": True, "sent": sent}
+    return {"ok": True, "sent": {"ok": True, "sesMessageId": result.ses_message_id}}
 
 
 def maybe_create_headline_duty(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:

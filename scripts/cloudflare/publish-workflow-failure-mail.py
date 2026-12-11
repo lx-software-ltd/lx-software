@@ -4,7 +4,7 @@
 One organisation webhook receives every workflow run. This Worker keeps a
 completed run whose conclusion is failure, timed_out, or startup_failure,
 whose event is not pull_request, and whose head branch is that
-repository's default branch. It sends one plain-text email.
+repository's default branch. It sends one notice, text and HTML, with the catalogue subject.
 
 The sender is an address on lx-software.com. That domain must be an
 enabled Email Sending domain before apply. Onboarding adds records under

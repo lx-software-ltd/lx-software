@@ -21,7 +21,7 @@ backend/lambda/admin/board_dmarc.py 1179
 backend/lambda/admin/board_duties.py 697
 backend/lambda/admin/board_github.py 909
 backend/lambda/admin/board_holds.py 641
-backend/lambda/admin/board_mail.py 1444
+backend/lambda/admin/board_mail.py 1441
 backend/lambda/admin/board_meeting.py 1195
 backend/lambda/admin/board_meta.py 1109
 backend/lambda/admin/board_newsletter.py 533
@@ -31,7 +31,7 @@ backend/lambda/admin/board_progress.py 545
 backend/lambda/admin/board_prospects.py 601
 backend/lambda/admin/board_receivables.py 977
 backend/lambda/admin/board_research.py 517
-backend/lambda/admin/board_review.py 751
+backend/lambda/admin/board_review.py 721
 backend/lambda/admin/board_routes.py 1504
 backend/lambda/admin/board_staff.py 2467
 backend/lambda/admin/board_staff_help.py 571
@@ -40,7 +40,7 @@ backend/lambda/admin/board_stores.py 1002
 backend/lambda/admin/board_tools.py 1673
 backend/lambda/admin/dispatch.py 1119
 backend/lambda/admin/finance_store.py 2426
-backend/lambda/admin/linkedin.py 871
+backend/lambda/admin/linkedin.py 820
 backend/lambda/admin/linkedin_draft.py 971
 backend/lambda/admin/linkedin_image.py 679
 backend/lambda/admin/linkedin_store.py 1748

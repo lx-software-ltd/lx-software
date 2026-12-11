@@ -15,8 +15,9 @@
  * after that write sends nothing. A failed send leaves the record unchanged.
  *
  * The sender is an address on lx-software.com. The display name is
- * LX Software CI. The recipient and the secret come from Worker bindings,
- * not from this file.
+ * LX Software CI. The message is the notice template: text and HTML from
+ * the same blocks, with X-LX-Mail and Auto-Submitted. The recipient and
+ * the secret come from Worker bindings, not from this file.
  *
  * Publish: python3 scripts/cloudflare/publish-workflow-failure-mail.py apply
  */
@@ -143,30 +144,175 @@ function runUrl(href) {
   }
 }
 
+const SEVERITY = {
+  failure: { word: "Failed", colour: "#9b2335" },
+  recovered: { word: "Recovered", colour: "#1e7a46" },
+};
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DARK = `<style>
+@media (prefers-color-scheme: dark) {
+  .lx-page { background:#121212 !important; }
+  .lx-card { background:#1c1c1c !important; }
+  .lx-text, .lx-text p, .lx-text li, .lx-text h1, .lx-text td { color:#f3f3f3 !important; }
+  .lx-muted, .lx-muted p { color:#d0d0d0 !important; }
+  .lx-quote { background:#2a2a2a !important; color:#f3f3f3 !important; border-left-color:#888888 !important; }
+}
+html.lx-dark .lx-page { background:#121212 !important; }
+html.lx-dark .lx-card { background:#1c1c1c !important; }
+html.lx-dark .lx-text, html.lx-dark .lx-text p, html.lx-dark .lx-text li,
+html.lx-dark .lx-text h1, html.lx-dark .lx-text td { color:#f3f3f3 !important; }
+html.lx-dark .lx-muted, html.lx-dark .lx-muted p, html.lx-dark .lx-muted a { color:#d0d0d0 !important; }
+html.lx-dark .lx-quote { background:#2a2a2a !important; color:#f3f3f3 !important; border-left-color:#888888 !important; }
+html.lx-dark .lx-button { outline:1px solid #f3f3f3; }
+@media (prefers-color-scheme: dark) {
+  .lx-muted a { color:#d0d0d0 !important; }
+  .lx-button { outline:1px solid #f3f3f3; }
+}
+</style>`;
+
+function esc(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
+}
+
+function escText(value) {
+  return esc(value).replace(/\n/g, "<br>");
+}
+
+function formatHkt(iso) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Hong_Kong",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const get = (type) => parts.find((part) => part.type === type).value;
+  return `${Number(get("day"))} ${MONTHS[Number(get("month")) - 1]} ${get("year")}, ${get("hour")}:${get("minute")} HKT`;
+}
+
+function clipSubject(text) {
+  const chars = Array.from(text);
+  return chars.length <= 120 ? text : `${chars.slice(0, 119).join("")}…`;
+}
+
+export function renderNotice(input) {
+  const severity = SEVERITY[input.severity] || SEVERITY.failure;
+  const subject = clipSubject(`[LX Software] CI: ${input.happened}`);
+  const facts = Array.isArray(input.facts) ? input.facts : [];
+  const action = input.action && input.action.url ? input.action : null;
+  const footer = [
+    "Sent automatically.",
+    input.catalogueId,
+    input.environment,
+    input.jobId,
+    formatHkt(input.sentAt),
+  ].join("\n");
+  const text = [
+    `${severity.word} · LX Software · CI`,
+    input.headline,
+    facts.map(([label, value]) => `${label}: ${value}`).join("\n"),
+    action ? `${action.label}: ${action.url}` : "",
+    footer,
+  ]
+    .filter((part) => part)
+    .join("\n\n")
+    .replace(/\s+$/, "")
+    .concat("\n");
+  const factRows = facts
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;">${escText(label)}</td><td style="padding:4px 0;vertical-align:top;">${escText(value)}</td></tr>`,
+    )
+    .join("");
+  const actionHtml = action
+    ? `<tr><td style="padding:8px 28px 0;"><table role="presentation" cellspacing="0" cellpadding="0"><tr><td class="lx-button" style="border-radius:6px;background:#111111;"><a href="${esc(action.url)}" style="display:inline-block;padding:12px 18px;color:#ffffff;text-decoration:none;font-weight:700;">${esc(action.label)}</a></td></tr></table><p style="margin:8px 0 0;font-size:13px;">${esc(action.url)}</p></td></tr>`
+    : "";
+  const html =
+    "<!DOCTYPE html>" +
+    '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+    '<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">' +
+    `${DARK}</head><body class="lx-page" style="margin:0;padding:0;background:#f4f4f4;">` +
+    '<table role="presentation" class="lx-page" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f4f4;">' +
+    '<tr><td align="center" style="padding:24px 12px;">' +
+    '<table role="presentation" class="lx-card lx-text" width="100%" cellspacing="0" cellpadding="0" ' +
+    'style="max-width:600px;width:100%;background:#ffffff;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#222222;font-size:15px;line-height:1.5;">' +
+    `<tr><td style="padding:10px 28px;background:${severity.colour};color:#ffffff;font-size:13px;font-weight:700;">${escText(`${severity.word} · LX Software · CI`)}</td></tr>` +
+    `<tr><td style="padding:8px 28px 0;"><h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">${escText(input.headline)}</h1></td></tr>` +
+    `<tr><td style="padding:8px 28px 0;"><table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;">${factRows}</table></td></tr>` +
+    actionHtml +
+    `<tr><td class="lx-muted" style="padding:8px 28px 24px;color:#4a4a4a;font-size:12px;">${escText(footer)}</td></tr>` +
+    "</table></td></tr></table></body></html>\n";
+  return {
+    subject,
+    text,
+    html,
+    headers: {
+      From: `${input.fromName} <${input.fromAddress}>`,
+      "X-LX-Mail": catalogueHeader(input),
+      "Auto-Submitted": "auto-generated",
+    },
+  };
+}
+
+function catalogueHeader(input) {
+  const base = `${input.catalogueId}; env=${input.environment}`;
+  const id = String(input.messageId || "").trim();
+  return id ? `${base}; id=${id}` : base;
+}
+
+function safeId(value) {
+  const cleaned = String(value || "").replace(/[^A-Za-z0-9._-]/g, "");
+  return cleaned || "run";
+}
+
 export function messageFor(payload, env, kind = "failure") {
   const run = payload.workflow_run;
   const repo = repositoryName(payload);
-  const workflow = oneLine(run.name, "workflow");
-  const lines = [
-    `Repository: ${repo}`,
-    `Workflow: ${workflow}`,
-    `Conclusion: ${run.conclusion}`,
-    `Branch: ${oneLine(run.head_branch, "")}`,
-    `Event: ${oneLine(run.event, "")}`,
-    `Commit: ${commit(run.head_sha)}`,
-    `Actor: ${oneLine(login(run), "unknown")}`,
-    `Attempt: ${attempt(run.run_attempt)}`,
+  const workflow = oneLine(run.name, "workflow").replace(/[\[\]]/g, "");
+  const recovered = kind === "success";
+  const facts = [
+    ["Repository", repo],
+    ["Workflow", workflow],
+    ["Conclusion", oneLine(String(run.conclusion || ""), "")],
+    ["Branch", oneLine(run.head_branch, "")],
+    ["Event", oneLine(run.event, "")],
+    ["Commit", commit(run.head_sha)],
+    ["Actor", oneLine(login(run), "unknown")],
+    ["Attempt", attempt(run.run_attempt)],
   ];
-  if (kind === "success") lines.push("Status: recovered");
+  if (recovered) facts.push(["Status", "recovered"]);
   const href = runUrl(run.html_url);
-  if (href) lines.push(`Run: ${href}`);
-  const label = kind === "success" ? "recovered" : run.conclusion;
-  const subject = `${label}: ${repo} ${workflow}`.replace(/[\r\n]+/g, " ").slice(0, 180);
+  const id = safeId(run.id || run.workflow_id);
+  const rendered = renderNotice({
+    catalogueId: recovered ? "lx.ci.workflow-recovered" : "lx.ci.workflow-failed",
+    severity: recovered ? "recovered" : "failure",
+    happened: `${workflow} ${recovered ? "recovered" : "failed"} in ${repo}`,
+    headline: `${workflow} ${recovered ? "recovered" : "failed"} on the default branch.`,
+    facts,
+    action: href ? { label: "Run", url: href } : null,
+    jobId: id,
+    environment: "production",
+    sentAt: new Date().toISOString(),
+    fromAddress: env.MAIL_FROM,
+    fromName: FROM_NAME,
+  });
   return {
     to: env.MAIL_TO,
     from: { email: env.MAIL_FROM, name: FROM_NAME },
-    subject,
-    text: `${lines.join("\n")}\n`,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+    headers: {
+      "X-LX-Mail": rendered.headers["X-LX-Mail"],
+      "Auto-Submitted": rendered.headers["Auto-Submitted"],
+    },
   };
 }
 
