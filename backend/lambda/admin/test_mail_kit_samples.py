@@ -112,13 +112,21 @@ class TestSamples(unittest.TestCase):
             else:
                 self.assertTrue(built.subject.startswith("["))
             self.assertLessEqual(len(built.subject), 120)
-            self.assertNotIn("support@", parsed["Reply-To"] or "")
             if sample.message.catalogue_id == "lx.board.reply":
                 self.assertIsNone(parsed["Reply-To"])
+            if sample.message.catalogue_id in {
+                "std.auth.sign-in",
+                "std.ticket.access-request.decided",
+                "std.ticket.suggestion.decided",
+                "std.ticket.feedback.decided",
+            }:
+                self.assertEqual(parsed["Reply-To"], "support@siutindei.com")
+                self.assertIn("support@siutindei.com", built.text)
             if sample.message.catalogue_id == "lx.outreach.sequence":
                 self.assertEqual(parsed.get_content_type(), "text/plain")
+                self.assertEqual(parsed["Reply-To"], "partnerships@siutindei.com")
                 self.assertIn("小天地團隊", built.text)
-                self.assertIn("小天地寄出這封信", built.text)
+                self.assertIn("尚未在小天地上架", built.text)
 
     def test_nothing_outside_the_kit_imports_it(self) -> None:
         root = Path(__file__).resolve().parent

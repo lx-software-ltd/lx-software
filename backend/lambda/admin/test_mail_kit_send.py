@@ -11,7 +11,7 @@ from email.policy import default
 from unittest.mock import patch
 
 from mail_kit.build import build_mail
-from mail_kit.model import Delivery, Headline, Message, Paragraph, Severity, Template
+from mail_kit.model import Action, Attachment, Delivery, Headline, MailKitError, Message, Paragraph, Severity, Template
 from mail_kit.send import send
 from mail_kit.subjects import customer_subject, internal_subject
 
@@ -73,7 +73,7 @@ class TestSend(unittest.TestCase):
     def test_production_sends_the_bare_address_and_logs_no_address(self) -> None:
         client = FakeSes()
         notes: list[dict[str, object]] = []
-        built = build_mail(_invoice(), _delivery())
+        built = build_mail(_invoice(), _delivery(environment="production"))
         result = send(built, client=client, production=True, log=notes.append)
         self.assertTrue(result.ok)
         self.assertEqual(result.ses_message_id, "ses-1")
@@ -142,7 +142,7 @@ class TestSend(unittest.TestCase):
     def test_a_send_failure_does_not_raise_or_log_the_address(self) -> None:
         client = FakeSes(fail=RuntimeError("refused for patron@example.com"))
         notes: list[dict[str, object]] = []
-        built = build_mail(_invoice(), _delivery())
+        built = build_mail(_invoice(), _delivery(environment="production"))
         result = send(built, client=client, production=True, log=notes.append)
         self.assertFalse(result.ok)
         self.assertEqual(result.skipped, "")
@@ -153,7 +153,7 @@ class TestSend(unittest.TestCase):
 
     def test_building_the_message_does_not_raise(self) -> None:
         notes: list[dict[str, object]] = []
-        built = build_mail(_invoice(), _delivery())
+        built = build_mail(_invoice(), _delivery(environment="production"))
         with patch("mail_kit.send.mime_bytes", side_effect=ValueError("line\u2028break")):
             result = send(built, client=FakeSes(), production=True, log=notes.append)
         self.assertFalse(result.ok)
@@ -197,7 +197,7 @@ class TestSend(unittest.TestCase):
     def test_a_configuration_set_and_tags_reach_ses(self) -> None:
         client = FakeSes()
         notes: list[dict[str, object]] = []
-        built = build_mail(_invoice(), _delivery())
+        built = build_mail(_invoice(), _delivery(environment="production"))
         result = send(
             built,
             client=client,
@@ -214,11 +214,94 @@ class TestSend(unittest.TestCase):
 
     def test_a_bad_email_tag_does_not_raise(self) -> None:
         client = FakeSes()
-        built = build_mail(_invoice(), _delivery())
+        built = build_mail(_invoice(), _delivery(environment="production"))
         result = send(built, client=client, production=True, email_tags=(("bad tag", "x"),), log=lambda _note: None)
         self.assertFalse(result.ok)
         self.assertEqual(result.skipped, "invalid")
         self.assertEqual(client.calls, [])
+
+    def test_staging_drops_cc_and_an_unsubscribe_link_in_the_body(self) -> None:
+        client = FakeSes()
+        message, delivery = _issue()
+        message = replace(
+            message,
+            blocks=(
+                Paragraph("This week. The link is https://example.com/unsub/token"),
+                Action("Stop", "https://example.com/unsub/token"),
+            ),
+        )
+        delivery = replace(delivery, cc=("copy@example.com",))
+        built = build_mail(message, delivery)
+        result = send(built, client=client, production=False, staging_to="qa@example.com", log=lambda _note: None)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.recipients, 1)
+        call = client.calls[0]
+        destination = call["Destination"]
+        self.assertIsInstance(destination, dict)
+        self.assertNotIn("CcAddresses", destination)  # type: ignore[arg-type]
+        raw = call["Content"]["Raw"]["Data"]  # type: ignore[index]
+        self.assertNotIn(b"unsub", raw.lower())
+        self.assertNotIn(b"copy@example.com", raw)
+
+    def test_a_newsletter_needs_an_unsubscribe_link(self) -> None:
+        message, delivery = _issue()
+        with self.assertRaises(MailKitError):
+            build_mail(message, replace(delivery, unsubscribe_url=None))
+
+    def test_the_environment_must_match_the_send(self) -> None:
+        client = FakeSes()
+        staged = build_mail(_invoice(), _delivery())
+        result = send(staged, client=client, production=True, log=lambda _note: None)
+        self.assertEqual(result.skipped, "invalid")
+        self.assertEqual(client.calls, [])
+        live = build_mail(_invoice(), _delivery(environment="production"))
+        result = send(live, client=client, production=False, staging_to="qa@example.com", log=lambda _note: None)
+        self.assertEqual(result.skipped, "invalid")
+        self.assertEqual(client.calls, [])
+
+    def test_a_log_failure_does_not_change_the_result_or_raise(self) -> None:
+        client = FakeSes()
+
+        def explode(_note: dict[str, object]) -> None:
+            raise RuntimeError("log down")
+
+        built = build_mail(_invoice(), _delivery(environment="production"))
+        result = send(built, client=client, production=True, log=explode)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.ses_message_id, "ses-1")
+        self.assertEqual(len(client.calls), 1)
+        failed = FakeSes(fail=RuntimeError("refused"))
+        result = send(built, client=failed, production=True, log=explode)
+        self.assertFalse(result.ok)
+
+    def test_a_non_dict_response_is_still_a_successful_send(self) -> None:
+        class Odd:
+            def send_email(self, **_kwargs: object) -> str:
+                return "not-a-dict"
+
+        built = build_mail(_invoice(), _delivery(environment="production"))
+        result = send(built, client=Odd(), production=True, log=lambda _note: None)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.ses_message_id, "")
+
+    def test_cc_and_an_attachment_reach_the_message(self) -> None:
+        client = FakeSes()
+        notes: list[dict[str, object]] = []
+        delivery = _delivery(
+            environment="production",
+            cc=("copy@example.com",),
+            attachments=(Attachment("invoice.pdf", b"%PDF-1.4", "application/pdf"),),
+        )
+        built = build_mail(_invoice(), delivery)
+        result = send(built, client=client, production=True, log=notes.append)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.recipients, 2)
+        call = client.calls[0]
+        self.assertEqual(call["Destination"]["CcAddresses"], ["copy@example.com"])  # type: ignore[index]
+        raw = call["Content"]["Raw"]["Data"]  # type: ignore[index]
+        self.assertIn(b"invoice.pdf", raw)
+        self.assertIn(b"JVBERi0xLjQ=", raw)
+        self.assertNotIn("copy@example.com", json.dumps(notes))
 
 
 def _issue() -> tuple[Message, Delivery]:

@@ -245,6 +245,20 @@ class TestEscaping(unittest.TestCase):
         with self.assertRaises(MailKitError):
             build_mail(message, _delivery())
 
+    def test_a_traditional_reason_rejects_simplified_characters(self) -> None:
+        message = Message(
+            catalogue_id="es.contact.received",
+            template=Template.TRANSACTIONAL,
+            brand="evolvesprouts",
+            locale="zh-HK",
+            subject=customer_subject("我們已收到您的留言"),
+            why="因为你写信给我们",
+            sent_at=SENT,
+            blocks=(Headline("我們已收到您的留言"), Paragraph("我們會回覆。")),
+        )
+        with self.assertRaises(MailKitError):
+            build_mail(message, _delivery())
+
     def test_an_unsubscribe_link_is_a_real_link(self) -> None:
         built = build_mail(
             Message(

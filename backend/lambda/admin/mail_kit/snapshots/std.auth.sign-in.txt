@@ -7,4 +7,4 @@ This link signs you in. It expires in 15 minutes.
 Sign in: https://example.com/sign-in/token
 
 Siu Tin Dei sent this because you asked to sign in.
-Questions: hello@siutindei.com
+Questions: support@siutindei.com

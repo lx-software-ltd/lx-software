@@ -74,6 +74,7 @@ def customer(
     references: tuple[str, ...] = (),
     board_seat: str | None = None,
     html: bool | None = None,
+    questions: str | None = None,
 ) -> Sample:
     return Sample(
         title=title,
@@ -100,6 +101,7 @@ def customer(
             references=references,
             board_seat=board_seat,
             html=html,
+            questions=questions,
         ),
     )
 
@@ -117,6 +119,7 @@ def _delivery(
     references: tuple[str, ...] = (),
     board_seat: str | None = None,
     html: bool | None = None,
+    questions: str | None = None,
 ) -> Delivery:
     return Delivery(
         from_address=sender,
@@ -131,4 +134,5 @@ def _delivery(
         references=references,
         board_seat=board_seat,
         html=html,
+        questions=questions,
     )

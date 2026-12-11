@@ -31,6 +31,10 @@ _HTTPS = re.compile(r"^https://[^\s<>]+$")
 _ID = re.compile(r"^[a-z0-9]+(?:\.[a-z0-9-]+)+$")
 _CJK = re.compile(r"[\u3400-\u9fff]")
 _LOCALES = ("en", "zh-HK", "zh-CN")
+# Characters that differ between the two Chinese standards. 后 and 台 are left
+# out because traditional text uses them too.
+_TRADITIONAL = set("為們這對從個時會問題訂閱發兒顧護請謝國華東門開關長電話與還說體過進現經點給寫讀書買賣車親見")
+_SIMPLIFIED = set("为们这对从个时会问题订阅发儿顾护请谢国华东门开关长电话与还说体过进现经点给写读书买卖车亲见")
 
 _ALLOWED: dict[Template, frozenset[type[Block]]] = {
     Template.NOTICE: frozenset({Headline, Paragraph, Facts, Section, Quote, Action}),
@@ -142,9 +146,13 @@ def _footer(message: Message, delivery: Delivery, brand: Brand) -> str:
             lines.append(message.job_id)
         lines.append(format_hkt(when))
         return "\n".join(lines)
-    if not brand.support:
+    mailbox = delivery.questions or brand.support
+    if not mailbox:
         raise MailKitError(f"{brand.key} has no mailbox a person reads.")
-    blocks = [_customer_footer(locale, clause, brand, delivery.unsubscribe_url) for locale, clause in _clauses(message)]
+    blocks = [
+        _customer_footer(locale, clause, brand, mailbox, delivery.unsubscribe_url)
+        for locale, clause in _clauses(message)
+    ]
     return "\n\n".join(blocks)
 
 
@@ -191,20 +199,24 @@ def _check_clause(locale: str, text: str) -> None:
         raise MailKitError("The Chinese reason is a clause, with no full stop.")
     if not _CJK.search(text):
         raise MailKitError("The Chinese reason is in Chinese.")
+    if locale == "zh-HK" and any(char in _SIMPLIFIED for char in text):
+        raise MailKitError("The Traditional Chinese reason uses traditional characters.")
+    if locale == "zh-CN" and any(char in _TRADITIONAL for char in text):
+        raise MailKitError("The simplified Chinese reason uses simplified characters.")
 
 
-def _customer_footer(locale: str, clause: str, brand: Brand, unsubscribe_url: str | None) -> str:
+def _customer_footer(locale: str, clause: str, brand: Brand, mailbox: str, unsubscribe_url: str | None) -> str:
     name = brand.name(locale)
     if locale == "zh-CN":
-        lines = [f"{name}发出这封信，{clause}。", f"如有问题：{brand.support}"]
+        lines = [f"{name}发出这封信，{clause}。", f"如有问题：{mailbox}"]
         if unsubscribe_url:
             lines.append(f"取消订阅：{unsubscribe_url}")
     elif locale == "zh-HK":
-        lines = [f"{name}寄出這封信，{clause}。", f"如有問題：{brand.support}"]
+        lines = [f"{name}寄出這封信，{clause}。", f"如有問題：{mailbox}"]
         if unsubscribe_url:
             lines.append(f"取消訂閱：{unsubscribe_url}")
     else:
-        lines = [f"{name} sent this {clause}.", f"Questions: {brand.support}"]
+        lines = [f"{name} sent this {clause}.", f"Questions: {mailbox}"]
         if unsubscribe_url:
             lines.append(f"Unsubscribe: {unsubscribe_url}")
     return "\n".join(lines)

@@ -9,6 +9,8 @@ from mail_kit.samples_common import SENT, Sample, customer
 from mail_kit.subjects import customer_subject, internal_subject
 
 _HELLO = "hello@siutindei.com"
+_SUPPORT = "support@siutindei.com"
+_PARTNERS = "partnerships@siutindei.com"
 _ES = "hello@evolvesprouts.com"
 
 
@@ -70,7 +72,8 @@ def customer_samples() -> list[Sample]:
             subject="Your Siu Tin Dei sign-in link",
             sender="no-reply@siutindei.com",
             name="Siu Tin Dei",
-            reply_to=_HELLO,
+            reply_to=_SUPPORT,
+            questions=_SUPPORT,
             why="because you asked to sign in",
             blocks=(
                 Headline("Your sign-in link"),
@@ -257,10 +260,11 @@ def _outreach() -> Sample:
         subject="A free listing for Northwind Tutors on Siu Tin Dei",
         sender="partnerships@partners.siutindei.com",
         name="Siu Tin Dei Partnerships",
-        reply_to=_HELLO,
+        reply_to=_PARTNERS,
+        questions=_PARTNERS,
         why=Reason(
             en="because Northwind Tutors looks after children in Hong Kong and is not listed yet",
-            zh_hk="因為 Northwind Tutors 照顧香港的兒童，而且尚未列出",
+            zh_hk="因為 Northwind Tutors 照顧香港的兒童，而且尚未在小天地上架",
         ),
         automatic=True,
         html=False,
@@ -315,7 +319,8 @@ def _decisions() -> list[Sample]:
                 reference=ticket,
                 sender="no-reply@siutindei.com",
                 name="Siu Tin Dei",
-                reply_to=_HELLO,
+                reply_to=_SUPPORT,
+                questions=_SUPPORT,
                 why="because you sent us a ticket",
                 blocks=(
                     Headline(f"{subject} ({ticket})"),

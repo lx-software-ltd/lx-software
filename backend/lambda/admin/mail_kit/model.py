@@ -118,18 +118,28 @@ class Message:
 
 
 @dataclass(frozen=True)
+class Attachment:
+    filename: str
+    content: bytes
+    content_type: str = "application/octet-stream"
+
+
+@dataclass(frozen=True)
 class Delivery:
     from_address: str
     from_name: str
     to: tuple[str, ...]
     environment: str = "production"
+    cc: tuple[str, ...] = ()
     reply_to: str | None = None
+    questions: str | None = None
     automatic: bool | None = None
     unsubscribe_url: str | None = None
     html: bool | None = None
     in_reply_to: str | None = None
     references: tuple[str, ...] = ()
     board_seat: str | None = None
+    attachments: tuple[Attachment, ...] = ()
     message_id: str = ""
 
 

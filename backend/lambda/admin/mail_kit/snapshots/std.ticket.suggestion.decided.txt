@@ -12,4 +12,4 @@ Organisation: Northwind Tutors
 The Siu Tin Dei team
 
 Siu Tin Dei sent this because you sent us a ticket.
-Questions: hello@siutindei.com
+Questions: support@siutindei.com
