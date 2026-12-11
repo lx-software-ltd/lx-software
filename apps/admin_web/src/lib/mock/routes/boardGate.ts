@@ -30,6 +30,7 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
       ...boardReviewFixture,
       scoreboard: [
         "Web sessions, last 7 days: 32. Target: none. Pace: no target.",
+        "Founder minutes used this week: 40. Cap: 600. Room: 560.",
         "Search clicks: needs D5.",
         "Pages indexed: needs D5.",
       ].join("\n"),

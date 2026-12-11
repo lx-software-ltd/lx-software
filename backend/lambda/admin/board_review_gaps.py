@@ -34,8 +34,10 @@ def listed_config_gaps(table: Any) -> list[dict[str, Any]] | None:
 def for_read(table: Any, review: dict[str, Any]) -> dict[str, Any]:
     """Today's page. Finish previews are filled on the stored rows; config gaps follow the cache."""
     import board_review_sample
+    import board_scoreboard
 
-    return attach_live_config_gaps(table, board_review_sample.enrich_stored_sample(table, review))
+    shown = attach_live_config_gaps(table, board_review_sample.enrich_stored_sample(table, review))
+    return board_scoreboard.present(table, shown)
 
 
 def attach_live_config_gaps(table: Any, review: dict[str, Any]) -> dict[str, Any]:

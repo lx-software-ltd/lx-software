@@ -30,6 +30,7 @@ def front(review: dict[str, Any]) -> list[str]:
                 lines.append(text)
     scoreboard = review.get("scoreboard")
     if isinstance(scoreboard, str) and scoreboard.strip():
+        lines.append("Scoreboard")
         lines.extend(line for line in scoreboard.splitlines() if line.strip())
     raw_duties = review.get("dutyYield")
     duties = raw_duties if isinstance(raw_duties, dict) else {}

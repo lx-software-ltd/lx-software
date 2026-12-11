@@ -30,10 +30,23 @@ clicks and indexed pages are rows that say "needs D5". No new visitor target.
 
 ## Invariants this change preserves
 
-- A missing reading is "unread", not zero.
-- The digest still lists open asks before anything else.
+- A missing reading is "unread", not zero. A sessions cache with no totals
+  is missing. A conversions cache without `keyEvents` is missing.
+- The digest still lists open asks first. The scoreboard follows, under its
+  own heading.
 - Settings defaults stay as they are. A blank goal is not filled with 2,000
   visitors or any other number from the brief.
+- Founder minutes are the weekly cap. Room left, or over the cap. Finished
+  work is counted from `doneAt` and from repeating history, the same way the
+  calendar counts a finished week.
+- Qualified partnerships are prospects whose `qualifiedAt` falls in this
+  Hong Kong week.
+- Posts and reach are the last 7 days. Facebook reach is `post_media_view`.
+- Listings come from the catalog cache. A cold cache is unread. The
+  scoreboard does not query the product database.
+- The first reading of a Hong Kong day is the one kept until tomorrow.
+- `settings.goals` survives a reload. Completeness is a fraction from 0 to 1.
+  There is still no settings form for it.
 
 ## Done when
 

@@ -269,6 +269,7 @@ def _run_report(property_id: str, *, dimensions: list[str], metrics: list[str], 
         "dateRanges": [{"startDate": "7daysAgo", "endDate": "today"}],
         "dimensions": [{"name": n} for n in dimensions],
         "metrics": [{"name": n} for n in metrics],
+        "metricAggregations": ["TOTAL"],
         "limit": limit,
     }
     data = _google("POST", f"{GA4_ORIGIN}/v1beta/properties/{property_id}:runReport", body=body)

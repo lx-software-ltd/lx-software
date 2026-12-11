@@ -24,5 +24,15 @@ describe("BoardAsksPanel", () => {
     const ask = screen.getByText("Send the batch");
     expect(score.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(search).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Daily review" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Scoreboard" })).toBeNull();
+  });
+
+  it("keeps two identical scoreboard lines", () => {
+    renderPanel({
+      date: "2026-12-11",
+      scoreboard: "Same line.\nSame line.",
+    });
+    expect(screen.getAllByText("Same line.")).toHaveLength(2);
   });
 });

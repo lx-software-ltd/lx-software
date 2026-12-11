@@ -33,14 +33,14 @@ export function BoardAsksPanel({ review }: { readonly review: ReviewFront }) {
     return null;
   }
   return (
-    <section className="card" aria-labelledby={scoreboard ? "board-scoreboard-heading" : "board-asks-heading"}>
+    <section className="card" aria-label="Daily review">
       <div className="card-body">
         {scoreboard ? (
           <>
             <h2 id="board-scoreboard-heading" className="h6">Scoreboard</h2>
             <ul className="small mb-3">
-              {scoreboard.split("\n").filter((line) => line.trim()).map((line) => (
-                <li key={line}>{line}</li>
+              {scoreboard.split("\n").filter((line) => line.trim()).map((line, index) => (
+                <li key={`${index}:${line}`}>{line}</li>
               ))}
             </ul>
           </>

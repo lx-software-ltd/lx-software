@@ -1859,8 +1859,9 @@ DynamoDB access, settings normalisation), `board_personas.py`,
 `board_lessons.py`, `board_duties.py`, `board_config_gaps.py`,
 `board_dmarc_gaps.py`, `board_progress.py` (listing /
 partnership progress snapshot), `board_scoreboard.py` (target, actual
-and pace at the top of the pack and the fact sheet; search clicks and
-indexed pages say they need the Search Console tool), `board_catalog.py`,
+and pace at the top of the pack and the fact sheet; the first reading of
+the day is kept; founder minutes are a cap; search clicks and indexed
+pages say they need the Search Console tool), `board_catalog.py`,
 `board_catalog_import.py`. Content: `board_content.py`,
 `board_content_brief.py` (grounded brief, item checks, card fields),
 `board_content_render.py` (rendering, slides, picture checks),
