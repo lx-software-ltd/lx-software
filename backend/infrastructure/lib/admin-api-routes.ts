@@ -227,4 +227,5 @@ export const ROUTES: readonly AdminApiRoute[] = [
   { path: "/v1/admin/siutindei/board/calendar", methods: [GET, POST], auth: "jwt" },
   { path: "/v1/admin/siutindei/board/calendar/seed", methods: [POST], auth: "jwt" },
   { path: "/v1/admin/siutindei/board/calendar/{id}", methods: [PUT, DELETE], auth: "jwt" },
+  { path: "/v1/admin/siutindei/board/asks/{id}/answer", methods: [POST], auth: "jwt" },
 ];

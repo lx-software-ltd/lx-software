@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -294,15 +295,26 @@ def run_meeting_phase(payload: dict[str, Any]) -> None:
     doc = board_store.get_meeting(table, meeting_id) or doc
     _log_event("info", tag="board_meeting_phase", meeting_id=meeting_id[:32], phase=phase)
 
+    started = time.monotonic()
     try:
         doc = PHASE_RUNNERS[phase](table, doc)
     except (OpenRouterError, MeetingError, board_budget.BudgetExceeded) as exc:
-        _fail(table, doc, str(exc))
+        _fail(table, doc, str(exc), phase=phase, started=started, usage=getattr(exc, "usage", None))
         return
     except Exception as exc:  # pragma: no cover - defensive
         logger.exception("board meeting phase failed")
-        _fail(table, doc, f"Meeting phase {phase} failed unexpectedly: {str(exc)[:200]}")
+        _fail(
+            table,
+            doc,
+            f"Meeting phase {phase} failed unexpectedly: {str(exc)[:200]}",
+            phase=phase,
+            started=started,
+            usage=getattr(exc, "usage", None),
+        )
         return
+    import board_minutes
+
+    doc = board_minutes.phase_usage(doc, phase=phase, started=started)
 
     # Re-check cancellation requested while the phase ran.
     latest = board_store.get_meeting(table, meeting_id)
@@ -329,11 +341,22 @@ def run_meeting_phase(payload: dict[str, Any]) -> None:
         _fail(table, doc, f"Could not schedule phase {next_phase}: {str(exc)[:200]}")
 
 
-def _fail(table: Any, doc: dict[str, Any], message: str) -> None:
+def _fail(
+    table: Any,
+    doc: dict[str, Any],
+    message: str,
+    *,
+    phase: str = "",
+    started: float | None = None,
+    usage: dict[str, Any] | None = None,
+) -> None:
+    import board_minutes
+
     _log_event("warning", tag="board_meeting_failed", meeting_id=str(doc.get("meetingId"))[:32], error=message[:300])
+    stored = board_minutes.phase_usage(doc, phase=phase, started=started, usage=usage)
     board_store.put_meeting(
         table,
-        {**doc, "status": "failed", "errorMessage": message[:800], "updatedAt": board_store.now_iso()},
+        {**stored, "status": "failed", "errorMessage": message[:800], "updatedAt": board_store.now_iso()},
     )
 
 
@@ -504,10 +527,15 @@ def _phase_agenda(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         'Return strict JSON only: {"items": [{"title": "<= 90 chars", "question": "the exact question to answer", '
         '"whyNow": "one sentence"}]}. No markdown, no prose.'
     )
+    stuck = __import__("board_stuck").stuck_lines(table)
+    if stuck:
+        instructions.append("These actions are stuck and are not agenda items: " + stuck)
     messages = [
         {
             "role": "system",
-            "content": board_personas.render_system_prompt(chair, charter, meeting_role=MEETING_ROLE_CHAIR),
+            "content": board_personas.render_system_prompt(
+                chair, charter, meeting_role=MEETING_ROLE_CHAIR, meeting_mode=mode
+            ),
         },
         {"role": "system", "content": str(doc.get("contextPackText") or "")},
         {"role": "user", "content": "\n".join(instructions)},
@@ -628,9 +656,15 @@ def normalize_action_proposal(
     depends = raw.get("dependsOn")
     if isinstance(depends, list):
         out["dependsOn"] = [_clean(d, 120) for d in depends if _clean(d, 120)][:5]
-    existing = raw.get("existingActionId")
-    if isinstance(existing, str) and re.fullmatch(r"[0-9a-f]{32}", existing.strip()):
+    existing = raw.get("sameAs") or raw.get("existingActionId")
+    if isinstance(existing, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", existing.strip()):
         out["existingActionId"] = existing.strip()
+        out["sameAs"] = existing.strip()
+    if raw.get("outcome") in ("task", "close"):
+        out["outcome"] = raw.get("outcome")
+    reason = raw.get("reason")
+    if isinstance(reason, str) and reason.strip():
+        out["closeReason"] = reason.strip()[:400]
     assignee_raw = raw.get("assignee")
     if isinstance(assignee_raw, str):
         assignee = assignee_raw.strip().lower()
@@ -873,70 +907,30 @@ def normalize_conflicts(raw: Any, *, persona_ids: set[str]) -> list[dict[str, An
 
 
 def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
+    import board_minutes
+    import board_stuck
+
     profiles, charter = _profiles(table)
     chair_id = str(doc.get("chair") or BOARD_CHAIR_DEFAULT)
     chair = profiles[chair_id]
-    discussion = _turns_text(table, doc, phases=("positions", "challenge"))
-    open_actions = [a for a in board_store.list_actions(table) if a.get("status") == "open"]
-    open_text = (
-        "\n".join(
-            f"- id {a.get('actionId')}: [{a.get('priority')}] ({a.get('persona')}; assignee {a.get('assignee') or 'founder'}) {a.get('title')}"
-            for a in open_actions[:40]
-        )
-        or "(none)"
-    )
     settings = board_store.load_settings(table)
     roster_text, seat_ids = _assignee_roster_text(table, settings, sorted(profiles))
-    open_task_text = _open_task_roster_text(table)
-    schema = (
-        '{"headline": "one sentence", '
-        '"discussion": [{"agendaIndex": 1, "summary": "<= 80 words", "consensus": "agree|split|deferred"}], '
-        '"decisions": [{"text": "<= 200 chars", "proposedBy": "persona id", "rationale": "<= 200 chars"}], '
-        '"risks": [{"text": "<= 200 chars", "owner": "persona id", "severity": "high|medium|low"}], '
-        '"actions": [{"title": "imperative, <= 100 chars", "detail": "what done looks like", "persona": "persona id who sponsors it", '
-        '"assignee": "active seat id | persona id | founder", '
-        '"priority": "now|next|later", "effort": "S|M|L", "dueInDays": 7, "dependsOn": ["titles"], '
-        '"metric": "how we know it worked", "existingActionId": "optional id of an open action this reaffirms"}], '
-        '"founderAsks": [{"ask": "one yes or no", "recommendation": "what the board would do", '
-        '"kind": "draft|internal|catalog|issue|other", "source": "official url when kind is catalog", '
-        '"labels": "board when kind is issue", "minutes": 15}], '
-        '"questionsForOwner": ["decisions only the founder can make"], '
-        '"boundarySuggestions": [{"classKey": "publish:facebook", "change": "promote to 0 hours", "evidence": "why"}]}'
+    messages = board_minutes.synthesis_messages(
+        doc,
+        chair=chair,
+        charter=charter,
+        discussion=_turns_text(table, doc, phases=("positions", "challenge")),
+        open_actions=[a for a in board_store.list_actions(table) if a.get("status") == "open"],
+        roster_text=roster_text,
+        open_task_text=_open_task_roster_text(table),
     )
-    messages = [
-        {
-            "role": "system",
-            "content": board_personas.render_system_prompt(chair, charter, meeting_role=MEETING_ROLE_CHAIR),
-        },
-        {"role": "system", "content": str(doc.get("contextPackText") or "")},
-        {
-            "role": "user",
-            "content": (
-                "Agenda:\n"
-                + _agenda_text(doc)
-                + "\n\nDiscussion transcript:\n"
-                + discussion
-                + "\n\nOpen action items (reference by id instead of re-creating):\n"
-                + open_text
-                + "\n\nWho can take an action:\n"
-                + roster_text
-                + "\n\nOpen staff tasks (do not create an action for work already in that list):\n"
-                + open_task_text
-                + '\n\nWrite the minutes. Rules: at most 7 actions in total, at most 3 with priority "now"; each action is one '
-                "concrete thing its assignee can start this week; every action has an assignee; persona is the executive "
-                "who sponsors it; no duplicate of an open action unless you set existingActionId. "
-                "If a hold class is ready to change, add boundarySuggestions with classKey, change and evidence. "
-                "Return strict JSON only matching: " + schema
-            ),
-        },
-    ]
     raw, completion = board_meeting_json.chair_object(
         lambda **kw: _call(table, doc, **kw),
         doc,
         messages,
         list_key=None,
         tag="board_meeting_synthesis",
-        tokens=2200,
+        tokens=4000,
         phase="synthesis",
     )
     minutes = normalize_minutes(
@@ -946,8 +940,12 @@ def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         default_persona=chair_id,
         active_seat_ids=seat_ids,
     )
+    if not board_stuck.covered(table, minutes):
+        raise MeetingError("A stuck item needs an ask, a task, or a close")
+    board_stuck.annotate(table, minutes)
     minutes["absent"] = list(doc.get("absent") or [])
     minutes["attendees"] = list(doc.get("attendees") or [])
+    minutes["called"] = list(doc.get("lensCalled") or [])
     text = board_context.render_minutes_brief(minutes)
     return _append_turn(
         table,
@@ -1173,6 +1171,7 @@ def public_meeting_doc(doc: dict[str, Any]) -> dict[str, Any]:
             "createdActionIds": doc.get("createdActionIds") or [],
             "reaffirmedActionIds": doc.get("reaffirmedActionIds") or [],
             "turnCount": doc.get("turnCount") or 0,
+            "phaseSeconds": doc.get("phaseSeconds") or {},
         }
     )
     return out

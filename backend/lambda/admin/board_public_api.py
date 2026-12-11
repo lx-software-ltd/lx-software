@@ -200,6 +200,8 @@ def write_blocked(method: str, path: str) -> bool:
         return True
     if method == "POST" and head == "content" and len(rest) == 3 and tail == "delete-post":
         return True
+    if method == "POST" and head == "asks" and len(rest) == 3 and tail == "answer":
+        return True
     if method == "DELETE" and head == "chat" and len(rest) == 2:
         return True
     if method == "POST" and rest in (
@@ -224,8 +226,6 @@ def write_deny_reason(method: str, path: str, key_ctx: dict[str, Any], scopes: l
         return "not_allowlisted"
     if needed == SCOPE_FINANCE:
         return "finance_read_only"
-    # Post copy is not on the owner-only list. write_blocked fail-closes every
-    # non-board path, so this scope is decided here and that function stays put.
     if needed == SCOPE_LINKEDIN:
         return None if path_allowed(path, scopes) else "scope"
     if write_blocked(method, path):

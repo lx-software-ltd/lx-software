@@ -156,6 +156,23 @@ def _coerce(parsed: Any) -> dict[str, Any] | None:
     return None
 
 
+def member_user_prompt(agenda_text: str) -> str:
+    """What each stand-up voice is asked. A missing fact is an assumption, not a question."""
+    return (
+        "Today's agenda:\n"
+        f"{agenda_text}\n\n"
+        "For EACH agenda item, give your position from your mandate. Return strict JSON only:\n"
+        '{"items": [{"agendaIndex": 1, "position": "<= 120 words, first person", '
+        '"risks": ["<= 3 short items"], "proposedActions": [{"title": "imperative, <= 100 chars", '
+        '"detail": "what done looks like, <= 60 words", "priority": "now|next|later", '
+        '"effort": "S|M|L", "dueInDays": 7, "metric": "how we know it worked"}]}]}\n'
+        "At most 2 proposed actions per agenda item. If an open action already covers it, say so in the "
+        "position and do not propose a duplicate. The fact sheet is the shared read. "
+        "When a fact is not on the sheet, state the assumption and what follows from it. "
+        "Do not ask for the fact. No markdown, no prose outside the JSON."
+    )
+
+
 def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
     """Ask every member for positions. One slow call does not fail the meeting."""
     import board_meeting as meeting
@@ -168,23 +185,15 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
 
     def _one(persona_id: str) -> list[dict[str, Any]]:
         profile = profiles[persona_id]
-        prompt = (
-            "Today's agenda:\n"
-            f"{agenda_text}\n\n"
-            "For EACH agenda item, give your position from your mandate. Return strict JSON only:\n"
-            '{"items": [{"agendaIndex": 1, "position": "<= 120 words, first person", '
-            '"risks": ["<= 3 short items"], "proposedActions": [{"title": "imperative, <= 100 chars", '
-            '"detail": "what done looks like, <= 60 words", "priority": "now|next|later", '
-            '"effort": "S|M|L", "dueInDays": 7, "metric": "how we know it worked"}]}]}\n'
-            "At most 2 proposed actions per agenda item. If an open action already covers it, say so in the "
-            "position and do not propose a duplicate. The fact sheet is the shared read. "
-            "No markdown, no prose outside the JSON."
-        )
+        prompt = member_user_prompt(agenda_text)
         messages = [
             {
                 "role": "system",
                 "content": meeting.board_personas.render_system_prompt(
-                    profile, charter, meeting_role=meeting.MEETING_ROLE_MEMBER
+                    profile,
+                    charter,
+                    meeting_role=meeting.MEETING_ROLE_MEMBER,
+                    meeting_mode=str(doc.get("mode") or "standup"),
                 ),
             },
             {"role": "system", "content": board_factsheet.speaker_pack(doc, persona_id)},

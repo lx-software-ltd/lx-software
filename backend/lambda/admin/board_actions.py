@@ -12,7 +12,9 @@ from http_common import _audit, _json_response, _parse_json_body, _utc_iso_z
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
 SIMILARITY_THRESHOLD = 0.8
+REPEAT_SHARE = 0.6
 REPEAT_WINDOW_DAYS = 14
+_STOP = frozenset("a an the to of for and or in on with from by at as is be this that it up do we our".split())
 
 
 def handle_actions_get(event: dict[str, Any]) -> dict[str, Any]:
@@ -89,21 +91,26 @@ def create_actions_from_minutes(
         title = str(proposal.get("title") or "").strip()
         if not title:
             continue
-        existing_id = proposal.get("existingActionId")
+        owner = _owner(proposal)
+        existing_id = proposal.get("sameAs") or proposal.get("existingActionId")
         if isinstance(existing_id, str) and existing_id in open_by_id:
+            if str(open_by_id[existing_id].get("waitingOn") or "") == "founder":
+                continue
             _reaffirm(table, open_by_id[existing_id], meeting_id, proposal)
             reaffirmed.append(existing_id)
             continue
-        match = find_similar_open_action(title, open_actions)
+        match = find_repeat(title, owner, open_actions)
         if match is not None:
+            if str(match.get("waitingOn") or "") == "founder":
+                continue
             _reaffirm(table, match, meeting_id, proposal)
             reaffirmed.append(str(match.get("actionId")))
             continue
-        closed = find_similar_open_action(title, recent_closed)
+        closed = find_repeat(title, owner, recent_closed)
         if closed is not None:
             dropped.append(_drop(title, closed, meeting_id, "closed"))
             continue
-        batch = next((seen for seen in seen_titles if similarity(title, seen) >= SIMILARITY_THRESHOLD), "")
+        batch = next((seen for seen in seen_titles if repeats(title, seen, owner, owner)), "")
         if batch:
             dropped.append(_drop(title, {"title": batch}, meeting_id, "batch"))
             continue
@@ -208,6 +215,32 @@ def _title_match(title: str, actions: list[dict[str, Any]]) -> dict[str, Any] | 
         return None
     for action in actions:
         if normalize_title(str(action.get("title") or "")) == wanted:
+            return action
+    return None
+
+
+def content_words(title: str) -> set[str]:
+    return {word for word in _WORD_RE.findall(str(title or "").lower()) if word not in _STOP}
+
+
+def repeats(left: str, right: str, owner: str, other_owner: str) -> bool:
+    """Shared words are at least 60 percent of the shorter title, and the owner is the same."""
+    if str(owner or "") != str(other_owner or ""):
+        return False
+    words_left, words_right = content_words(left), content_words(right)
+    if not words_left or not words_right:
+        return False
+    shorter = min(len(words_left), len(words_right))
+    return len(words_left & words_right) / shorter >= REPEAT_SHARE
+
+
+def _owner(action: dict[str, Any]) -> str:
+    return str(action.get("assignee") or action.get("persona") or "")
+
+
+def find_repeat(title: str, owner: str, actions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for action in actions:
+        if repeats(title, str(action.get("title") or ""), owner, _owner(action)):
             return action
     return None
 

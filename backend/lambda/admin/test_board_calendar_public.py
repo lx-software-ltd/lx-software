@@ -45,7 +45,12 @@ class CalendarPublicTests(BoardTestCase):
         status, made = self.public_call(
             "/v1/partner/siutindei/board/calendar",
             "POST",
-            body={"title": "Visit the Caritas centre", "detail": "Ask about the listings.", "dueDate": "2026-12-12"},
+            body={
+                "title": "Visit the Caritas centre",
+                "detail": "Ask about the listings.",
+                "dueDate": "2026-12-12",
+                "minutes": 30,
+            },
         )
         self.assertEqual(status, 201, msg=made)
         self.assertEqual(made["item"]["addedBy"], "apikey:k123")

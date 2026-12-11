@@ -51,14 +51,18 @@ class SpeakersTests(unittest.TestCase):
                 "factSheet": {"signals": {"costOverCap": True}},
             }
         )
-        self.assertEqual(present, ["ceo", "cfo", "coo", "cto", "cmo"])
+        self.assertEqual(present, ["ceo", "cfo", "coo", "cmo"])
 
     def test_a_catalog_item_calls_the_product_officer(self) -> None:
         present, absent = board_meeting_room.speakers(
             {"mode": "standup", "roster": _roster(), "agenda": [{"title": "Catalog quality"}]}
         )
-        self.assertIn("cpo", present)
-        self.assertNotIn("cpo", {row["id"] for row in absent})
+        self.assertNotIn("cpo", present)
+        self.assertIn("cpo", {row["id"] for row in absent})
+        roadmap, _ = board_meeting_room.speakers(
+            {"mode": "standup", "roster": _roster(), "agenda": [{"title": "Pricing on the roadmap"}]}
+        )
+        self.assertIn("cpo", roadmap)
 
     def test_a_deep_dive_keeps_everyone(self) -> None:
         present, absent = board_meeting_room.speakers({"mode": "deepDive", "roster": _roster()})
@@ -73,7 +77,7 @@ class FactSheetTests(unittest.TestCase):
         )
         under = board_factsheet.signals({"aws": {"totalUsd": 100}}, {"dailyBudgetUsd": 15})
         self.assertTrue(over["costOverCap"])
-        self.assertFalse(over["privacy"])
+        self.assertNotIn("privacy", over)
         self.assertFalse(under["costOverCap"])
 
     def test_a_standup_speaker_hears_the_sheet_not_the_pack(self) -> None:
@@ -116,7 +120,8 @@ class SilenceTests(unittest.TestCase):
     def test_every_ask_names_its_default_and_a_due_time(self) -> None:
         asks = board_founder.asks_from({"questionsForOwner": ["How much can you spend on ads?"]})
         self.assertEqual(len(asks), 1)
-        self.assertIn("Silence by Friday 18:00: nothing is sent.", asks[0]["line"])
+        self.assertIn("18:00", asks[0]["line"])
+        self.assertIn("nothing is sent", asks[0]["line"])
         self.assertEqual(asks[0]["minutes"], 15)
 
     def test_the_cap_keeps_the_soonest_items_and_names_the_cut(self) -> None:
@@ -136,9 +141,9 @@ class SilenceTests(unittest.TestCase):
         self.assertNotIn("Next summer", [row["title"] for row in far["kept"] + far["cut"]])
         blank = [{"title": f"Item {index}", "minutes": 0, "due": "2026-12-10"} for index in range(50)]
         packed = board_founder.fit(blank, 600, today="2026-12-10")
-        self.assertLess(len(packed["kept"]), 50)
-        self.assertTrue(packed["cut"])
-        self.assertEqual(packed["kept"][0]["minutes"], 15)
+        self.assertEqual(packed["kept"], [])
+        self.assertEqual(packed["cut"], [])
+        self.assertEqual(len(packed["needsEstimate"]), 50)
 
 
 class DutyAndDropTests(BoardTestCase):
@@ -174,7 +179,7 @@ class DutyAndDropTests(BoardTestCase):
             },
         )
         totals = board_duty_yield.recount(self.table)
-        self.assertEqual(totals["weekly-kpi-pack"], {"delivered": 1, "returned": 1, "blocked": 0})
+        self.assertEqual(totals["weekly-kpi-pack"], {"delivered": 1, "returned": 1, "blocked": 0, "spendUsd": 0.0})
         self.assertEqual(totals["catalog-enrich"]["blocked"], 1)
 
     def test_a_similar_closed_title_is_dropped_and_recorded(self) -> None:
@@ -199,8 +204,10 @@ class DutyAndDropTests(BoardTestCase):
             },
             meeting_id="m-1",
         )
-        self.assertEqual(len(created), 1)
+        self.assertEqual(created, [])
+        self.assertEqual(len(dropped), 2)
         self.assertEqual(dropped[0]["matchedTitle"], "Set up analytics tracking")
+        self.assertEqual(dropped[1]["matchedTitle"], "Set up analytics tracking")
         self.assertEqual(board_actions.recent_drops(self.table)[0]["title"], "Set up tracking for analytics")
         self.assertLess(
             board_actions.similarity("Add analytics tracking", "Add the analytics tracking"),
@@ -218,7 +225,7 @@ class LessonTests(BoardTestCase):
                 "note": 'Drop the line "Book the hall this Friday" from the draft.',
             },
             subject="cmo",
-            class_key="mail",
+            class_key="staff_assign",
         )
         self.assertEqual(lesson["status"], "proposed")
         self.assertEqual(lesson["blockedSentence"], "Book the hall this Friday")
@@ -262,7 +269,7 @@ class LessonTests(BoardTestCase):
         self.assertEqual(live["status"], "live")
         self.assertTrue(live["confirmed"])
         self.assertGreater(live["undoUntil"], later)
-        self.assertIsNotNone(board_lessons.breaks_rule(self.table, "cmo", "Please always name the district"))
+        self.assertIsNone(board_lessons.breaks_rule(self.table, "cmo", "Please always name the district"))
 
     def test_a_stored_lesson_is_not_merged_or_dismissed(self) -> None:
         board_store.put_lesson(
@@ -297,10 +304,11 @@ class LessonTests(BoardTestCase):
             subject="coo",
             class_key="internal",
         )
-        self.assertEqual(
-            board_lessons.breaks_rule(self.table, "coo", "We should book the hall this Friday"),
-            "This repeats a rejected sentence: Book the hall this Friday",
-        )
+        lesson = board_lessons.list_lessons(self.table, "coo")[0]
+        self.assertEqual(lesson["status"], "proposed")
+        self.assertTrue(lesson["guidance"])
+        self.assertEqual(lesson["blockedSentence"], "")
+        self.assertIsNone(board_lessons.breaks_rule(self.table, "coo", "We should book the hall this Friday"))
 
     def test_silence_is_applied_when_the_deadline_passes(self) -> None:
         past = "2026-12-01T10:00:00Z"

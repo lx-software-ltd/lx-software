@@ -6,6 +6,7 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 
 | File | What it covers |
 | --- | --- |
+| [`2026-12-11-board-before-phase-3.md`](2026-12-11-board-before-phase-3.md) | G1–G9 before phase 3. P8 Search Console is approved and not built here |
 | [`linkedin-reach-rules.md`](linkedin-reach-rules.md) | LinkedIn reach rules |
 | [`2026-11-24-bandit-application-asserts.md`](2026-11-24-bandit-application-asserts.md) | Reviewed assert Bandit still reports in the GitHub client |
 | [`2026-11-25-board-sweep-fixes.md`](2026-11-25-board-sweep-fixes.md) | Executive Board fixes from the 2026-11-25 sweep |

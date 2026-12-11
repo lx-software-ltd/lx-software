@@ -130,8 +130,10 @@ next. The SPA polls the meeting row.
   unsupported. On these JSON calls a prose trace is dropped, including one
   that starts with `[` and is not JSON. A JSON object or array is kept,
   including one that follows a short preface or a fence. Stand-up minutes
-  stay at 2200 with reasoning off. Agendas,
-  positions, rebuttals and manager reviews stay off too. The shared reply
+  start at 4000 tokens with reasoning off, and that first call asks for
+  compact JSON. A reply shaped like a tool call is asked once, and the
+  request names that mistake. Agendas, positions, rebuttals and manager
+  reviews also leave reasoning off. The shared reply
   reader is unchanged, so the statement parser still sees a reasoning field
   when the content is empty. Chat does not: a reply whose content is empty
   and whose reasoning is not is dropped, and the member is asked once for
@@ -142,14 +144,26 @@ next. The SPA polls the meeting row.
   An empty agenda, blank fields, or two lists are asked once. `positions` in a
   stand-up asks three voices: the chair, growth, and product and operations.
   Product and operations is the operating officer. The product officer is
-  called when an agenda item is about the catalog or the product. Finance
-  speaks only when last month's AWS bill is over the HKD 2,000 monthly tools
-  cap, security only when a finding is open, information only when an agenda
-  item is a privacy question, and technology only when an item is about code.
-  The minutes name who was absent and why. Those calls read one shared fact
-  sheet, stored on the meeting, and do not use tools. The sheet is the
-  stand-up prompt, and the meeting records a prompt-token estimate that
-  stays under 300,000. A deep dive still asks the whole roster and still uses tools.
+  called when an agenda item is about the roadmap, a feature, or pricing.
+  A catalog or listing item does not call the product officer. Finance
+  speaks the day last month's AWS bill crosses the monthly tools cap
+  (HKD 2,000 and 7.8 HKD per USD unless settings say otherwise), and again
+  only when that figure moves by more than 10 percent or the founder asks.
+  Security speaks the same way about an open finding. Information speaks
+  when the agenda is a privacy question. Technology speaks when an item is
+  about code, and still receives the repository slice. At most four people
+  speak; the chair and the three standing voices stay, and extra lenses
+  fill the remaining seat in the order finance, security, technology,
+  information, product. The minutes name who was absent and why, and which
+  lenses were called. Those calls read one shared fact sheet, stored on
+  the meeting, and do not use tools. The sheet is at most 12,000 characters.
+  A fact the pack does not hold is written as unknown and raised as a fact
+  ask. Each open action has one evidence line: owner, last state change,
+  last done, and how many meetings it has been carried. When a fact is not
+  on the sheet, the speaker states the assumption and what follows, and
+  does not ask for the fact. The stand-up prompt stays under 300,000
+  tokens, and the sheet plus the four-speaker cap are what keep it under
+  150,000. A deep dive still asks the whole roster and still uses tools.
   Calls run in parallel (`maxParallelPersonaCalls`). A position reply
   may be a JSON array or an object whose list is named `positions`. A reply
   that still does not parse is asked once, then stored as "No position."
@@ -159,7 +173,12 @@ next. The SPA polls the meeting row.
   is kept. Each member rebuts once. `synthesis` is
   one chair call in strict JSON mode producing the minutes. A minutes reply
   that is not an object is asked once, with that reply in the thread, and
-  the meeting fails if the second reply is still not an object. The agenda,
+  the meeting fails if the second reply is still not an object. The minutes
+  call reads the fact sheet, the agenda, the discussion and the open
+  actions. The agenda step still reads the full pack. A stuck action,
+  carried through three meetings and not waiting on the founder, is not an
+  agenda item. The minutes must ask the founder, give it an owner and a
+  date, or close it with a reason, or the phase fails. The agenda,
   challenge and minutes retries share the 100-second phase timeout: the
   second call gets only the time still left, and with under a second left
   there is no second call. A reply cut off at its limit (`finish_reason`
@@ -176,28 +195,41 @@ next. The SPA polls the meeting row.
   time; the default is read from the ask itself, not from a label the chair
   writes; go ahead only for a draft, an internal task, a catalog correction
   that cites an official source, or an issue labelled board; an approved
-  template runs under its hold; everything else does nothing and is asked
-  again; when the due time passes, that default is applied), optional
+  template runs under its hold; send, publish, spend, remove, production,
+  and the words remove, delete and take down do nothing and are asked
+  again; the due time is 48 hours after the ask is first raised, moved to
+  18:00, and weekends count; a paraphrase updates the open ask and keeps
+  that due time; a fourth open ask is refused; the founder answers from
+  the console, and a partner key is refused). `POST
+  /v1/admin/siutindei/board/asks/{id}/answer` is owner-only. Optional
   `absent[]`, optional `founderPlan.cutTitles`, optional
   `boundarySuggestions[]`. The founder's week is capped at 600 minutes
-  unless that setting is cleared to 0. Only items due this week are counted,
-  and an item with no minute estimate costs 15. Unknown fields are dropped, lengths
+  unless that setting is cleared to 0. Only items due this week are counted.
+  An item more than seven days overdue is a third list and does not use
+  minutes. An item with no estimate is named for a date, not treated as
+  15 minutes, and a new activity without minutes is refused. Rank is the
+  priority, then the due date. Unknown fields are dropped, lengths
   capped, `assignee` kept only for a persona or an **active** seat id.
-- Open actions are deduplicated on the next meeting by title similarity;
-  the chair sees which are open, done or dismissed. A new action whose
-  title is at least 0.8 similar to one done or dismissed in the last 14
-  days is dropped, and the drop is recorded. A dismissed action in that
-  window tells the next pack not to open it again.
+- Open actions are deduplicated on the next meeting. After stop words,
+  shared words that are at least 60 percent of the shorter title, with the
+  same owner, are the same action. A paraphrase updates it. Waiting on the
+  founder is not reaffirmed. The 0.8 title similarity remains for other
+  callers. A drop is recorded and the daily review shows the count.
+  A dismissed action in the last 14 days tells the next meeting not to
+  open it again. An action carried through three meetings is stuck.
 - A rejection proposes a lesson. Only a lesson with status `proposed` is
   merged, so lessons already stored stay as they are and are not dismissed
   for being over the 12-rule limit. A merged rule goes live if it is not
   vetoed within 48 hours, and a new live rule shows an undo link for its
   first week. The note "Not needed, the check was done directly" does not
-  become a rule. A rejected sentence blocks a later approval without having
-  to be quoted, and a live rule matches the words of the instruction.
+  become a rule. Only a quoted sentence blocks a later proposal, and only
+  for the same action class. The match is the whole phrase. An unquoted
+  note is guidance: it can be merged, and it does not block. A founder
+  rejection with a note writes the lesson. An expiry does not.
 - Prospect qualification (`target-qualify`) is paused. Any duty id in
   `pausedDuties` is skipped when that duty would create a task. The daily
-  review stores a count of delivered, returned and blocked runs per duty.
+  review stores delivered, returned and blocked runs per duty, plus the
+  USD those runs spent. A delivered task's revisions count as returns.
   A task waiting for its first review is not counted as returned. The
   three-sentence headline template is stored beside the seat-written
   narrative and stays unused until `phase2.headlineFromTemplate` is on.

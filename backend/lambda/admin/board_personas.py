@@ -215,6 +215,7 @@ def render_system_prompt(
     charter: dict[str, Any],
     *,
     meeting_role: str | None = None,
+    meeting_mode: str | None = None,
     lessons: list[str] | None = None,
 ) -> str:
     """System prompt for one persona (chat or meeting).
@@ -234,6 +235,8 @@ def render_system_prompt(
     if meeting_role:
         parts.append("")
         parts.append(meeting_role)
+        if meeting_mode == "standup":
+            parts.append("This meeting has no tools, and the reply is the JSON object and nothing else.")
     parts.append("")
     parts.append(
         "Style: write in plain English, short paragraphs or bullet points, no "

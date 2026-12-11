@@ -11,6 +11,7 @@ import board_hk
 import board_mail
 import board_review_clip
 import board_review_expiry
+import board_review_gate
 import board_review_sample
 import board_staff
 import board_store
@@ -34,8 +35,6 @@ SECTION_IDS = (
     "engineering",
     "promotion",
 )
-
-
 DIGEST_LIST_LIMIT = 12
 DIGEST_TEXT_LIMIT = 280
 SECTION_LABELS = {
@@ -337,6 +336,7 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
     import board_headline
 
     board_headline.attach(table, doc, settings)
+    doc.update(board_review_gate.extra(table))
     doc["digestHtml"] = render_digest_html(doc)
     board_store.put_review_snapshot(table, date_hkt, doc)
     return doc
@@ -611,7 +611,6 @@ def _promotion_lines(review: dict[str, Any]) -> list[str]:
 
 
 def digest_section_lines(review: dict[str, Any]) -> list[tuple[str, str, list[str]]]:
-    """(section id, title, body lines) — same data the Daily review page shows."""
     holds = [_hold_line(row) for row in _as_list(review.get("holdsDue"))[:DIGEST_LIST_LIMIT] if isinstance(row, dict)]
     holds.extend(board_review_expiry.lines(_as_list(review.get("expiringApprovals"))))
     escalations = [
@@ -634,7 +633,7 @@ def digest_section_lines(review: dict[str, Any]) -> list[tuple[str, str, list[st
         if isinstance(row, dict)
     ]
     return [
-        ("headline", SECTION_LABELS["headline"], _headline_lines(review)),
+        ("headline", SECTION_LABELS["headline"], board_review_gate.front(review) + _headline_lines(review)),
         ("holdsDue", SECTION_LABELS["holdsDue"], holds or ["None waiting."]),
         ("escalations", SECTION_LABELS["escalations"], escalations or ["None waiting."]),
         ("assisted", SECTION_LABELS["assisted"], assisted or ["No assisted packs are due."]),

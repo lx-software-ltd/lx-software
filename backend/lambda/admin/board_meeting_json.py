@@ -87,7 +87,10 @@ def read_phase(
     cut = _cut_off(completion)
     left = phase_seconds - (time.monotonic() - started)
     if left < 1.0:
-        raise OpenRouterError(failure_message(completion.text, list_key=list_key, late=True, cut=cut))
+        raise OpenRouterError(
+            failure_message(completion.text, list_key=list_key, late=True, cut=cut),
+            usage=getattr(completion, "usage", None),
+        )
     follow = [
         *messages,
         {"role": "assistant", "content": str(completion.text or "")},
@@ -104,12 +107,17 @@ def read_phase(
     data = as_object(second.text, list_key=list_key)
     second.usage = add_usage(completion.usage, second.usage)
     if data is None:
-        raise OpenRouterError(failure_message(second.text, list_key=list_key, cut=_cut_off(second)))
+        raise OpenRouterError(
+            failure_message(second.text, list_key=list_key, cut=_cut_off(second)),
+            usage=getattr(second, "usage", None),
+        )
     return data, second
 
 
 def as_object(text: str, *, list_key: str | None) -> dict[str, Any] | None:
     """An object this phase can use, or None when the reply should be asked again."""
+    if _tool_shaped(text):
+        return None
     parsed = _load(text)
     if list_key is None:
         if isinstance(parsed, list) and len(parsed) == 1 and isinstance(parsed[0], dict):
@@ -122,6 +130,10 @@ def as_object(text: str, *, list_key: str | None) -> dict[str, Any] | None:
 
 
 def retry_prompt(text: str, *, list_key: str | None, cut: bool = False) -> str:
+    if _tool_shaped(text):
+        return (
+            "Your previous reply was a tool call. This meeting has no tools. Return the JSON object and nothing else."
+        )
     shape = _SHAPES.get(list_key or "", _MINUTES_SHAPE)
     problem = "it was cut off at the token limit before the JSON closed" if cut else _problem(text, list_key=list_key)
     shorter = "Write compact JSON with no indentation, and keep every summary short. " if cut else ""
@@ -184,6 +196,13 @@ def _usable(value: Any, list_key: str) -> TypeGuard[list[dict[str, Any]]]:
         return False
     keys = _CONTENT[list_key]
     return any(str(item.get(key) or "").strip() for item in value for key in keys)
+
+
+def _tool_shaped(text: str) -> bool:
+    blob = str(text or "").lower()
+    if "tool_call" in blob or "<tool" in blob:
+        return True
+    return '"name"' in blob and "arguments" in blob
 
 
 def _problem(text: str, *, list_key: str | None) -> str:

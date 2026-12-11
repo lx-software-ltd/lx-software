@@ -201,6 +201,8 @@ def _action_summary(a: dict[str, Any]) -> dict[str, Any]:
         "actionId": a.get("actionId"),
         "title": a.get("title"),
         "persona": a.get("persona"),
+        "assignee": a.get("assignee"),
+        "reaffirmedByMeetingIds": list(a.get("reaffirmedByMeetingIds") or []),
         "priority": a.get("priority"),
         "status": a.get("status"),
         "dueAt": a.get("dueAt"),
@@ -457,12 +459,17 @@ def render_minutes_brief(minutes: dict[str, Any], *, created_at: Any = None) -> 
     if actions:
         lines.append("Actions handed to the founder:")
         for a in actions:
-            lines.append(f"- [{a.get('priority')}] ({a.get('persona')}) {a.get('title')}")
+            carried = a.get("carried")
+            note = f" (carried {carried} meetings)" if carried else ""
+            lines.append(f"- [{a.get('priority')}] ({a.get('persona')}) {a.get('title')}{note}")
     questions = minutes.get("questionsForOwner") or []
     if questions:
         lines.append("Questions for the founder:")
         for q in questions:
             lines.append(f"- {q}")
+    for row in minutes.get("called") or []:
+        if isinstance(row, dict):
+            lines.append(f"Called: {row.get('displayName') or row.get('id')} — {row.get('reason')}")
     for row in minutes.get("absent") or []:
         if isinstance(row, dict):
             lines.append(f"Absent: {row.get('displayName') or row.get('id')} — {row.get('reason')}")

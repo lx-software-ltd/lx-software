@@ -195,10 +195,10 @@ def _sort_key(item: dict[str, Any]) -> tuple[str, str, str]:
     return (item["dueDate"], item["dueTime"], item["title"])
 
 
-def _week_cut(table: Any) -> list[str]:
+def _week_lists(table: Any) -> dict[str, Any]:
     import board_founder
 
-    return board_founder.week_cut_titles(table)
+    return board_founder.week_lists(table)
 
 
 def list_view(
@@ -242,16 +242,16 @@ def list_view(
         "counts": counts,
         "seed": seed if seed is not None else {"version": 0, "pending": 0},
         "options": options_payload(),
-        "weekCut": _week_cut(table),
+        **_week_lists(table),
     }
 
 
-def create_item(table: Any, body: dict[str, Any], *, added_by: str) -> dict[str, Any]:
+def create_item(table: Any, body: dict[str, Any], *, added_by: str, require_minutes: bool = True) -> dict[str, Any]:
     reject_unknown(body, CREATE_FIELDS)
     if len(list_items(table)) >= MAX_ITEMS:
         raise CalendarError(409, "The calendar holds 500 activities. Delete one before adding another.")
     item_id = check_item_id(str(body["itemId"])) if body.get("itemId") else new_id()
-    fields = checked_item(body, item_id=item_id)
+    fields = checked_item(body, item_id=item_id, require_minutes=require_minutes)
     now = now_iso()
     doc = {
         **fields,

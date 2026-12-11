@@ -447,7 +447,7 @@ class FakeOpenRouter:
                     {
                         "items": [
                             {"title": "Launch date", "question": "When do we go live?", "whyNow": "Runway."},
-                            {"title": "Pricing", "question": "What take rate?", "whyNow": "Revenue."},
+                            {"title": "Take rate", "question": "What take rate?", "whyNow": "Revenue."},
                             {"title": "Providers", "question": "How many providers first?", "whyNow": "Supply."},
                         ]
                     }
@@ -1488,7 +1488,7 @@ class TestMeetings(BoardTestCase):
             for r in self.openrouter.requests
             if any("Write the minutes" in m.get("content", "") for m in r["messages"])
         ]
-        self.assertEqual([r["max_tokens"] for r in asked], [2200, board_budget.CUT_OFF_RETRY_TOKENS])
+        self.assertEqual([r["max_tokens"] for r in asked], [4000, board_budget.CUT_OFF_RETRY_TOKENS])
         self.assertIn("cut off", asked[1]["messages"][-1]["content"])
 
     def test_a_misnamed_agenda_list_runs_the_standup(self) -> None:

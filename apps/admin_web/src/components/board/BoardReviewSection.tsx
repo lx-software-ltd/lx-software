@@ -16,6 +16,7 @@ import { useBoardContent } from "../../hooks/useBoardContent";
 import { useBoardHolds } from "../../hooks/useBoardHolds";
 import { BOARD_CODE_CI_FIX_MAX_ROUNDS } from "../../lib/contracts/generated";
 import { useBoardReview } from "../../hooks/useBoardReview";
+import { BoardAsksPanel } from "./BoardAsksPanel";
 
 function errorText(err: unknown): string | null {
   if (!err) return null;
@@ -285,7 +286,8 @@ export function BoardReviewSection() {
   if (!review) return null;
 
   return (
-    <div className="admin-review">
+    <div className="admin-review d-flex flex-column gap-3">
+      <BoardAsksPanel review={review} />
       <div className="admin-review-header d-flex flex-wrap align-items-center gap-2">
         <span className="small text-muted">{review.date}</span>
         <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setShowDigest((v) => !v)}>

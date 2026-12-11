@@ -109,20 +109,14 @@ MAX_ARGUMENT_CHARS = 8000
 # task_finish deliverables (content plans, catalog sheets) routinely exceed 8k.
 MAX_ARGUMENT_CHARS_TASK_FINISH = 40000
 MAX_RESULT_PREVIEW = 400
-# Wall-clock budget of one persona turn (chat: chatToolLoopMaxSeconds, meeting:
-# meetingToolLoopMaxSeconds) is shared by the model calls and the tool ops:
-#   round N model call  ≤ min(openrouter timeout, seconds left)
-#   each op             ≤ min(op timeout, seconds left), never below the floor
-#   final answer call   ≤ min(openrouter timeout, seconds left), at least the final floor
-# so a turn ends within about max(max_seconds + final floor, openrouter timeout):
-# chat 120 + 45 = 165 s (< chatPollDeadlineMs 270 s, < the 300 s Lambda),
-# meeting 100 + 45 = 145 s per member (members run in parallel per phase; each
-# phase is its own 300 s invocation). The meeting budget equals the phase
-# OpenRouter timeout so the hard wall clock does not cut a slow first call
-# that the socket timeout would have allowed.
+# Wall-clock budget of one persona turn is shared by the model calls and the tool ops.
+# A turn ends within about max(max_seconds + final floor, openrouter timeout):
+# chat 165 s, meeting 145 s per member. The meeting budget equals the phase
+# OpenRouter timeout so the hard wall clock does not cut a slow first call.
 MODEL_CALL_TIMEOUT_FLOOR_SECONDS = 15
 FINAL_CALL_TIMEOUT_FLOOR_SECONDS = 45
 OP_TIMEOUT_FLOOR_SECONDS = 2
+
 
 def completion_timeout(
     requested: int,
@@ -147,6 +141,7 @@ def completion_timeout(
     if allow_floor_overrun:
         return max(1, floor)
     return 0
+
 
 def build_registry() -> dict[str, ToolOp]:
     """Assemble the operation registry from per-family modules."""
@@ -195,6 +190,7 @@ def build_registry() -> dict[str, ToolOp]:
     for family in families:
         ops.extend(family.ops())
     return {op.name: op for op in ops}
+
 
 # ---------------------------------------------------------------------------
 # Levels
@@ -1011,7 +1007,7 @@ def create_approval(
 ) -> dict[str, Any]:
     import board_lessons
 
-    blocked = board_lessons.breaks_rule(ctx.table, str(ctx.persona_id or ""), f"{summary}\n{arguments}")
+    blocked = board_lessons.breaks_rule(ctx.table, str(ctx.persona_id or ""), f"{summary}\n{arguments}", op.name)
     if blocked:
         raise ToolPermissionError(blocked)
     pending = [a for a in board_store.list_approvals(ctx.table) if a.get("status") == "pending"]
@@ -1581,7 +1577,7 @@ def decide_approval(
     if not approve:
         board_store.put_approval(table, decided)
         _resume_waiting_staff(table, settings, decided)
-        return decided
+        return __import__("board_lessons").note_rejection(table, decided)
 
     if op is None:
         decided.update({"status": "failed", "errorMessage": "This operation no longer exists."})
