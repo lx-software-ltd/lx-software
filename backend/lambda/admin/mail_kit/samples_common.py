@@ -72,7 +72,11 @@ def customer(
     locale: str = "en",
     snapshot: bool = True,
     reference: str = "",
-    **delivery: object,
+    automatic: bool | None = None,
+    unsubscribe_url: str | None = None,
+    in_reply_to: str | None = None,
+    references: tuple[str, ...] = (),
+    board_seat: str | None = None,
 ) -> Sample:
     return Sample(
         title=title,
@@ -87,7 +91,18 @@ def customer(
             sent_at=SENT,
             blocks=blocks,
         ),
-        delivery=_delivery(catalogue_id, sender, name, recipient, reply_to=reply_to, **delivery),
+        delivery=_delivery(
+            catalogue_id,
+            sender,
+            name,
+            recipient,
+            reply_to=reply_to,
+            automatic=automatic,
+            unsubscribe_url=unsubscribe_url,
+            in_reply_to=in_reply_to,
+            references=references,
+            board_seat=board_seat,
+        ),
     )
 
 
@@ -97,15 +112,23 @@ def _delivery(
     name: str,
     recipient: str,
     reply_to: str | None = None,
-    **extra: object,
+    *,
+    automatic: bool | None = None,
+    unsubscribe_url: str | None = None,
+    in_reply_to: str | None = None,
+    references: tuple[str, ...] = (),
+    board_seat: str | None = None,
 ) -> Delivery:
-    base = {
-        "from_address": sender,
-        "from_name": name,
-        "to": (recipient,),
-        "environment": "production",
-        "message_id": f"<{catalogue_id}@example.com>",
-        "reply_to": reply_to,
-    }
-    base.update(extra)
-    return Delivery(**base)  # type: ignore[arg-type]
+    return Delivery(
+        from_address=sender,
+        from_name=name,
+        to=(recipient,),
+        environment="production",
+        message_id=f"<{catalogue_id}@example.com>",
+        reply_to=reply_to,
+        automatic=automatic,
+        unsubscribe_url=unsubscribe_url,
+        in_reply_to=in_reply_to,
+        references=references,
+        board_seat=board_seat,
+    )
