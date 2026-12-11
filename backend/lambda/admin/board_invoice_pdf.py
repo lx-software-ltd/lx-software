@@ -59,7 +59,7 @@ def render_invoice(
     ]
     if payer_contact:
         lines.append(f"Billed to {payer_contact}")
-    lines.extend(["", "The siutindei team"])
+    lines.extend(["", "The Siu Tin Dei team"])
     printable: list[str] = []
     lossy = False
     for line in lines:

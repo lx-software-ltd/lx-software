@@ -899,34 +899,9 @@ def op_relay_lead(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
             " and sent to the provider on WhatsApp." if provider_phone else " only."
         )
         return out
-    sent_by = getattr(ctx, "persona_id", "coo")
-    if provider:
-        handoff = board_mail.outgoing_plan(
-            ctx.table,
-            op="mail_send",
-            args={
-                "fromMailbox": "hello",
-                "to": [provider],
-                "subject": "New parent lead from siutindei",
-                "body": summary or "A parent asked to be introduced. Please reply within one working day.",
-            },
-            require_sourced=False,
-        )
-        out["provider"] = board_mail.send_plan(ctx.table, handoff, sent_by=sent_by)
-    confirm = board_mail.outgoing_plan(
-        ctx.table,
-        op="mail_send",
-        args={
-            "fromMailbox": "hello",
-            "to": [parent],
-            "subject": "We have passed your request to the provider",
-            "body": "Thanks — we have introduced you to the provider. They will contact you shortly.",
-        },
-        require_sourced=False,
-    )
-    out["parent"] = board_mail.send_plan(ctx.table, confirm, sent_by=sent_by)
-    out["sent"] = True
-    return out
+    import leads_mail
+
+    return leads_mail.finish_relay(ctx, out, provider, parent, summary)
 
 
 def act_guard_whatsapp(ctx: Any, args: dict[str, Any]) -> str | None:

@@ -130,6 +130,9 @@ def submit(
     client: Any,
     production: bool,
     log: Log | None = None,
+    staging_to: str | None = None,
+    configuration_set: str = "",
+    email_tags: tuple[tuple[str, str], ...] = (),
 ) -> SendResult:
     """Build and send. A bad message is a result, the same as a SES refusal."""
     write = log or _default_log
@@ -141,7 +144,15 @@ def submit(
         return SendResult(False, "invalid", "", catalogue_id, 0, error="invalid")
     except Exception as exc:
         return _failed(write, catalogue_id, exc)
-    return send(built, client=client, production=production, log=write)
+    return send(
+        built,
+        client=client,
+        production=production,
+        staging_to=staging_to,
+        configuration_set=configuration_set,
+        email_tags=email_tags,
+        log=write,
+    )
 
 
 def _failed(write: Log, catalogue_id: str, exc: BaseException) -> SendResult:

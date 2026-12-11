@@ -124,6 +124,13 @@ class FakeSES:
             raise TypeError("expected an email message")
         return parsed
 
+    def last_plain(self) -> str:
+        raw = self.last_raw()
+        plain = raw.get_body(preferencelist=("plain",))
+        if not isinstance(plain, EmailMessage):
+            raise TypeError("expected a text/plain part")
+        return str(plain.get_content())
+
 
 class MailTestCase(ToolsTestCase):
     def setUp(self) -> None:
@@ -798,7 +805,7 @@ class TestMailTools(MailTestCase):
         self.assertEqual(raw["In-Reply-To"], "<abc123@mail.gmail.com>")
         self.assertIn("<abc123@mail.gmail.com>", raw["References"])
         self.assertEqual(raw["Subject"], "Re: Swimming class for my daughter")
-        self.assertIn("Dear wendy.chan@gmail.com", raw.get_content())
+        self.assertIn("Dear wendy.chan@gmail.com", self.ses.last_plain())
         # Outbound copy is indexed into the same thread and the thread is marked read.
         messages = board_store.list_mail_messages(self.table, thread_id)
         self.assertEqual([m["direction"] for m in messages], ["in", "out"])
@@ -923,7 +930,7 @@ class TestMailTools(MailTestCase):
         self.assertIn("portal", body["approval"]["preview"]["text"])
         raw = self.ses.last_raw()
         self.assertEqual(raw["Subject"], "Invoice 0042")
-        self.assertIn("portal", raw.get_content())
+        self.assertIn("portal", self.ses.last_plain())
         threads = board_store.list_mail_threads(self.table)
         new_thread = next(t for t in threads if t["subject"] == "Invoice 0042")
         self.assertEqual(new_thread["mailbox"], "billing@siutindei.com")
@@ -955,7 +962,7 @@ class TestMailTools(MailTestCase):
         raw = self.ses.last_raw()
         self.assertEqual(raw["Subject"], "Fwd: Swimming class for my daughter")
         self.assertEqual(self.ses.sent[0]["Destination"]["ToAddresses"], ["coach@swimhk.example"])
-        content = raw.get_content()
+        content = self.ses.last_plain()
         self.assertIn("Can you take two more", content)
         self.assertIn("> Hi, does the Tuen Mun class", content)
 
