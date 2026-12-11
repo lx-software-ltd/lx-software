@@ -1,0 +1,14 @@
+Evolve Sprouts
+
+INVOICE INV-221
+
+Hi Example,
+
+Invoice: INV-221
+Amount: HK$480
+
+Thank you,
+Evolve Sprouts
+
+Evolve Sprouts sent this because you booked a class.
+Questions: hello@evolvesprouts.com

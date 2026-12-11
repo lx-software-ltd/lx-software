@@ -1,0 +1,10 @@
+Evolve Sprouts
+
+Your sign-in link
+
+This link signs you in. It expires in 15 minutes.
+
+Sign in: https://example.com/sign-in/token
+
+Evolve Sprouts sent this because you asked to sign in.
+Questions: hello@evolvesprouts.com

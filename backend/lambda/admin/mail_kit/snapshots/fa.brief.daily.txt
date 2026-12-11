@@ -1,0 +1,13 @@
+4 orders planned
+
+Orders
+- Buy 10 of EXAMPLE
+- Sell 4 of SAMPLE
+
+Open the brief: https://example.com/brief
+
+Sent automatically.
+fa.brief.daily
+production
+brief-2026-12-11
+11 Dec 2026, 08:43 HKT
