@@ -46,36 +46,9 @@ def attach(review: dict[str, Any], table: Any) -> str:
 
 def send_mail(table: Any, review: dict[str, Any], digest_to: str) -> tuple[Any, str]:
     """Send the stored memo instead of the long digest."""
-    from mail_kit.build import build_mail
-    from mail_kit.model import Delivery, Headline, Message, Section, Template
-    from mail_kit.subjects import internal_subject
-    from mail_outbound import deliver, environment_name
+    import board_review_mail
 
-    date = str(review.get("date") or "").strip()
-    memo = str(review.get("memo") or "").strip() or "No memo yet."
-    message = Message(
-        catalogue_id="lx.board.daily-review",
-        template=Template.DIGEST,
-        brand="siutindei",
-        blocks=(Headline(f"Siu Tin Dei board memo {date}".strip()), Section("Memo", (memo,))),
-        subject=internal_subject("Siu Tin Dei", "Board", f"memo {date}".strip()),
-        job_id=date,
-    )
-    delivery = Delivery(
-        from_address=f"board@{board_mail.mail_domain()}",
-        from_name="Siu Tin Dei Board",
-        to=(digest_to,),
-        environment=environment_name(),
-    )
-    built = build_mail(message, delivery)
-    result = deliver(
-        message,
-        delivery,
-        client=board_mail._ses_client(),  # noqa: SLF001 - the mail tests stub this client
-        index_table=table,
-        sent_by="board_memo",
-    )
-    return result, built.html or ""
+    return board_review_mail.send_memo(table, review, digest_to)
 
 
 def deliver_review(table: Any, settings: dict[str, Any], review: dict[str, Any]) -> dict[str, Any]:

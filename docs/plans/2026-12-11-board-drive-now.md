@@ -24,6 +24,8 @@ and E3.
   text, chair-only tool update, bet read tasks.
 - `backend/lambda/admin/board_memo.py` — a stored memo of at most 250 words.
   Mail still sends today's digest until `phase2.memoMail` is on.
+- `backend/lambda/admin/board_review_mail.py` — optional memo mail when that
+  switch is on. `board_memo.py` does not import `mail_kit`.
 - `backend/lambda/admin/board_phase2.py` — `memoMail` defaults false.
 - `backend/lambda/admin/board_routes.py`, `board_context.py`,
   `board_review.py`, `board_tools_board.py` — wire the document, the pack,

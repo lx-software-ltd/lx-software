@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import board_memo
@@ -37,6 +38,10 @@ class MemoRenderTests(unittest.TestCase):
 
 
 class MemoMailSettingTests(unittest.TestCase):
+    def test_memo_module_does_not_import_the_mail_kit(self) -> None:
+        text = Path(board_memo.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("mail_kit", text)
+
     def test_memo_mail_defaults_off(self) -> None:
         self.assertFalse(board_phase2.memo_mail({}))
         self.assertFalse(board_phase2.memo_mail({"phase2": {}}))

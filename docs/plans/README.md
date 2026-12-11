@@ -69,3 +69,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-11-board-scoreboard.md`](2026-12-11-board-scoreboard.md) | Phase 3 D1: target, actual and pace from the numbers the board can already read. Search rows say they need the Search Console tool |
 | [`2026-12-11-board-voice.md`](2026-12-11-board-voice.md) | Phase 3 D7: prompts use the verdict rules. A memo over 250 words fails a test |
 | [`2026-12-11-board-drive-now.md`](2026-12-11-board-drive-now.md) | Strategy memory, bet reads, a stored memo with digest mail still default, and Today |
+| [`2026-12-11-board-memo-mail-kit.md`](2026-12-11-board-memo-mail-kit.md) | Memo mail goes through `board_review_mail`, so `board_memo.py` stays off the mail-kit import list |

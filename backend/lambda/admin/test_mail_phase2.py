@@ -86,6 +86,20 @@ class TestKitIngest(MailTestCase):
         self.assertEqual(self.ses.sent[0]["FromEmailAddress"], "board@siutindei.com")
         self.assertTrue(str(self.ses.last_raw()["Subject"]).startswith("[Siu Tin Dei] Board: daily review"))
 
+    def test_memo_send_is_indexed_and_not_archived(self) -> None:
+        result, html = board_review_mail.send_memo(
+            self.table,
+            {"date": "2026-12-11", "memo": "Directory first. Stop carrying items with no owner."},
+            "owner@example.com",
+        )
+        self.assertTrue(result.ok)
+        self.assertIn("Directory first", html)
+        threads = board_store.list_mail_threads(self.table)
+        self.assertEqual(len(threads), 1)
+        self.assertNotEqual(threads[0].get("disposition"), "archived")
+        self.assertEqual(self.ses.sent[0]["FromEmailAddress"], "board@siutindei.com")
+        self.assertTrue(str(self.ses.last_raw()["Subject"]).startswith("[Siu Tin Dei] Board: memo"))
+
     def _assert_archived(self, result: dict, from_name: str, catalogue_id: str) -> None:
         stored = board_store.list_mail_messages(self.table, result["threadId"])[0]
         thread = board_store.get_mail_thread(self.table, result["threadId"])
