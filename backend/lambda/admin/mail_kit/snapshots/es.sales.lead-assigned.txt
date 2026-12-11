@@ -1,0 +1,11 @@
+Info · Evolve Sprouts · Sales
+
+A lead was assigned to you.
+
+> Example Parent asked about a Saturday class.
+
+Sent automatically.
+es.sales.lead-assigned
+production
+es.sales.lead-assigned
+11 Dec 2026, 08:43 HKT

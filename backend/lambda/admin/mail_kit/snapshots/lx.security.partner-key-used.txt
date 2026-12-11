@@ -1,0 +1,14 @@
+Security · Siu Tin Dei · Security
+
+A partner key was denied.
+
+Key: key-example
+Method: POST
+Path class: bookings
+Result: denied
+
+Sent automatically.
+lx.security.partner-key-used
+production
+key-example
+11 Dec 2026, 08:43 HKT

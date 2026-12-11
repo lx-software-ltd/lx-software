@@ -1,0 +1,13 @@
+Succeeded · LX Software · Statements
+
+The Northwind statement parsed.
+
+Ingested
+- 12 Dec, rent, HK$8000
+- 13 Dec, fee, HK$200
+
+Sent automatically.
+lx.statements.parse-result
+production
+parse-job-1
+11 Dec 2026, 08:43 HKT

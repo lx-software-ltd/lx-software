@@ -1,0 +1,14 @@
+Warning · LX Software · LinkedIn
+
+The Tuesday slot passed and nobody marked the post as posted.
+
+Post: Saturday markets
+Slot: 9 Dec 2026, 08:30 HKT
+
+Open the post: https://admin.example.com/linkedin/post-1
+
+Sent automatically.
+lx.linkedin.post-due
+production
+linkedin-slot-1
+11 Dec 2026, 08:43 HKT
