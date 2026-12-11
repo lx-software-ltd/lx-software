@@ -6,10 +6,11 @@ themselves are listed in [`mail-catalogue.md`](mail-catalogue.md). A new
 message gets a catalogue row before it gets code.
 
 Status: agreed on 11 December 2026. The kit is
-`backend/lambda/admin/mail_kit`. No live sender imports it yet. From
-that directory, `python3 -m mail_kit.gallery -o mail-gallery.html`
-writes a page of every catalogue message. The rollout is the phase
-list at the end of this page.
+`backend/lambda/admin/mail_kit`. lx-software internal notices send
+through it. Customer mail does not yet. From that directory,
+`python3 -m mail_kit.gallery -o mail-gallery.html` writes a page of
+every catalogue message. The rollout is the phase list at the end of
+this page.
 
 ## Decisions
 

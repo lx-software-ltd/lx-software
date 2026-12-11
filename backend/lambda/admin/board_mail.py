@@ -73,6 +73,7 @@ class MailError(RuntimeError):
 # Configuration
 # ---------------------------------------------------------------------------
 
+
 def mail_domain() -> str:
     return (os.environ.get("BOARD_MAIL_DOMAIN") or "siutindei.com").strip().lower()
 
@@ -117,6 +118,7 @@ def _ses_client() -> Any:
 # ---------------------------------------------------------------------------
 # Parsing
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class ParsedMail:
@@ -274,7 +276,7 @@ def parse_mime(raw: bytes, *, domain: str | None = None) -> ParsedMail:
         raise TypeError("expected an email message")
     msg = parsed_msg
     from_list = getaddresses([str(v) for v in (msg.get_all("From", []) or [])])
-    from_name, from_addr = (from_list[0] if from_list else ("", ""))
+    from_name, from_addr = from_list[0] if from_list else ("", "")
     date_iso = ""
     if msg.get("Date"):
         try:
@@ -355,9 +357,7 @@ def _local_part(address: str) -> str:
 
 
 def _is_bulk_local_part(local: str) -> bool:
-    return bool(local) and (
-        local in BULK_LOCAL_PARTS or local.startswith("noreply") or local.startswith("bounce")
-    )
+    return bool(local) and (local in BULK_LOCAL_PARTS or local.startswith("noreply") or local.startswith("bounce"))
 
 
 def _own_recipient_local_parts(msg: EmailMessage) -> list[str]:
@@ -649,7 +649,9 @@ def _upsert_thread(table: Any, thread_id: str, parsed: ParsedMail, *, direction:
     board_store.put_mail_thread(table, thread)
 
 
-def ingest_raw_object(bucket: str, key: str, *, s3: Any = None, table: Any = None, deadline: float | None = None) -> dict[str, Any]:
+def ingest_raw_object(
+    bucket: str, key: str, *, s3: Any = None, table: Any = None, deadline: float | None = None
+) -> dict[str, Any]:
     """Read an SES drop from S3, index it, then delete the raw object."""
     s3 = s3 or boto3.client("s3")
     table = table if table is not None else board_store.records_table()
@@ -667,10 +669,10 @@ def ingest_raw_object(bucket: str, key: str, *, s3: Any = None, table: Any = Non
 # Owner views (unmasked)
 # ---------------------------------------------------------------------------
 
+
 def _thread_hay(thread: dict[str, Any], table: Any | None = None) -> str:
     hay = " ".join(
-        str(thread.get(k) or "")
-        for k in ("subject", "snippet", "lastFrom", "lastFromName", "mailbox")
+        str(thread.get(k) or "") for k in ("subject", "snippet", "lastFrom", "lastFromName", "mailbox")
     ).lower()
     participants = [str(p) for p in (thread.get("participants") or []) if p]
     hay += " " + " ".join(participants).lower()
@@ -790,6 +792,7 @@ def status_summary(table: Any, *, include_health: bool = False) -> dict[str, Any
 # Masked views for personas
 # ---------------------------------------------------------------------------
 
+
 def masked_thread(pseud: board_pii.Pseudonymizer, thread: dict[str, Any]) -> dict[str, Any]:
     return {
         "threadId": thread.get("threadId"),
@@ -806,7 +809,9 @@ def masked_thread(pseud: board_pii.Pseudonymizer, thread: dict[str, Any]) -> dic
     }
 
 
-def masked_message(pseud: board_pii.Pseudonymizer, message: dict[str, Any], *, text_limit: int = 4000) -> dict[str, Any]:
+def masked_message(
+    pseud: board_pii.Pseudonymizer, message: dict[str, Any], *, text_limit: int = 4000
+) -> dict[str, Any]:
     sender = _g if isinstance(_g := message.get("from"), dict) else {}
     return {
         "messageId": message.get("messageId"),
@@ -818,7 +823,11 @@ def masked_message(pseud: board_pii.Pseudonymizer, message: dict[str, Any], *, t
         "subject": pseud.mask_text(str(message.get("subject") or "")),
         "text": pseud.mask_text(str(message.get("text") or "")[:text_limit]),
         "attachments": [
-            {k: (pseud.mask_text(str(v)) if k == "text" else v) for k, v in a.items() if k in ("name", "contentType", "size", "text")}
+            {
+                k: (pseud.mask_text(str(v)) if k == "text" else v)
+                for k, v in a.items()
+                if k in ("name", "contentType", "size", "text")
+            }
             for a in (message.get("attachments") or [])
             if isinstance(a, dict)
         ],
@@ -860,6 +869,7 @@ def digest_for_context(table: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Allow-list and recipients
 # ---------------------------------------------------------------------------
+
 
 def recipient_allowed(settings: dict[str, Any], address: str) -> bool:
     addr = board_pii.normalize_email(address)
@@ -991,7 +1001,9 @@ def outgoing_plan(table: Any, op: str, args: dict[str, Any], *, require_sourced:
         to = [board_pii.normalize_email(str(sender.get("address") or ""))]
         if not to[0] or _is_own(to[0]):
             raise MailError("The last inbound message has no external sender to reply to.")
-        cc = [a for a in (last_in.get("cc") or []) if a and not _is_own(a) and a not in to][: BOARD_MAIL_MAX_RECIPIENTS - 1]
+        cc = [a for a in (last_in.get("cc") or []) if a and not _is_own(a) and a not in to][
+            : BOARD_MAIL_MAX_RECIPIENTS - 1
+        ]
         refs = [r for r in [str(last_in.get("inReplyTo") or ""), str(last_in.get("rfcMessageId") or "")] if r]
         plan = {
             "fromMailbox": mailbox,
@@ -1015,9 +1027,7 @@ def outgoing_plan(table: Any, op: str, args: dict[str, Any], *, require_sourced:
         sender = _g if isinstance(_g := last.get("from"), dict) else {}
         quoted = "\n".join(f"> {line}" for line in str(last.get("text") or "").splitlines()[:200])
         note = pseud.unmask_text(str(args.get("note") or "").strip()[:BOARD_MAIL_BODY_MAX_CHARS])
-        text = (
-            f"{note}\n\n" if note else ""
-        ) + (
+        text = (f"{note}\n\n" if note else "") + (
             f"---------- Forwarded message ----------\n"
             f"From: {sender.get('address') or ''}\n"
             f"Date: {last.get('date') or ''}\n"
@@ -1042,6 +1052,7 @@ def outgoing_plan(table: Any, op: str, args: dict[str, Any], *, require_sourced:
 # ---------------------------------------------------------------------------
 # Sending
 # ---------------------------------------------------------------------------
+
 
 def send_plan(table: Any, plan: dict[str, Any], *, sent_by: str, index: bool = True) -> dict[str, Any]:
     """Send through SES v2 and (unless ``index`` is false) index the outbound copy."""
@@ -1171,31 +1182,14 @@ def describe_ses_error(exc: BaseException) -> tuple[str, str, str]:
     return code, detail, match.group(1) if match else ""
 
 
-SELFTEST_SUBJECT = "Siu Tin Dei board mail self-test"
+SELFTEST_SUBJECT = "[Siu Tin Dei] Mail: self-test"
 
 
 def send_selftest(table: Any, to_address: str, *, sent_by: str) -> dict[str, Any]:
-    """Send one plain message from ``hello@`` to the signed-in owner.
+    """One notice from hello@ to the signed-in owner. Not indexed."""
+    import mail_selftest
 
-    Not indexed into the company mail, so a test never shows up in the
-    board's thread list. Raises :class:`MailError` with the SES reason.
-    """
-    to = board_pii.normalize_email(to_address)
-    if not to or not board_pii.EMAIL_RE.fullmatch(to):
-        raise MailError("Your sign-in has no usable email address to send the test to.")
-    now = _utc_iso_z(datetime.now(timezone.utc))
-    plan = {
-        "fromMailbox": "hello",
-        "to": [to],
-        "cc": [],
-        "subject": SELFTEST_SUBJECT,
-        "text": (
-            "This is a test message from the Siu Tin Dei Executive Board mail sender.\n\n"
-            f"Sent {now} from hello@{mail_domain()} through Amazon SES. "
-            "If you can read this, DKIM, SPF and the sending policy are working.\n"
-        ),
-    }
-    return send_plan(table, plan, sent_by=sent_by, index=False)
+    return mail_selftest.send(table, to_address, sent_by=sent_by)
 
 
 # ---------------------------------------------------------------------------
@@ -1260,6 +1254,7 @@ def sending_health(*, force: bool = False) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Tool operations (persona-facing, masked)
 # ---------------------------------------------------------------------------
+
 
 def op_list_mailboxes(ctx: Any, _args: dict[str, Any]) -> dict[str, Any]:
     listing = thread_list(ctx.table, limit=1)
@@ -1376,9 +1371,11 @@ def op_report_phishing(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
     note = str(args.get("note") or args.get("reason") or "").strip()
     subject = str(thread.get("subject") or "(no subject)")[:120]
     for existing in board_store.list_actions(ctx.table):
-        if existing.get("threadId") == thread_id and existing.get("status") == "open" and str(
-            existing.get("title") or ""
-        ).startswith("Phishing report:"):
+        if (
+            existing.get("threadId") == thread_id
+            and existing.get("status") == "open"
+            and str(existing.get("title") or "").startswith("Phishing report:")
+        ):
             return {
                 "ok": True,
                 "actionId": existing.get("actionId"),

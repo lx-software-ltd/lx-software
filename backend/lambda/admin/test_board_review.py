@@ -416,44 +416,54 @@ class ReviewCompileTests(BoardTestCase):
         review = board_review.compile(self.table, self.settings, "2026-09-09")
         captured: dict[str, Any] = {}
 
-        def fake_send(table: Any, plan: dict[str, Any], *, sent_by: str) -> dict[str, Any]:
-            captured["plan"] = plan
-            captured["sent_by"] = sent_by
-            return {"ok": True}
+        def fake_deliver(message, delivery, **_kwargs):
+            from mail_kit.build import build_mail
+            from mail_kit.send import SendResult
+
+            built = build_mail(message, delivery)
+            captured["html"] = built.html
+            captured["text"] = built.text
+            captured["to"] = delivery.to
+            captured["from"] = delivery.from_address
+            return SendResult(True, "", "ses-1", message.catalogue_id, 1)
 
         staging = {"behindBy": 0, "aheadBy": 1, "commits": [{"sha": "abcdef12", "message": "fix booking copy"}]}
         with (
             patch.object(board_mail, "sending_enabled", return_value=True),
-            patch.object(board_mail, "send_plan", side_effect=fake_send),
+            patch("mail_outbound.deliver", side_effect=fake_deliver),
             patch.object(board_code, "staging_preview", return_value=staging) as preview,
         ):
             result = board_review.send_digest(self.table, self.settings, review)
         self.assertTrue(result.get("ok"))
         self.assertEqual(preview.call_count, 1)
-        self.assertEqual(captured["plan"]["fromMailbox"], "board")
-        self.assertEqual(captured["plan"]["to"], ["founder@example.com"])
-        self.assertIn("Headline numbers", captured["plan"]["html"])
-        self.assertIn("fix booking copy", captured["plan"]["html"])
-        self.assertNotIn("section=review#", captured["plan"]["html"])
-        self.assertIn("Headline numbers", captured["plan"]["text"])
-        self.assertIn("fix booking copy", captured["plan"]["text"])
+        self.assertEqual(captured["from"], "board@siutindei.com")
+        self.assertEqual(captured["to"], ("founder@example.com",))
+        self.assertIn("Headline numbers", captured["html"])
+        self.assertIn("fix booking copy", captured["html"])
+        self.assertNotIn("section=review#", captured["html"])
+        self.assertNotIn("http", captured["html"])
+        self.assertIn("Headline numbers", captured["text"])
+        self.assertIn("fix booking copy", captured["text"])
 
     def test_send_digest_reports_staging_error_inline(self) -> None:
         self.settings["review"] = board_store.normalize_review_config({"digestTo": "founder@example.com"})
         review = board_review.compile(self.table, self.settings, "2026-09-09")
         captured: dict[str, Any] = {}
 
-        def fake_send(table: Any, plan: dict[str, Any], *, sent_by: str) -> dict[str, Any]:
-            captured["plan"] = plan
-            return {"ok": True}
+        def fake_deliver(message, delivery, **_kwargs):
+            from mail_kit.build import build_mail
+            from mail_kit.send import SendResult
+
+            captured["text"] = build_mail(message, delivery).text
+            return SendResult(True, "", "ses-1", message.catalogue_id, 1)
 
         with (
             patch.object(board_mail, "sending_enabled", return_value=True),
-            patch.object(board_mail, "send_plan", side_effect=fake_send),
+            patch("mail_outbound.deliver", side_effect=fake_deliver),
             patch.object(board_code, "staging_preview", side_effect=RuntimeError("boom")),
         ):
             board_review.send_digest(self.table, self.settings, review)
-        self.assertIn("staging check failed", captured["plan"]["text"])
+        self.assertIn("staging check failed", captured["text"])
 
     def test_headline_lines_include_exhausted_revalidates(self) -> None:
         lines = board_review._headline_lines(

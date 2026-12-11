@@ -1,0 +1,134 @@
+{
+  "cases": [
+    {
+      "input": {
+        "catalogueId": "lx.ci.workflow-failed",
+        "severity": "failure",
+        "happened": "Test failed in lx-software-ltd/example",
+        "headline": "Test failed on the default branch.",
+        "facts": [
+          [
+            "Repository",
+            "lx-software-ltd/example"
+          ],
+          [
+            "Workflow",
+            "Test"
+          ],
+          [
+            "Conclusion",
+            "failure"
+          ],
+          [
+            "Branch",
+            "main"
+          ],
+          [
+            "Event",
+            "push"
+          ],
+          [
+            "Commit",
+            "0123456789abcdef0123456789abcdef01234567"
+          ],
+          [
+            "Actor",
+            "octocat"
+          ],
+          [
+            "Attempt",
+            "2"
+          ]
+        ],
+        "action": {
+          "label": "Run",
+          "url": "https://github.com/lx-software-ltd/example/actions/runs/15"
+        },
+        "jobId": "15",
+        "environment": "production",
+        "sentAt": "2026-12-11T00:43:00+00:00",
+        "fromAddress": "ci@lx-software.com",
+        "fromName": "LX Software CI",
+        "messageId": "<ci-15@lx-software.com>",
+        "to": "owner@example.com"
+      },
+      "output": {
+        "subject": "[LX Software] CI: Test failed in lx-software-ltd/example",
+        "text": "Failed · LX Software · CI\n\nTest failed on the default branch.\n\nRepository: lx-software-ltd/example\nWorkflow: Test\nConclusion: failure\nBranch: main\nEvent: push\nCommit: 0123456789abcdef0123456789abcdef01234567\nActor: octocat\nAttempt: 2\n\nRun: https://github.com/lx-software-ltd/example/actions/runs/15\n\nSent automatically.\nlx.ci.workflow-failed\nproduction\n15\n11 Dec 2026, 08:43 HKT\n",
+        "html": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><style>\n@media (prefers-color-scheme: dark) {\n  .lx-page { background:#121212 !important; }\n  .lx-card { background:#1c1c1c !important; }\n  .lx-text, .lx-text p, .lx-text li, .lx-text h1, .lx-text td { color:#f3f3f3 !important; }\n  .lx-muted, .lx-muted p { color:#d0d0d0 !important; }\n  .lx-quote { background:#2a2a2a !important; color:#f3f3f3 !important; border-left-color:#888888 !important; }\n}\nhtml.lx-dark .lx-page { background:#121212 !important; }\nhtml.lx-dark .lx-card { background:#1c1c1c !important; }\nhtml.lx-dark .lx-text, html.lx-dark .lx-text p, html.lx-dark .lx-text li,\nhtml.lx-dark .lx-text h1, html.lx-dark .lx-text td { color:#f3f3f3 !important; }\nhtml.lx-dark .lx-muted, html.lx-dark .lx-muted p, html.lx-dark .lx-muted a { color:#d0d0d0 !important; }\nhtml.lx-dark .lx-quote { background:#2a2a2a !important; color:#f3f3f3 !important; border-left-color:#888888 !important; }\nhtml.lx-dark .lx-button { outline:1px solid #f3f3f3; }\n@media (prefers-color-scheme: dark) {\n  .lx-muted a { color:#d0d0d0 !important; }\n  .lx-button { outline:1px solid #f3f3f3; }\n}\n</style></head><body class=\"lx-page\" style=\"margin:0;padding:0;background:#f4f4f4;\"><table role=\"presentation\" class=\"lx-page\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f4f4f4;\"><tr><td align=\"center\" style=\"padding:24px 12px;\"><table role=\"presentation\" class=\"lx-card lx-text\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#222222;font-size:15px;line-height:1.5;\"><tr><td style=\"padding:10px 28px;background:#9b2335;color:#ffffff;font-size:13px;font-weight:700;\">Failed · LX Software · CI</td></tr><tr><td style=\"padding:8px 28px 0;\"><h1 style=\"margin:0 0 16px;font-size:22px;line-height:1.3;\">Test failed on the default branch.</h1></td></tr><tr><td style=\"padding:8px 28px 0;\"><table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin:0 0 16px;\"><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Repository</td><td style=\"padding:4px 0;vertical-align:top;\">lx-software-ltd/example</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Workflow</td><td style=\"padding:4px 0;vertical-align:top;\">Test</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Conclusion</td><td style=\"padding:4px 0;vertical-align:top;\">failure</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Branch</td><td style=\"padding:4px 0;vertical-align:top;\">main</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Event</td><td style=\"padding:4px 0;vertical-align:top;\">push</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Commit</td><td style=\"padding:4px 0;vertical-align:top;\">0123456789abcdef0123456789abcdef01234567</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Actor</td><td style=\"padding:4px 0;vertical-align:top;\">octocat</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Attempt</td><td style=\"padding:4px 0;vertical-align:top;\">2</td></tr></table></td></tr><tr><td style=\"padding:8px 28px 0;\"><table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\"><tr><td class=\"lx-button\" style=\"border-radius:6px;background:#111111;\"><a href=\"https://github.com/lx-software-ltd/example/actions/runs/15\" style=\"display:inline-block;padding:12px 18px;color:#ffffff;text-decoration:none;font-weight:700;\">Run</a></td></tr></table><p style=\"margin:8px 0 0;font-size:13px;\">https://github.com/lx-software-ltd/example/actions/runs/15</p></td></tr><tr><td class=\"lx-muted\" style=\"padding:8px 28px 24px;color:#4a4a4a;font-size:12px;\">Sent automatically.<br>lx.ci.workflow-failed<br>production<br>15<br>11 Dec 2026, 08:43 HKT</td></tr></table></td></tr></table></body></html>\n",
+        "headers": {
+          "From": "LX Software CI <ci@lx-software.com>",
+          "X-LX-Mail": "lx.ci.workflow-failed; env=production; id=<ci-15@lx-software.com>",
+          "Auto-Submitted": "auto-generated"
+        }
+      }
+    },
+    {
+      "input": {
+        "catalogueId": "lx.ci.workflow-recovered",
+        "severity": "recovered",
+        "happened": "Test recovered in lx-software-ltd/example",
+        "headline": "Test recovered on the default branch.",
+        "facts": [
+          [
+            "Repository",
+            "lx-software-ltd/example"
+          ],
+          [
+            "Workflow",
+            "Test"
+          ],
+          [
+            "Conclusion",
+            "success"
+          ],
+          [
+            "Branch",
+            "main"
+          ],
+          [
+            "Event",
+            "push"
+          ],
+          [
+            "Commit",
+            "0123456789abcdef0123456789abcdef01234567"
+          ],
+          [
+            "Actor",
+            "octocat"
+          ],
+          [
+            "Attempt",
+            "2"
+          ],
+          [
+            "Status",
+            "recovered"
+          ]
+        ],
+        "action": {
+          "label": "Run",
+          "url": "https://github.com/lx-software-ltd/example/actions/runs/15"
+        },
+        "jobId": "15",
+        "environment": "production",
+        "sentAt": "2026-12-11T00:43:00+00:00",
+        "fromAddress": "ci@lx-software.com",
+        "fromName": "LX Software CI",
+        "messageId": "<ci-15-recovered@lx-software.com>",
+        "to": "owner@example.com"
+      },
+      "output": {
+        "subject": "[LX Software] CI: Test recovered in lx-software-ltd/example",
+        "text": "Recovered · LX Software · CI\n\nTest recovered on the default branch.\n\nRepository: lx-software-ltd/example\nWorkflow: Test\nConclusion: success\nBranch: main\nEvent: push\nCommit: 0123456789abcdef0123456789abcdef01234567\nActor: octocat\nAttempt: 2\nStatus: recovered\n\nRun: https://github.com/lx-software-ltd/example/actions/runs/15\n\nSent automatically.\nlx.ci.workflow-recovered\nproduction\n15\n11 Dec 2026, 08:43 HKT\n",
+        "html": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><style>\n@media (prefers-color-scheme: dark) {\n  .lx-page { background:#121212 !important; }\n  .lx-card { background:#1c1c1c !important; }\n  .lx-text, .lx-text p, .lx-text li, .lx-text h1, .lx-text td { color:#f3f3f3 !important; }\n  .lx-muted, .lx-muted p { color:#d0d0d0 !important; }\n  .lx-quote { background:#2a2a2a !important; color:#f3f3f3 !important; border-left-color:#888888 !important; }\n}\nhtml.lx-dark .lx-page { background:#121212 !important; }\nhtml.lx-dark .lx-card { background:#1c1c1c !important; }\nhtml.lx-dark .lx-text, html.lx-dark .lx-text p, html.lx-dark .lx-text li,\nhtml.lx-dark .lx-text h1, html.lx-dark .lx-text td { color:#f3f3f3 !important; }\nhtml.lx-dark .lx-muted, html.lx-dark .lx-muted p, html.lx-dark .lx-muted a { color:#d0d0d0 !important; }\nhtml.lx-dark .lx-quote { background:#2a2a2a !important; color:#f3f3f3 !important; border-left-color:#888888 !important; }\nhtml.lx-dark .lx-button { outline:1px solid #f3f3f3; }\n@media (prefers-color-scheme: dark) {\n  .lx-muted a { color:#d0d0d0 !important; }\n  .lx-button { outline:1px solid #f3f3f3; }\n}\n</style></head><body class=\"lx-page\" style=\"margin:0;padding:0;background:#f4f4f4;\"><table role=\"presentation\" class=\"lx-page\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f4f4f4;\"><tr><td align=\"center\" style=\"padding:24px 12px;\"><table role=\"presentation\" class=\"lx-card lx-text\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#222222;font-size:15px;line-height:1.5;\"><tr><td style=\"padding:10px 28px;background:#1e7a46;color:#ffffff;font-size:13px;font-weight:700;\">Recovered · LX Software · CI</td></tr><tr><td style=\"padding:8px 28px 0;\"><h1 style=\"margin:0 0 16px;font-size:22px;line-height:1.3;\">Test recovered on the default branch.</h1></td></tr><tr><td style=\"padding:8px 28px 0;\"><table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin:0 0 16px;\"><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Repository</td><td style=\"padding:4px 0;vertical-align:top;\">lx-software-ltd/example</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Workflow</td><td style=\"padding:4px 0;vertical-align:top;\">Test</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Conclusion</td><td style=\"padding:4px 0;vertical-align:top;\">success</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Branch</td><td style=\"padding:4px 0;vertical-align:top;\">main</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Event</td><td style=\"padding:4px 0;vertical-align:top;\">push</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Commit</td><td style=\"padding:4px 0;vertical-align:top;\">0123456789abcdef0123456789abcdef01234567</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Actor</td><td style=\"padding:4px 0;vertical-align:top;\">octocat</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Attempt</td><td style=\"padding:4px 0;vertical-align:top;\">2</td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#4a4a4a;vertical-align:top;\">Status</td><td style=\"padding:4px 0;vertical-align:top;\">recovered</td></tr></table></td></tr><tr><td style=\"padding:8px 28px 0;\"><table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\"><tr><td class=\"lx-button\" style=\"border-radius:6px;background:#111111;\"><a href=\"https://github.com/lx-software-ltd/example/actions/runs/15\" style=\"display:inline-block;padding:12px 18px;color:#ffffff;text-decoration:none;font-weight:700;\">Run</a></td></tr></table><p style=\"margin:8px 0 0;font-size:13px;\">https://github.com/lx-software-ltd/example/actions/runs/15</p></td></tr><tr><td class=\"lx-muted\" style=\"padding:8px 28px 24px;color:#4a4a4a;font-size:12px;\">Sent automatically.<br>lx.ci.workflow-recovered<br>production<br>15<br>11 Dec 2026, 08:43 HKT</td></tr></table></td></tr></table></body></html>\n",
+        "headers": {
+          "From": "LX Software CI <ci@lx-software.com>",
+          "X-LX-Mail": "lx.ci.workflow-recovered; env=production; id=<ci-15-recovered@lx-software.com>",
+          "Auto-Submitted": "auto-generated"
+        }
+      }
+    }
+  ]
+}

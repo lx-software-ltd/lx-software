@@ -73,7 +73,7 @@ class TestBuildMessage(unittest.TestCase):
                     }
                 )
             )
-        self.assertEqual(subject, "[32 Hillmarton] Statement parse succeeded")
+        self.assertEqual(subject, "[LX Software] Statements: parse succeeded (32 Hillmarton)")
         self.assertIn("Lines added: 4", body)
         self.assertIn("KDQ170167_-_Landlord_Statement.pdf", body)
         self.assertNotIn("00_KDQ", body)
@@ -247,7 +247,7 @@ class TestBuildMessage(unittest.TestCase):
                 }
             )
         )
-        self.assertEqual(subject, "[LX Software] Statement parse failed")
+        self.assertEqual(subject, "[LX Software] Statements: parse failed (LX Software)")
         self.assertIn("Error: OpenRouter request failed with status 400", body)
         self.assertIn("admin upload", body)
         self.assertIn("invoice.pdf", body)
@@ -267,7 +267,8 @@ class TestBuildMessage(unittest.TestCase):
                 }
             )
         )
-        self.assertIn("(repeated filename)", subject)
+        self.assertEqual(subject, "[LX Software] Statements: parse succeeded (The Morrison)")
+        self.assertNotIn("(repeated filename)", subject)
         self.assertIn("Repeated filename: 00_advice-note.pdf", body)
         self.assertIn("same size and S3 etag", body)
         self.assertIn("Lines added: 2", body)
@@ -344,10 +345,14 @@ class TestSend(unittest.TestCase):
         kwargs = ses.send_email.call_args.kwargs
         self.assertEqual(kwargs["FromEmailAddress"], "statements@inbound.lx-software.com")
         self.assertEqual(kwargs["Destination"]["ToAddresses"], ["ops@example.com"])
-        self.assertIn(
-            "failed",
-            kwargs["Content"]["Simple"]["Subject"]["Data"],
-        )
+        from email import policy
+        from email.parser import BytesParser
+
+        raw = kwargs["Content"]["Raw"]["Data"]
+        parsed = BytesParser(policy=policy.default).parsebytes(raw)
+        self.assertIn("failed", str(parsed["Subject"]))
+        self.assertEqual(parsed["From"], "LX Software Statements <statements@inbound.lx-software.com>")
+        self.assertTrue(str(parsed["X-LX-Mail"]).startswith("lx.statements.parse-result;"))
 
     def test_ses_error_does_not_raise(self) -> None:
         ses = MagicMock()

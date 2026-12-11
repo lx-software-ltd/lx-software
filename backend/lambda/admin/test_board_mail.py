@@ -23,6 +23,7 @@ from test_board_tools import ToolsTestCase
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def build_mail(
     *,
     frm: str = "Wendy Chan <wendy.chan@gmail.com>",
@@ -150,6 +151,7 @@ class MailTestCase(ToolsTestCase):
 # PII
 # ---------------------------------------------------------------------------
 
+
 class TestPseudonymizer(BoardTestCase):
     def test_aliases_are_stable_and_persisted(self) -> None:
         p = board_pii.Pseudonymizer(self.table, own_domains={"siutindei.com"})
@@ -188,6 +190,7 @@ class TestPseudonymizer(BoardTestCase):
 # ---------------------------------------------------------------------------
 # Parsing and ingest
 # ---------------------------------------------------------------------------
+
 
 class TestParseAndIngest(MailTestCase):
     def test_parse_html_only_and_attachments(self) -> None:
@@ -274,7 +277,11 @@ class TestParseAndIngest(MailTestCase):
                 }
             ]
         }
-        env = {"INBOUND_MAIL_BUCKET_NAME": "inbound-bucket", "ASSETS_BUCKET_NAME": "assets", "INBOUND_RAW_MAIL_PREFIX": "inbound-raw"}
+        env = {
+            "INBOUND_MAIL_BUCKET_NAME": "inbound-bucket",
+            "ASSETS_BUCKET_NAME": "assets",
+            "INBOUND_RAW_MAIL_PREFIX": "inbound-raw",
+        }
         with patch.dict(os.environ, env), patch.object(inbound_email_handler, "_s3", s3):
             out = inbound_email_handler.lambda_handler(event, None)
         self.assertEqual(out, {"ok": True})
@@ -284,7 +291,9 @@ class TestParseAndIngest(MailTestCase):
         self.assertEqual(threads[0]["subject"], "Swimming class for my daughter")
         self.assertTrue(inbound_email_handler.is_board_mail_s3_key(ses_drop_path=key, raw_mail_prefix="inbound-raw"))
         self.assertFalse(
-            inbound_email_handler.is_board_mail_s3_key(ses_drop_path="inbound-raw/hillmarton/x", raw_mail_prefix="inbound-raw")
+            inbound_email_handler.is_board_mail_s3_key(
+                ses_drop_path="inbound-raw/hillmarton/x", raw_mail_prefix="inbound-raw"
+            )
         )
         self.assertIsNone(
             inbound_email_handler.house_key_from_raw_mail_s3_key(ses_drop_path=key, raw_mail_prefix="inbound-raw")
@@ -312,6 +321,7 @@ class TestParseAndIngest(MailTestCase):
 # ---------------------------------------------------------------------------
 # Owner routes
 # ---------------------------------------------------------------------------
+
 
 class TestMailRoutes(MailTestCase):
     def seed(self) -> tuple[str, str]:
@@ -402,9 +412,15 @@ class TestMailRoutes(MailTestCase):
         self.assertEqual(sent["Destination"]["ToAddresses"], ["owner@example.com"])
         raw = self.ses.last_raw()
         self.assertEqual(raw["Subject"], board_mail.SELFTEST_SUBJECT)
+        self.assertEqual(raw["From"], "Siu Tin Dei <hello@siutindei.com>")
         self.assertTrue(str(raw["Message-ID"]).endswith("@siutindei.com>"))
-        self.assertTrue(raw["X-Siutindei-Board"])
-        self.assertIn("hello@siutindei.com", raw.get_content())
+        self.assertIsNone(raw["X-Siutindei-Board"])
+        self.assertTrue(str(raw["X-LX-Mail"]).startswith("lx.mail.self-test;"))
+        self.assertEqual(raw["Auto-Submitted"], "auto-generated")
+        plain = raw.get_body(preferencelist=("plain",))
+        self.assertIsInstance(plain, EmailMessage)
+        assert isinstance(plain, EmailMessage)
+        self.assertIn("hello@siutindei.com", plain.get_content())
         # A test never lands in the company mail index.
         self.assertEqual(board_store.list_mail_threads(self.table), [])
 
@@ -694,6 +710,7 @@ class TestMailRoutes(MailTestCase):
 # Tools
 # ---------------------------------------------------------------------------
 
+
 class TestMailTools(MailTestCase):
     def seed_thread(self) -> str:
         return self.ingest()["threadId"]
@@ -739,7 +756,18 @@ class TestMailTools(MailTestCase):
         thread_id = self.seed_thread()
         self.call("/v1/admin/siutindei/board/tools", "PUT", {"globalMode": "act"})
         self.use_script(
-            [[("mail_reply", {"threadId": thread_id, "body": "Dear contact#1,\n\nYes, two places are left on Saturday.\n\nThe siutindei team", "reason": "Enquiry waiting 1 day"})]],
+            [
+                [
+                    (
+                        "mail_reply",
+                        {
+                            "threadId": thread_id,
+                            "body": "Dear contact#1,\n\nYes, two places are left on Saturday.\n\nThe siutindei team",
+                            "reason": "Enquiry waiting 1 day",
+                        },
+                    )
+                ]
+            ],
             "I have proposed a reply for your approval.",
         )
         job = self.chat("coo", "Reply to the swimming enquiry.")
@@ -865,7 +893,20 @@ class TestMailTools(MailTestCase):
         # Learn the alias by reading first.
         board_mail.masked_thread_detail(self.table, board_store.list_mail_threads(self.table)[0]["threadId"])
         self.use_script(
-            [[("mail_send", {"fromMailbox": "billing", "to": ["contact#1"], "subject": "Invoice 0042", "body": "Please find your invoice.", "reason": "r"})]],
+            [
+                [
+                    (
+                        "mail_send",
+                        {
+                            "fromMailbox": "billing",
+                            "to": ["contact#1"],
+                            "subject": "Invoice 0042",
+                            "body": "Please find your invoice.",
+                            "reason": "r",
+                        },
+                    )
+                ]
+            ],
             "Proposed.",
         )
         job = self.chat("cfo")
@@ -890,9 +931,23 @@ class TestMailTools(MailTestCase):
 
     def test_forward_quotes_last_message(self) -> None:
         thread_id = self.seed_thread()
-        self.call("/v1/admin/siutindei/board/tools", "PUT", {"globalMode": "act", "allowList": ["coach@swimhk.example"]})
+        self.call(
+            "/v1/admin/siutindei/board/tools", "PUT", {"globalMode": "act", "allowList": ["coach@swimhk.example"]}
+        )
         self.use_script(
-            [[("mail_forward", {"threadId": thread_id, "to": ["coach@swimhk.example"], "note": "Can you take two more on Saturday?", "reason": "r"})]],
+            [
+                [
+                    (
+                        "mail_forward",
+                        {
+                            "threadId": thread_id,
+                            "to": ["coach@swimhk.example"],
+                            "note": "Can you take two more on Saturday?",
+                            "reason": "r",
+                        },
+                    )
+                ]
+            ],
             "Forwarded.",
         )
         job = self.chat("coo")
@@ -911,8 +966,14 @@ class TestMailTools(MailTestCase):
             [
                 [
                     ("mail_reply", {"threadId": "0000000000", "body": "x", "reason": "r"}),
-                    ("mail_send", {"fromMailbox": "hello", "to": ["contact#77"], "subject": "s", "body": "b", "reason": "r"}),
-                    ("mail_send", {"fromMailbox": "ceo@other.com", "to": ["a@b.co"], "subject": "s", "body": "b", "reason": "r"}),
+                    (
+                        "mail_send",
+                        {"fromMailbox": "hello", "to": ["contact#77"], "subject": "s", "body": "b", "reason": "r"},
+                    ),
+                    (
+                        "mail_send",
+                        {"fromMailbox": "ceo@other.com", "to": ["a@b.co"], "subject": "s", "body": "b", "reason": "r"},
+                    ),
                 ]
             ],
             "Could not send.",
@@ -973,6 +1034,7 @@ if __name__ == "__main__":
 from typing import TypeVar
 
 _T = TypeVar("_T")
+
 
 def _nn(value: _T | None) -> _T:
     assert value is not None

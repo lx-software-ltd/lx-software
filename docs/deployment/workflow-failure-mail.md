@@ -13,6 +13,8 @@ A completed run is kept when all of these hold:
 
 The first such run for a workflow sends one email. Further failures of that workflow send nothing until a `success` on the same branch. That success sends one recovery, and the next failure sends again. The record is a Workers KV key, `repository/workflow id`. A GitHub redelivery after that record was written does not send a second copy. Two deliveries that overlap can both send.
 
+A failure is mailed as `[LX Software] CI: {workflow} failed in {repo}`. A recovery is `[LX Software] CI: {workflow} recovered in {repo}`.
+
 ## Before apply
 
 Onboard `lx-software.com` in Email Sending. Onboarding adds records under `cf-bounce.lx-software.com` and leaves the domain MX in place. `apply` refuses to publish while that domain is not enabled for sending. Email Routing stays off on this zone so inbound mail keeps using the existing MX.

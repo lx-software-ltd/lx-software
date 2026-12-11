@@ -33,6 +33,8 @@ class SendResult:
     ses_message_id: str
     catalogue_id: str
     recipients: int
+    detail: str = ""
+    raw: bytes = b""
 
 
 def send(
@@ -62,7 +64,8 @@ def send(
         return SendResult(False, "invalid", "", catalogue_id, 0)
     except Exception as exc:
         _safe_log(write, {"level": "error", "tag": "lx_mail_failed", "id": catalogue_id, "error": type(exc).__name__})
-        return SendResult(False, "", "", catalogue_id, 0)
+        detail = " ".join(str(exc).split())[:700]
+        return SendResult(False, "", "", catalogue_id, 0, detail)
 
 
 def _deliver(
@@ -118,7 +121,7 @@ def _deliver(
         ses_id = str(response.get("MessageId") or "")
     copies = len(recipients) + len(mailing.delivery.cc)
     _safe_log(write, {"level": "info", "tag": "lx_mail_sent", "id": catalogue_id, "ses": ses_id, "to": copies})
-    return SendResult(True, "", ses_id, catalogue_id, copies)
+    return SendResult(True, "", ses_id, catalogue_id, copies, raw=raw)
 
 
 def _tag(name: str, value: str) -> dict[str, str]:

@@ -9,7 +9,28 @@ from unittest.mock import patch
 
 import board_public_api
 import board_store
+from mail_kit.send import SendResult
 from test_board import BoardTestCase, FakeTable
+
+
+def _capture_key_mail(sent: list, actors: list | None = None):
+    def fake_deliver(message, delivery, **_kwargs):
+        from mail_kit.build import build_mail
+
+        built = build_mail(message, delivery)
+        sent.append(
+            {
+                "subject": message.subject,
+                "text": built.text,
+                "to": list(delivery.to),
+                "fromMailbox": delivery.from_address,
+            }
+        )
+        if actors is not None:
+            actors.append("partner-key")
+        return SendResult(True, "", "ses-1", message.catalogue_id, len(delivery.to))
+
+    return fake_deliver
 
 
 class PathClassTests(unittest.TestCase):
@@ -427,11 +448,6 @@ class RedactAndNotifyTests(BoardTestCase):
         sent: list[dict] = []
         actors: list[str] = []
 
-        def fake_send(table, plan, *, sent_by, index=True):
-            sent.append(plan)
-            actors.append(sent_by)
-            return {"ok": True}
-
         event = {
             "requestContext": {
                 "http": {"sourceIp": "203.0.113.9", "userAgent": "test"},
@@ -454,7 +470,7 @@ class RedactAndNotifyTests(BoardTestCase):
         }
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("board_mail.send_plan", fake_send),
+            patch("mail_outbound.deliver", _capture_key_mail(sent, actors)),
         ):
             board_public_api.notify_key_use(
                 event,
@@ -477,7 +493,7 @@ class RedactAndNotifyTests(BoardTestCase):
             )
         self.assertEqual(len(sent), 3)
         self.assertEqual(actors, ["partner-key", "partner-key", "partner-key"])
-        self.assertEqual(sent[0]["subject"], "Partner key used")
+        self.assertEqual(sent[0]["subject"], "[LX Software] Security: partner key write")
         self.assertIn("A partner key was used (write).", sent[0]["text"])
         self.assertIn("A partner key was used (allowed).", sent[1]["text"])
         self.assertIn("product: lx-software\n", sent[0]["text"])
@@ -490,10 +506,6 @@ class RedactAndNotifyTests(BoardTestCase):
         board_store.save_settings(self.table, settings)
         sent: list[dict] = []
 
-        def fake_send(table, plan, *, sent_by, index=True):
-            sent.append(plan)
-            return {"ok": True}
-
         event = {
             "requestContext": {
                 "http": {"sourceIp": "203.0.113.9", "userAgent": "test"},
@@ -504,7 +516,7 @@ class RedactAndNotifyTests(BoardTestCase):
         key_ctx = {"keyId": "k-n", "label": "n", "scopes": "finance"}
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("board_mail.send_plan", fake_send),
+            patch("mail_outbound.deliver", _capture_key_mail(sent)),
         ):
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
             board_public_api.notify_key_use(event, key_ctx=key_ctx, path="/v1/partner/finance", method="GET")
@@ -527,7 +539,7 @@ class RedactAndNotifyTests(BoardTestCase):
         self.assertIn("A partner key was used (denied).", sent[2]["text"])
         self.assertEqual(sent[0]["to"], ["owner@example.com"])
         self.assertEqual(sent[0]["fromMailbox"], "security@lx-software.com")
-        self.assertEqual(sent[0]["subject"], "Partner key used")
+        self.assertEqual(sent[0]["subject"], "[LX Software] Security: partner key allowed")
 
     def test_denied_notify_keeps_empty_method(self) -> None:
         settings = board_store.load_settings(self.table)
@@ -535,13 +547,9 @@ class RedactAndNotifyTests(BoardTestCase):
         board_store.save_settings(self.table, settings)
         sent: list[dict] = []
 
-        def fake_send(table, plan, *, sent_by, index=True):
-            sent.append(plan)
-            return {"ok": True}
-
         with (
             patch("board_mail.sending_enabled", lambda: True),
-            patch("board_mail.send_plan", fake_send),
+            patch("mail_outbound.deliver", _capture_key_mail(sent)),
         ):
             board_public_api.handle_internal_notify(
                 {
@@ -562,7 +570,7 @@ class RedactAndNotifyTests(BoardTestCase):
                 }
             )
         self.assertEqual(len(sent), 1)
-        self.assertEqual(sent[0]["subject"], "Partner key used")
+        self.assertEqual(sent[0]["subject"], "[Finding Alpha] Security: partner key denied")
         self.assertIn("A partner key was used (denied).", sent[0]["text"])
         self.assertIn("product: findingalpha extra\n", sent[0]["text"])
         self.assertIn("method: \n", sent[0]["text"])

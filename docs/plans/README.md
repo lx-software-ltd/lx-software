@@ -63,3 +63,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-10-board-phase-2.md`](2026-12-10-board-phase-2.md) | Stand-up fact sheet and three daily voices, silence defaults, a 600-minute founder week, paused prospect qualification, recorded similar-title drops, lessons with a 48-hour veto, and a headline template that ships off |
 | [`2026-12-10-partnerships-target-field.md`](2026-12-10-partnerships-target-field.md) | Settings field for qualified partnerships per week, so the owner can finish that target from the console |
 | [`2026-12-11-mail-kit.md`](2026-12-11-mail-kit.md) | Phase 1 mail kit: one renderer for all 38 messages, no live sender changed |
+| [`2026-12-11-mail-kit-phase-2.md`](2026-12-11-mail-kit-phase-2.md) | Phase 2: lx-software internal notices, including the CI worker, send through the kit |

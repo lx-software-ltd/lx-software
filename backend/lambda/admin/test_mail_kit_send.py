@@ -148,6 +148,7 @@ class TestSend(unittest.TestCase):
         self.assertEqual(result.skipped, "")
         blob = json.dumps(notes)
         self.assertNotIn("patron@example.com", blob)
+        self.assertIn("patron@example.com", result.detail)
         self.assertIn("RuntimeError", blob)
         self.assertIn("lx.billing.invoice", blob)
 
