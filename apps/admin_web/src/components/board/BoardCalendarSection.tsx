@@ -211,6 +211,16 @@ export function BoardCalendarSection() {
           Cut to fit this week: {(data?.weekCut ?? []).join(", ")}
         </div>
       ) : null}
+      {(data?.overdueGiveDate ?? []).length > 0 ? (
+        <div className="alert alert-light border mb-0" role="status">
+          More than a week overdue, give a date: {(data?.overdueGiveDate ?? []).join(", ")}
+        </div>
+      ) : null}
+      {(data?.needsEstimate ?? []).length > 0 ? (
+        <div className="alert alert-light border mb-0" role="status">
+          Needs a minute estimate: {(data?.needsEstimate ?? []).join(", ")}
+        </div>
+      ) : null}
       <div className="admin-kpi-row">
         <AdminKpi label="Overdue" value={data?.counts.overdue ?? "—"} />
         <AdminKpi label="Today" value={data?.counts.today ?? "—"} />

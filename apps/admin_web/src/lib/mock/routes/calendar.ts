@@ -21,10 +21,15 @@ function listPayload(): CalendarList {
     counts[item.bucket] += 1;
     if (item.status === "done") counts.doneThisWeek += 1;
   }
+  const open = items.filter((item) => item.status === "open");
+  const overdueGiveDate = open.filter((item) => daysBefore(item.dueDate, today) > 7).map((item) => item.title);
+  const needsEstimate = open.filter((item) => !item.minutes).map((item) => item.title);
   return {
     today,
     items,
     counts,
+    overdueGiveDate,
+    needsEstimate,
     seed: { version: 1, pending: state.calendarSeedPending },
     options: {
       categories: CATEGORIES,
@@ -34,6 +39,13 @@ function listPayload(): CalendarList {
       limits: { maxItems: 500, maxTitle: 140, maxDetail: 2000, maxNote: 2000, maxSource: 200, maxMinutes: 600 },
     },
   };
+}
+
+function daysBefore(due: string, today: string): number {
+  const start = Date.parse(`${due}T00:00:00Z`);
+  const end = Date.parse(`${today}T00:00:00Z`);
+  if (Number.isNaN(start) || Number.isNaN(end)) return 0;
+  return Math.round((end - start) / 86_400_000);
 }
 
 function itemIdFrom(path: string): string {
@@ -48,6 +60,7 @@ export function handleCalendarList(ctx: MockCtx): Response | null {
 export function handleCalendarCreate(ctx: MockCtx): Response | null {
   if (ctx.method !== "POST" || ctx.path !== "/v1/admin/siutindei/board/calendar") return null;
   const body = parseBody(ctx.init);
+  if (!Number(body.minutes)) return json({ message: "minutes is required on a new activity" }, 400);
   const today = todayHkt();
   const item: CalendarItem = {
     itemId: `cal-${state.calendar.length + 1}`,

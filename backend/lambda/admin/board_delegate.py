@@ -195,6 +195,10 @@ def route(
         return board_calendar_http.handle(event, method, rest[1:], user_sub)
     if head == "meta" and len(rest) == 2 and rest[1] == "instagram" and method == "GET":
         return instagram(event)
+    if head == "asks":
+        import board_asks
+
+        return board_asks.handle(event, method, rest, user_sub)
     return None
 
 

@@ -20,6 +20,7 @@ def _body(**overrides: object) -> dict:
         "detail": "Approve the outreach batch.",
         "dueDate": "2026-12-10",
         "category": "approve",
+        "minutes": 30,
     }
     body.update(overrides)
     return body
@@ -37,6 +38,11 @@ class CalendarHttpTests(BoardTestCase):
         self.assertEqual(listed["counts"]["overdue"], 1)
         self.assertEqual(listed["items"][0]["itemId"], made["item"]["itemId"])
         self.assertIn("approve", listed["options"]["categories"])
+        refused, missing = self.call(
+            "/v1/admin/siutindei/board/calendar", "POST", {k: v for k, v in _body().items() if k != "minutes"}
+        )
+        self.assertEqual(refused, 400, msg=missing)
+        self.assertIn("minutes", missing["message"])
         self.assertGreater(listed["seed"]["pending"], 0)
 
     def test_rejects_unknown_fields_contact_details_and_a_bad_date(self) -> None:

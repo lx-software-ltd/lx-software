@@ -144,7 +144,7 @@ def create_from_veto(table: Any, hold: dict[str, Any], *, class_once: bool = Fal
         note=str(hold.get("vetoReason") or ""),
         preview=preview,
     )
-    return _write(
+    doc = _write(
         table,
         kind="veto",
         subject=str(hold.get("seatId") or hold.get("personaId") or ""),
@@ -153,6 +153,7 @@ def create_from_veto(table: Any, hold: dict[str, Any], *, class_once: bool = Fal
         instruction=instruction,
         source_ref=str(hold.get("holdId") or ""),
     )
+    return _proposed(table, doc)
 
 
 def create_from_rejection(table: Any, approval: dict[str, Any], *, subject: str, class_key: str) -> dict[str, Any]:
@@ -167,13 +168,22 @@ def create_from_rejection(table: Any, approval: dict[str, Any], *, subject: str,
         instruction=note if standing_rule(note) else "",
         source_ref=str(approval.get("approvalId") or ""),
     )
+    quoted = blocked_sentence(note)
     if not standing_rule(note):
-        doc["status"] = "noted"
-        doc["dismissed"] = True
-        doc["instruction"] = ""
+        doc["status"] = "proposed"
+        doc["dismissed"] = False
+        doc["guidance"] = True
+        doc["blockedSentence"] = ""
+        doc["instruction"] = note[:200]
+    elif quoted:
+        doc["status"] = "proposed"
+        doc["blockedSentence"] = quoted
+        doc["guidance"] = False
     else:
         doc["status"] = "proposed"
-        doc["blockedSentence"] = blocked_sentence(note)
+        doc["guidance"] = True
+        doc["blockedSentence"] = ""
+        doc["instruction"] = note[:200]
     doc["updatedAt"] = board_store.now_iso()
     board_store.put_lesson(table, doc)
     return doc
@@ -200,7 +210,7 @@ def create_from_correction(table: Any, call_id: str, note: str) -> dict[str, Any
             board_holds.record_ramp(table, settings, class_key, vetoed=True)
         except Exception as exc:
             _log_event("warning", tag="board_ramp_correction_failed", error=str(exc)[:200], classKey=class_key)
-    return _write(
+    doc = _write(
         table,
         kind="correction",
         subject=str(call.get("seatId") or call.get("personaId") or ""),
@@ -209,6 +219,7 @@ def create_from_correction(table: Any, call_id: str, note: str) -> dict[str, Any
         instruction=instruction,
         source_ref=str(call_id),
     )
+    return _proposed(table, doc)
 
 
 def create_from_return(table: Any, task: dict[str, Any]) -> dict[str, Any]:
@@ -226,7 +237,7 @@ def create_from_return(table: Any, task: dict[str, Any]) -> dict[str, Any]:
         note=notes,
         preview=str(task.get("brief") or "")[:1500],
     )
-    return _write(
+    doc = _write(
         table,
         kind="return",
         subject=str(task.get("assignee") or ""),
@@ -235,6 +246,7 @@ def create_from_return(table: Any, task: dict[str, Any]) -> dict[str, Any]:
         instruction=instruction,
         source_ref=str(task.get("taskId") or ""),
     )
+    return _proposed(table, doc)
 
 
 def confirm(table: Any, lesson_id: str, instruction: str | None = None) -> dict[str, Any]:
@@ -288,44 +300,82 @@ def blocked_sentence(note: str) -> str:
     import re
 
     found = re.findall(r"""["']([^"']{8,180})["']""", note or "")
-    if found:
-        return found[0]
-    text = " ".join(str(note or "").split())
-    if standing_rule(text) and 8 <= len(text) <= 180:
-        return text
-    return ""
+    return found[0] if found else ""
+
+
+def _phrase(text: str) -> str:
+    return " ".join(str(text or "").lower().split()).strip(" .,;:!?\"'")
 
 
 def _hits(sentence: str, blob: str) -> bool:
-    import re
-
-    left = " ".join(sentence.lower().split())
-    right = " ".join(blob.lower().split())
-    if not left:
-        return False
-    if left in right:
-        return True
-    words = [word for word in re.findall(r"[a-z0-9']+", left) if len(word) > 3]
-    return len(words) >= 2 and all(word in right for word in words)
+    left = _phrase(sentence)
+    right = _phrase(blob)
+    return bool(left) and left in right
 
 
-def breaks_rule(table: Any, subject: str, text: str) -> str | None:
+def note_rejection(table: Any, approval: dict[str, Any]) -> dict[str, Any]:
+    """One path for every founder rejection that carries a note. Expiry writes nothing."""
+    if str(approval.get("decidedBySub") or "").startswith("system:"):
+        return approval
+    note = str(approval.get("note") or "").strip()
+    if not note:
+        return approval
+    subject = str((approval.get("context") or {}).get("seatId") or approval.get("personaId") or "")
+    create_from_rejection(table, approval, subject=subject, class_key=str(approval.get("op") or "approval"))
+    return approval
+
+
+def breaks_rule(table: Any, subject: str, text: str, class_key: str = "") -> str | None:
     blob = str(text or "")
     if not blob.strip():
         return None
     for row in board_store.list_lessons(table, subject or None, limit=200):
-        if row.get("dismissed"):
+        if row.get("dismissed") or row.get("guidance"):
             continue
         if subject and str(row.get("subject") or "") not in ("", subject):
             continue
+        row_class = str(row.get("classKey") or "")
+        if class_key and row_class and row_class != class_key:
+            continue
         sentence = str(row.get("blockedSentence") or "").strip()
         if sentence and _hits(sentence, blob):
+            _record_block(table, sentence, blob, row_class)
             return f"This repeats a rejected sentence: {sentence}"
         if row.get("confirmed"):
             rule = str(row.get("instruction") or "").strip()
             if rule and _hits(rule, blob):
+                _record_block(table, rule, blob, row_class)
                 return f"This breaks a live rule: {rule}"
     return None
+
+
+def _proposed(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
+    if not doc or doc.get("dismissed"):
+        return doc
+    doc["status"] = "proposed"
+    doc["updatedAt"] = board_store.now_iso()
+    board_store.put_lesson(table, doc)
+    return doc
+
+
+def recent_blocks(table: Any) -> list[dict[str, Any]]:
+    hit = board_store.get_cache(table, "lesson-blocks")
+    payload = hit.get("payload") if isinstance(hit, dict) else None
+    items = payload.get("items") if isinstance(payload, dict) else None
+    return [row for row in items if isinstance(row, dict)] if isinstance(items, list) else []
+
+
+def _record_block(table: Any, sentence: str, proposal: str, class_key: str) -> None:
+    rows = recent_blocks(table)
+    rows.append(
+        {
+            "sentence": sentence[:180],
+            "proposal": " ".join(proposal.split())[:180],
+            "classKey": class_key,
+            "at": board_store.now_iso(),
+        }
+    )
+    board_store.put_cache(table, "lesson-blocks", {"items": rows[-40:]}, ttl_seconds=7 * 86400)
 
 
 def _plus(stamp: str, *, hours: int = 0, days: int = 0) -> str:

@@ -77,7 +77,7 @@ def apply(table: Any, actor: str) -> dict[str, Any]:
     for body in fresh:
         item_id = str(body["itemId"])
         try:
-            board_calendar.create_item(table, body, added_by="seed")
+            board_calendar.create_item(table, body, added_by="seed", require_minutes=False)
             added += 1
         except CalendarError as exc:
             if exc.status != 409 or "already in use" not in exc.message:

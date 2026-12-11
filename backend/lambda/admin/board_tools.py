@@ -124,6 +124,7 @@ MODEL_CALL_TIMEOUT_FLOOR_SECONDS = 15
 FINAL_CALL_TIMEOUT_FLOOR_SECONDS = 45
 OP_TIMEOUT_FLOOR_SECONDS = 2
 
+
 def completion_timeout(
     requested: int,
     left: float,
@@ -147,6 +148,7 @@ def completion_timeout(
     if allow_floor_overrun:
         return max(1, floor)
     return 0
+
 
 def build_registry() -> dict[str, ToolOp]:
     """Assemble the operation registry from per-family modules."""
@@ -195,6 +197,7 @@ def build_registry() -> dict[str, ToolOp]:
     for family in families:
         ops.extend(family.ops())
     return {op.name: op for op in ops}
+
 
 # ---------------------------------------------------------------------------
 # Levels
@@ -1011,7 +1014,7 @@ def create_approval(
 ) -> dict[str, Any]:
     import board_lessons
 
-    blocked = board_lessons.breaks_rule(ctx.table, str(ctx.persona_id or ""), f"{summary}\n{arguments}")
+    blocked = board_lessons.breaks_rule(ctx.table, ctx.lesson_subject(), f"{summary}\n{arguments}", op.name)
     if blocked:
         raise ToolPermissionError(blocked)
     pending = [a for a in board_store.list_approvals(ctx.table) if a.get("status") == "pending"]
@@ -1581,7 +1584,7 @@ def decide_approval(
     if not approve:
         board_store.put_approval(table, decided)
         _resume_waiting_staff(table, settings, decided)
-        return decided
+        return __import__("board_lessons").note_rejection(table, decided)
 
     if op is None:
         decided.update({"status": "failed", "errorMessage": "This operation no longer exists."})
