@@ -72,6 +72,7 @@ export interface AdminApiEnvInput {
   readonly boardLinkSigningSecretArn: string;
   readonly ga4PropertyIds: string;
   readonly gtmContainers: string;
+  readonly searchConsoleSite: string;
   readonly boardMailSendingEnabled: string;
   readonly adminWebOrigin: string;
 }
@@ -146,6 +147,7 @@ export function buildAdminEnv(input: AdminApiEnvInput): Record<string, string> {
     ["BOARD_LINK_SIGNING_SECRET_ARN", input.boardLinkSigningSecretArn],
     ["GA4_PROPERTY_IDS", input.ga4PropertyIds],
     ["GTM_CONTAINERS", input.gtmContainers],
+    ["SEARCH_CONSOLE_SITE", input.searchConsoleSite],
     ["BOARD_MAIL_SENDING_ENABLED", input.boardMailSendingEnabled],
     ["ADMIN_WEB_ORIGIN", input.adminWebOrigin],
   ]);

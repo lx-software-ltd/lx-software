@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -43,6 +44,17 @@ class ScoreboardTests(unittest.TestCase):
         text = board_scoreboard.render(rows)
         self.assertIn("Search clicks: needs D5.", text)
         self.assertIn("Pages indexed: needs D5.", text)
+
+    def test_a_cached_search_reading_uses_the_same_pace_rules(self) -> None:
+        rows = board_scoreboard.build(
+            {"searchClicks": 14, "indexedPages": None},
+            goals={},
+            weekday=3,
+        )
+        text = board_scoreboard.render(rows)
+        self.assertIn("Search clicks: 14. Target: none. Pace: no target.", text)
+        self.assertIn("Pages indexed: unread. Target: none. Pace: unread.", text)
+        self.assertNotIn("needs D5", text)
 
     def test_founder_minutes_are_a_cap(self) -> None:
         empty = board_scoreboard.render(
@@ -125,6 +137,17 @@ class StoredScoreboardTests(BoardTestCase):
         self.assertEqual(saved["goals"], {"sessions": 40, "completeness": 0.8})
         board_store.save_settings(self.table, saved)
         self.assertEqual(board_store.load_settings(self.table)["goals"]["sessions"], 40)
+
+    def test_a_configured_site_reads_clicks_from_the_search_cache(self) -> None:
+        os.environ["SEARCH_CONSOLE_SITE"] = "sc-domain:siutindei.com"
+        os.environ["GOOGLE_ANALYTICS_ACCESS_TOKEN"] = "ga-test-token"  # nosec B105
+        self.addCleanup(lambda: os.environ.pop("SEARCH_CONSOLE_SITE", None))
+        self.addCleanup(lambda: os.environ.pop("GOOGLE_ANALYTICS_ACCESS_TOKEN", None))
+        board_store.put_cache(self.table, "web:search", {"clicks": 14, "indexed": 40})
+        text = board_scoreboard.for_pack(self.table, board_store.load_settings(self.table))
+        self.assertIn("Search clicks: 14. Target: none. Pace: no target.", text)
+        self.assertIn("Pages indexed: 40. Target: none. Pace: no target.", text)
+        self.assertNotIn("needs D5", text)
 
     def test_a_sessions_cache_without_totals_is_unread(self) -> None:
         board_store.put_cache(

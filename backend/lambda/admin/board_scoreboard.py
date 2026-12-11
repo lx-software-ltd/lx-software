@@ -1,7 +1,8 @@
 """Target, actual and pace for the numbers the board can already read.
 
-Search clicks and indexed pages stay on the table as "needs D5". A metric
-with no stored target says so. A missing reading is unread, not zero.
+Search clicks and indexed pages stay "needs D5" until Search Console is
+configured. A cached reading then uses the same pace rules. A metric with
+no stored target says so. A missing reading is unread, not zero.
 Sessions are sessions: this table does not rename them as visitors.
 
 Founder minutes are a cap, not a quota. The first reading of a Hong Kong
@@ -46,7 +47,7 @@ def build(facts: dict[str, Any], *, goals: dict[str, Any], weekday: int) -> list
     """One row per metric. ``weekday`` is Monday 0, so pace can use the week so far."""
     rows: list[dict[str, Any]] = []
     for metric_id, label, weekly in _METRICS:
-        if metric_id in _NEEDS_TOOL:
+        if metric_id in _NEEDS_TOOL and metric_id not in facts:
             rows.append(
                 {
                     "id": metric_id,
@@ -182,7 +183,18 @@ def _facts(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     minutes = _call(lambda: _founder_minutes(table))
     if minutes is not None:
         facts["founderMinutes"] = minutes
+    search = _call(lambda: _search(table))
+    if search is not None:
+        facts["searchClicks"], facts["indexedPages"] = search
     return facts
+
+
+def _search(table: Any) -> tuple[Any, Any] | None:
+    import board_search
+
+    if not board_search.configured():
+        return None
+    return board_search.cached_totals(table)
 
 
 def _sessions(table: Any) -> int | None:

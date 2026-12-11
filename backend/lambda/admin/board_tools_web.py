@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import board_search
 import board_web
 from board_tools_core import (
     ToolOp,
@@ -55,5 +56,17 @@ def ops() -> list[ToolOp]:
             ),
             run=board_web.op_gtm_status,
             summarize=_summ("Read GTM status"),
+        ),
+        ToolOp(
+            name="web_search",
+            tool_id="web",
+            kind="read",
+            description=(
+                "Search Console clicks, impressions and indexed pages for the configured site "
+                "(cached hourly). Last 7 days ending yesterday. Read-only. Zero clicks is a connected result."
+            ),
+            parameters=_obj({}),
+            run=board_search.op_search,
+            summarize=_summ("Read Search Console"),
         ),
     ]

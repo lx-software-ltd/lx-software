@@ -1192,6 +1192,14 @@ describe("Siu Tin Dei parameter naming", () => {
     );
     expect(lxsoftwareKeys).toContain("lxsoftware:SiutindeiBoardStaffEnabled");
     expect(file["lxsoftware:SiutindeiBoardStaffEnabled"]).toBe("true");
+    expect(file["lxsoftware:SiutindeiBoardSearchConsoleSite"]).toBe("sc-domain:siutindei.com");
+    expect(parameters.SiutindeiBoardSearchConsoleSite).toMatchObject({ Default: "" });
+    const adminFn = Object.entries(resourcesOfType("AWS::Lambda::Function")).find(([id]) =>
+      id.startsWith("AdminApiFn"),
+    );
+    expect(adminFn?.[1].Properties?.Environment?.Variables?.SEARCH_CONSOLE_SITE).toEqual({
+      Ref: "SiutindeiBoardSearchConsoleSite",
+    });
     expect(lxsoftwareKeys).toContain("lxsoftware:PublicApiWritesEnabled");
     expect(file["lxsoftware:PublicApiWritesEnabled"]).toBe("true");
     expect(file["lxsoftware:LxSoftwareLinkedinEnabled"]).toBe("true");
