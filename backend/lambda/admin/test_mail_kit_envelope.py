@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from datetime import datetime, timezone
 from email import message_from_bytes
 
@@ -84,6 +85,11 @@ class TestHeaders(unittest.TestCase):
             self.assertEqual(parsed["Auto-Submitted"], "auto-generated")  # type: ignore[index]
             self.assertIsNone(parsed["List-Unsubscribe"])  # type: ignore[index]
 
+    def test_mail_from_the_board_mailbox_has_no_reply_to(self) -> None:
+        parsed = _parsed(Template.LETTER, from_address="board@siutindei.com", from_name="Siu Tin Dei Board")
+        self.assertIsNone(parsed["Reply-To"])  # type: ignore[index]
+        self.assertIsNone(parsed["Auto-Submitted"])  # type: ignore[index]
+
     def test_a_letter_is_not_automatic_and_replies_to_the_sender(self) -> None:
         parsed = _parsed(Template.LETTER)
         self.assertIsNone(parsed["Auto-Submitted"])  # type: ignore[index]
@@ -129,6 +135,16 @@ class TestHeaders(unittest.TestCase):
         self.assertEqual(parsed["In-Reply-To"], "<earlier@example.com>")  # type: ignore[index]
         self.assertIn("<earlier@example.com>", parsed["References"])  # type: ignore[index]
         self.assertEqual(parsed["X-Siutindei-Board"], "coo")  # type: ignore[index]
+        with self.assertRaises(MailKitError):
+            build_mail(_message(Template.LETTER, brand="findingalpha"), _delivery(board_seat="coo"))
+
+    def test_a_unicode_line_break_cannot_add_a_header(self) -> None:
+        base = _message(Template.LETTER)
+        message = replace(base, subject=base.subject + "\u2028Bcc: victim@example.com")
+        built = build_mail(message, _delivery())
+        parsed = message_from_bytes(mime_bytes(built))
+        self.assertNotIn("\u2028", built.subject)
+        self.assertIsNone(parsed["Bcc"])  # type: ignore[index]
 
     def test_a_display_name_cannot_add_a_header(self) -> None:
         parsed = _parsed(Template.LETTER, from_name="Siu Tin Dei\r\nBcc: victim@example.com")

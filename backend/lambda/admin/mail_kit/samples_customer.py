@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from mail_kit.model import Action, Facts, Greeting, Headline, Paragraph, Template
+from mail_kit.model import Action, Facts, Greeting, Headline, Paragraph, Reason, SignOff, Template
 from mail_kit.samples_common import SENT, Sample, customer
 from mail_kit.subjects import customer_subject, internal_subject
 
@@ -70,7 +70,7 @@ def customer_samples() -> list[Sample]:
             subject="Your Siu Tin Dei sign-in link",
             sender="no-reply@siutindei.com",
             name="Siu Tin Dei",
-            reply_to="support@siutindei.com",
+            reply_to=_HELLO,
             why="because you asked to sign in",
             blocks=(
                 Headline("Your sign-in link"),
@@ -258,8 +258,12 @@ def _outreach() -> Sample:
         sender="partnerships@partners.siutindei.com",
         name="Siu Tin Dei Partnerships",
         reply_to=_HELLO,
-        why="because Northwind Tutors looks after children in Hong Kong and is not listed yet",
+        why=Reason(
+            en="because Northwind Tutors looks after children in Hong Kong and is not listed yet",
+            zh_hk="因為 Northwind Tutors 照顧香港的兒童，而且尚未列出",
+        ),
         automatic=True,
+        html=False,
         unsubscribe_url="https://example.com/unsub/prospect",
         blocks=(
             Greeting("Hello,"),
@@ -268,6 +272,7 @@ def _outreach() -> Sample:
                 "I can add Northwind Tutors with the details already on your site.\n\n"
                 "小天地是香港兒童活動的免費目錄。我可以用貴機構網站上已有的資料，免費加上 Northwind Tutors。"
             ),
+            SignOff("The Siu Tin Dei team\n小天地團隊"),
         ),
     )
 
@@ -310,7 +315,7 @@ def _decisions() -> list[Sample]:
                 reference=ticket,
                 sender="no-reply@siutindei.com",
                 name="Siu Tin Dei",
-                reply_to="support@siutindei.com",
+                reply_to=_HELLO,
                 why="because you sent us a ticket",
                 blocks=(
                     Headline(f"{subject} ({ticket})"),

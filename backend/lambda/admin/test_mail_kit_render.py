@@ -64,7 +64,12 @@ class TestSubjects(unittest.TestCase):
         subject = internal_subject("LX Software", "CI", "lint failed\r\nBcc: victim@example.com")
         self.assertNotIn("\n", subject)
         self.assertNotIn("\r", subject)
+        self.assertNotIn("\u2028", internal_subject("LX Software", "CI", "lint failed\u2028again"))
         self.assertIn("Bcc: victim@example.com", subject)
+
+    def test_internal_subject_rejects_square_brackets(self) -> None:
+        with self.assertRaises(MailKitError):
+            internal_subject("LX Software", "CI", "lint [failed]")
 
     def test_customer_shape(self) -> None:
         self.assertEqual(
@@ -226,6 +231,36 @@ class TestEscaping(unittest.TestCase):
         self.assertIn("寄出這封信", built.html or "")
         self.assertNotIn("Siu Tin Dei", built.html or "")
         self.assertNotIn("sent this", built.html or "")
+
+    def test_the_english_reason_has_a_fixed_shape(self) -> None:
+        message = Message(
+            catalogue_id="lx.billing.invoice",
+            template=Template.TRANSACTIONAL,
+            brand="siutindei",
+            subject=customer_subject("Invoice INV-1"),
+            why="you asked",
+            sent_at=SENT,
+            blocks=(Headline("Invoice"), Paragraph("The total is ready.")),
+        )
+        with self.assertRaises(MailKitError):
+            build_mail(message, _delivery())
+
+    def test_an_unsubscribe_link_is_a_real_link(self) -> None:
+        built = build_mail(
+            Message(
+                catalogue_id="lx.newsletter.issue",
+                template=Template.NEWSLETTER,
+                brand="siutindei",
+                subject=customer_subject("Parents update"),
+                why="because you confirmed this list",
+                sent_at=SENT,
+                blocks=(Paragraph("This week."),),
+            ),
+            _delivery(from_address="news@siutindei.com", unsubscribe_url="https://example.com/unsub/token"),
+        )
+        html = built.html or ""
+        self.assertIn('<a href="https://example.com/unsub/token">https://example.com/unsub/token</a>', html)
+        self.assertIn(f"background:{BRANDS['siutindei'].header};color:{BRANDS['siutindei'].header_text}", html)
 
 
 class TestContrast(unittest.TestCase):

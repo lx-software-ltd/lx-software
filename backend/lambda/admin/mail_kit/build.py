@@ -61,7 +61,7 @@ def mime_bytes(built: BuiltMail, *, subject: str | None = None, to: tuple[str, .
         msg["In-Reply-To"] = built.delivery.in_reply_to
     if built.delivery.references:
         msg["References"] = " ".join(built.delivery.references)
-    if built.delivery.board_seat and built.message.template is Template.LETTER:
+    if built.delivery.board_seat and built.message.brand == "siutindei" and built.message.template is Template.LETTER:
         msg["X-Siutindei-Board"] = single_line(built.delivery.board_seat)[:80]
     msg.set_content(built.text)
     if built.html:
@@ -70,13 +70,13 @@ def mime_bytes(built: BuiltMail, *, subject: str | None = None, to: tuple[str, .
 
 
 def _delivery_rules(message: Message, delivery: Delivery) -> tuple[str | None, bool, bool]:
-    _address(delivery.from_address, "From")
+    check_address(delivery.from_address, "From")
     if not single_line(delivery.from_name):
         raise MailKitError("The display name is empty.")
     if not delivery.to:
         raise MailKitError("A message needs a recipient.")
     for address in delivery.to:
-        _address(address, "To")
+        check_address(address, "To")
     environment = single_line(delivery.environment)
     if not environment or ";" in environment:
         raise MailKitError("The environment is missing or contains a semicolon.")
@@ -85,12 +85,14 @@ def _delivery_rules(message: Message, delivery: Delivery) -> tuple[str | None, b
             raise MailKitError("Only a letter or a newsletter carries an unsubscribe link.")
         check_action_url(delivery.unsubscribe_url)
     if delivery.reply_to:
-        _address(delivery.reply_to, "Reply-To")
+        check_address(delivery.reply_to, "Reply-To")
     if message.template not in CUSTOMER and delivery.reply_to:
         raise MailKitError("Internal mail has no Reply-To.")
     reply_to = delivery.reply_to
     if message.template is Template.LETTER and reply_to is None:
-        reply_to = delivery.from_address
+        local = delivery.from_address.split("@", 1)[0]
+        if local.lower() != "board":
+            reply_to = delivery.from_address
     if message.template in CUSTOMER and message.template is not Template.LETTER and not reply_to:
         raise MailKitError("Customer mail needs a Reply-To a person reads.")
     if delivery.automatic is False and message.template is not Template.LETTER:
@@ -103,6 +105,8 @@ def _delivery_rules(message: Message, delivery: Delivery) -> tuple[str | None, b
         raise MailKitError("Only a letter can omit the HTML part.")
     if delivery.board_seat and message.template is not Template.LETTER:
         raise MailKitError("Only a letter carries the board seat.")
+    if delivery.board_seat and message.brand != "siutindei":
+        raise MailKitError("Only a Siu Tin Dei letter carries the board seat.")
     _msgid(delivery.in_reply_to, "In-Reply-To")
     for reference in delivery.references:
         _msgid(reference, "References")
@@ -117,7 +121,7 @@ def _message_id(delivery: Delivery, from_address: str) -> str:
     return make_msgid(domain=domain)
 
 
-def _address(value: str, label: str) -> str:
+def check_address(value: str, label: str) -> str:
     cleaned = single_line(value)
     if not _ADDRESS.fullmatch(cleaned):
         raise MailKitError(f"{label} is not an email address.")

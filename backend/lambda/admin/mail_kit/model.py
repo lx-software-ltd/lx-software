@@ -89,6 +89,20 @@ Block = Headline | Greeting | Paragraph | Facts | Section | Quote | Code | Actio
 
 
 @dataclass(frozen=True)
+class Reason:
+    """Footer clauses, one per locale that the message actually uses.
+
+    English starts with ``because`` and has no full stop. Chinese is the
+    clause between the comma and the full stop. A bilingual letter fills
+    more than one.
+    """
+
+    en: str = ""
+    zh_hk: str = ""
+    zh_cn: str = ""
+
+
+@dataclass(frozen=True)
 class Message:
     catalogue_id: str
     template: Template
@@ -98,7 +112,7 @@ class Message:
     locale: str = "en"
     severity: Severity | None = None
     area: str = ""
-    why: str = ""
+    why: str | Reason = ""
     job_id: str = ""
     sent_at: datetime | None = None
 

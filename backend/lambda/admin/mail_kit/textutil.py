@@ -7,7 +7,9 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-_BREAKS = re.compile(r"[\r\n]+")
+# Every Unicode line break, not only CR and LF. U+2028 still makes the mail
+# library raise, and that raise used to escape the send error handler.
+_BREAKS = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]+")
 _HKT = ZoneInfo("Asia/Hong_Kong")
 
 

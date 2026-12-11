@@ -112,16 +112,23 @@ class TestSamples(unittest.TestCase):
             else:
                 self.assertTrue(built.subject.startswith("["))
             self.assertLessEqual(len(built.subject), 120)
+            self.assertNotIn("support@", parsed["Reply-To"] or "")
+            if sample.message.catalogue_id == "lx.board.reply":
+                self.assertIsNone(parsed["Reply-To"])
+            if sample.message.catalogue_id == "lx.outreach.sequence":
+                self.assertEqual(parsed.get_content_type(), "text/plain")
+                self.assertIn("小天地團隊", built.text)
+                self.assertIn("小天地寄出這封信", built.text)
 
     def test_nothing_outside_the_kit_imports_it(self) -> None:
         root = Path(__file__).resolve().parent
         offenders: list[str] = []
-        for path in root.glob("*.py"):
-            if path.name.startswith("test_") or path.name.startswith("mail_kit"):
+        for path in root.rglob("*.py"):
+            if "mail_kit" in path.parts or path.name.startswith("test_"):
                 continue
             text = path.read_text(encoding="utf-8")
             if "mail_kit" in text:
-                offenders.append(path.name)
+                offenders.append(str(path.relative_to(root)))
         self.assertEqual(offenders, [])
 
     def _match(self, name: str, actual: str, update: bool) -> None:

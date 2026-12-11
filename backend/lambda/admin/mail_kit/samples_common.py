@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from mail_kit.model import Block, Delivery, Message, Template
+from mail_kit.model import Block, Delivery, Message, Reason, Severity, Template
 from mail_kit.subjects import customer_subject, internal_subject
 
 SENT = datetime(2026, 12, 11, 0, 43, tzinfo=timezone.utc)
@@ -31,14 +31,10 @@ def notice(
     name: str,
     blocks: tuple[Block, ...],
     reference: str = "",
-    severity: object,
+    severity: Severity,
     job_id: str,
     recipient: str = "owner@example.com",
 ) -> Sample:
-    from mail_kit.model import Severity
-
-    if not isinstance(severity, Severity):
-        raise TypeError(severity)
     return Sample(
         title=title,
         message=Message(
@@ -65,7 +61,7 @@ def customer(
     subject: str,
     sender: str,
     name: str,
-    why: str,
+    why: str | Reason,
     blocks: tuple[Block, ...],
     recipient: str = "patron@example.com",
     reply_to: str | None = None,
@@ -77,6 +73,7 @@ def customer(
     in_reply_to: str | None = None,
     references: tuple[str, ...] = (),
     board_seat: str | None = None,
+    html: bool | None = None,
 ) -> Sample:
     return Sample(
         title=title,
@@ -102,6 +99,7 @@ def customer(
             in_reply_to=in_reply_to,
             references=references,
             board_seat=board_seat,
+            html=html,
         ),
     )
 
@@ -118,6 +116,7 @@ def _delivery(
     in_reply_to: str | None = None,
     references: tuple[str, ...] = (),
     board_seat: str | None = None,
+    html: bool | None = None,
 ) -> Delivery:
     return Delivery(
         from_address=sender,
@@ -131,4 +130,5 @@ def _delivery(
         in_reply_to=in_reply_to,
         references=references,
         board_seat=board_seat,
+        html=html,
     )

@@ -25,10 +25,11 @@ html.lx-dark .lx-page { background:#121212 !important; }
 html.lx-dark .lx-card { background:#1c1c1c !important; }
 html.lx-dark .lx-text, html.lx-dark .lx-text p, html.lx-dark .lx-text li,
 html.lx-dark .lx-text h1, html.lx-dark .lx-text td { color:#f3f3f3 !important; }
-html.lx-dark .lx-muted, html.lx-dark .lx-muted p { color:#d0d0d0 !important; }
+html.lx-dark .lx-muted, html.lx-dark .lx-muted p, html.lx-dark .lx-muted a { color:#d0d0d0 !important; }
 html.lx-dark .lx-quote { background:#2a2a2a !important; color:#f3f3f3 !important; border-left-color:#888888 !important; }
 html.lx-dark .lx-button { outline:1px solid #f3f3f3; }
 @media (prefers-color-scheme: dark) {
+  .lx-muted a { color:#d0d0d0 !important; }
   .lx-button { outline:1px solid #f3f3f3; }
 }
 </style>"""
@@ -76,7 +77,7 @@ def render_html(pieces: tuple[Piece, ...], brand: Brand, locale: str) -> str:
 
 def _row(piece: Piece, brand: Brand) -> str:
     if piece.kind == "brand":
-        return _band(brand.header, 18, piece.text, pad="20px 28px")
+        return _band(brand.header, 18, piece.text, pad="20px 28px", colour=brand.header_text)
     if piece.kind == "severity":
         colour = SEVERITY_COLOUR[Severity(piece.label)]
         return _band(colour, 13, piece.text, pad="10px 28px")
@@ -112,17 +113,19 @@ def _row(piece: Piece, brand: Brand) -> str:
         )
         return _pad(button)
     if piece.kind == "footer":
-        return (
-            '<tr><td class="lx-muted" style="padding:8px 28px 24px;color:#4a4a4a;font-size:12px;">'
-            f"{esc_text(piece.text)}</td></tr>"
-        )
+        body = esc_text(piece.text)
+        if piece.url:
+            escaped = esc(piece.url)
+            link = f'<a href="{escaped}">{escaped}</a>'
+            body = body.replace(escaped, link)
+        return f'<tr><td class="lx-muted" style="padding:8px 28px 24px;color:#4a4a4a;font-size:12px;">{body}</td></tr>'
     return ""
 
 
-def _band(colour: str, size: int, text: str, *, pad: str) -> str:
+def _band(background: str, size: int, text: str, *, pad: str, colour: str = "#ffffff") -> str:
     return (
-        f'<tr><td style="padding:{pad};background:{colour};color:#ffffff;font-size:{size}px;font-weight:700;">'
-        f"{esc_text(text)}</td></tr>"
+        f'<tr><td style="padding:{pad};background:{background};color:{colour};'
+        f'font-size:{size}px;font-weight:700;">{esc_text(text)}</td></tr>'
     )
 
 

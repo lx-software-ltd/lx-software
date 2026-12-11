@@ -15,9 +15,9 @@ def internal_subject(product: str, area: str, happened: str, reference: str = ""
     """``[Product] Area: what happened (reference)``."""
     if product not in PRODUCTS:
         raise MailKitError(f"The internal bracket must be the full product name, not {product!r}.")
-    area = single_line(area)
-    happened = single_line(happened)
-    reference = single_line(reference)
+    area = _plain(area, "area")
+    happened = _plain(happened, "sentence")
+    reference = _plain(reference, "reference")
     if not area or not happened or ":" in area:
         raise MailKitError("An internal subject needs an area and a sentence.")
     text = f"[{product}] {area}: {happened}"
@@ -50,6 +50,13 @@ def check_subject(text: str, *, internal: bool) -> str:
         return text
     _reject_customer(text)
     return text
+
+
+def _plain(value: str, label: str) -> str:
+    value = single_line(value)
+    if "[" in value or "]" in value:
+        raise MailKitError(f"The {label} has no square brackets.")
+    return value
 
 
 def _reject_customer(text: str) -> None:

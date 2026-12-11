@@ -20,6 +20,7 @@ from mail_kit.model import (
     Message,
     Paragraph,
     Quote,
+    Reason,
     Section,
     SignOff,
     Template,
@@ -28,6 +29,8 @@ from mail_kit.textutil import format_hkt, single_line
 
 _HTTPS = re.compile(r"^https://[^\s<>]+$")
 _ID = re.compile(r"^[a-z0-9]+(?:\.[a-z0-9-]+)+$")
+_CJK = re.compile(r"[\u3400-\u9fff]")
+_LOCALES = ("en", "zh-HK", "zh-CN")
 
 _ALLOWED: dict[Template, frozenset[type[Block]]] = {
     Template.NOTICE: frozenset({Headline, Paragraph, Facts, Section, Quote, Action}),
@@ -67,7 +70,7 @@ def layout(message: Message, delivery: Delivery, brand: Brand) -> tuple[Piece, .
             pieces.append(_piece(block))
     if message.template in _SIGN_OFF and not grouped.get(SignOff):
         pieces.append(Piece("signoff", text=brand.sign_off(message.locale)))
-    pieces.append(Piece("footer", text=_footer(message, delivery, brand)))
+    pieces.append(Piece("footer", text=_footer(message, delivery, brand), url=delivery.unsubscribe_url or ""))
     return tuple(pieces)
 
 
@@ -139,22 +142,69 @@ def _footer(message: Message, delivery: Delivery, brand: Brand) -> str:
             lines.append(message.job_id)
         lines.append(format_hkt(when))
         return "\n".join(lines)
-    if not message.why.strip():
-        raise MailKitError("Customer mail says why the reader got it.")
     if not brand.support:
         raise MailKitError(f"{brand.key} has no mailbox a person reads.")
-    name = brand.name(message.locale)
-    why = message.why.strip()
+    blocks = [_customer_footer(locale, clause, brand, delivery.unsubscribe_url) for locale, clause in _clauses(message)]
+    return "\n\n".join(blocks)
+
+
+def _clauses(message: Message) -> tuple[tuple[str, str], ...]:
+    reason = _reason(message)
+    mapping = {"en": reason.en, "zh-HK": reason.zh_hk, "zh-CN": reason.zh_cn}
+    if message.locale not in mapping:
+        raise MailKitError(f"Unknown locale {message.locale!r}.")
+    primary = mapping[message.locale].strip()
+    if not primary:
+        raise MailKitError("Customer mail says why the reader got it.")
+    ordered = [(message.locale, primary)]
+    for locale in _LOCALES:
+        if locale == message.locale:
+            continue
+        extra = mapping[locale].strip()
+        if extra:
+            ordered.append((locale, extra))
+    for locale, clause in ordered:
+        _check_clause(locale, clause)
+    return tuple(ordered)
+
+
+def _reason(message: Message) -> Reason:
+    why = message.why
+    if isinstance(why, Reason):
+        return why
+    text = why.strip()
+    if message.locale == "zh-HK":
+        return Reason(zh_hk=text)
     if message.locale == "zh-CN":
-        lines = [f"{name}发出这封信，{why}。", f"如有问题：{brand.support}"]
-        if delivery.unsubscribe_url:
-            lines.append(f"取消订阅：{delivery.unsubscribe_url}")
-    elif message.locale == "zh-HK":
-        lines = [f"{name}寄出這封信，{why}。", f"如有問題：{brand.support}"]
-        if delivery.unsubscribe_url:
-            lines.append(f"取消訂閱：{delivery.unsubscribe_url}")
+        return Reason(zh_cn=text)
+    return Reason(en=text)
+
+
+def _check_clause(locale: str, text: str) -> None:
+    if not text or "\n" in text:
+        raise MailKitError("The reason is one line.")
+    if locale == "en":
+        if not text.startswith("because ") or text.endswith((".", "!", "?")):
+            raise MailKitError("The English reason starts with 'because' and has no full stop.")
+        return
+    if text.startswith("because") or text.endswith((".", "。", "!", "！")):
+        raise MailKitError("The Chinese reason is a clause, with no full stop.")
+    if not _CJK.search(text):
+        raise MailKitError("The Chinese reason is in Chinese.")
+
+
+def _customer_footer(locale: str, clause: str, brand: Brand, unsubscribe_url: str | None) -> str:
+    name = brand.name(locale)
+    if locale == "zh-CN":
+        lines = [f"{name}发出这封信，{clause}。", f"如有问题：{brand.support}"]
+        if unsubscribe_url:
+            lines.append(f"取消订阅：{unsubscribe_url}")
+    elif locale == "zh-HK":
+        lines = [f"{name}寄出這封信，{clause}。", f"如有問題：{brand.support}"]
+        if unsubscribe_url:
+            lines.append(f"取消訂閱：{unsubscribe_url}")
     else:
-        lines = [f"{name} sent this {why}.", f"Questions: {brand.support}"]
-        if delivery.unsubscribe_url:
-            lines.append(f"Unsubscribe: {delivery.unsubscribe_url}")
+        lines = [f"{name} sent this {clause}.", f"Questions: {brand.support}"]
+        if unsubscribe_url:
+            lines.append(f"Unsubscribe: {unsubscribe_url}")
     return "\n".join(lines)
