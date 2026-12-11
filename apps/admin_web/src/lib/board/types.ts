@@ -1189,6 +1189,7 @@ export type BoardProgressSnapshot = {
 
 export type BoardReviewSnapshot = {
   readonly date: string;
+  readonly scoreboard?: string;
   readonly compiledAt?: string;
   readonly narrative?: string;
   readonly headlineTemplate?: string;

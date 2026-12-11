@@ -61,6 +61,7 @@ def freeze(pack: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
     sheet["toolsCapHkd"] = cap
     sheet["usdToHkd"] = rate
     sheet["signals"] = signals(pack, settings)
+    sheet["scoreboard"] = str(pack.get("scoreboard") or "")
     sheet["text"] = render(sheet)
     return sheet
 

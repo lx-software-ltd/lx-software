@@ -14,6 +14,7 @@ export type ReviewAsk = {
 
 export type ReviewFront = {
   readonly date: string;
+  readonly scoreboard?: string;
   readonly openAsks?: readonly ReviewAsk[];
   readonly actionDrops?: readonly { readonly title?: string }[];
   readonly lessonBlocks?: readonly { readonly sentence?: string; readonly proposal?: string }[];
@@ -27,10 +28,23 @@ export function BoardAsksPanel({ review }: { readonly review: ReviewFront }) {
   const drops = review.actionDrops ?? [];
   const blocks = review.lessonBlocks ?? [];
   const duties = Object.entries(review.dutyYield ?? {});
-  if (asks.length === 0 && drops.length === 0 && blocks.length === 0 && duties.length === 0) return null;
+  const scoreboard = (review.scoreboard ?? "").trim();
+  if (asks.length === 0 && drops.length === 0 && blocks.length === 0 && duties.length === 0 && scoreboard === "") {
+    return null;
+  }
   return (
-    <section className="card" aria-labelledby="board-asks-heading">
+    <section className="card" aria-label="Daily review">
       <div className="card-body">
+        {scoreboard ? (
+          <>
+            <h2 id="board-scoreboard-heading" className="h6">Scoreboard</h2>
+            <ul className="small mb-3">
+              {scoreboard.split("\n").filter((line) => line.trim()).map((line, index) => (
+                <li key={`${index}:${line}`}>{line}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         <h2 id="board-asks-heading" className="h6">Asks waiting on you</h2>
         {asks.length === 0 ? <p className="small text-muted mb-2">No open asks.</p> : null}
         <ul className="list-unstyled mb-0">
