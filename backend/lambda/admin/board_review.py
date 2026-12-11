@@ -611,6 +611,7 @@ def _promotion_lines(review: dict[str, Any]) -> list[str]:
 
 
 def digest_section_lines(review: dict[str, Any]) -> list[tuple[str, str, list[str]]]:
+    """(section id, title, body lines) — same data the Daily review page shows."""
     holds = [_hold_line(row) for row in _as_list(review.get("holdsDue"))[:DIGEST_LIST_LIMIT] if isinstance(row, dict)]
     holds.extend(board_review_expiry.lines(_as_list(review.get("expiringApprovals"))))
     escalations = [

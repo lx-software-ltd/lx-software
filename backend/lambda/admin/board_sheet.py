@@ -12,13 +12,6 @@ from typing import Any
 
 SHEET_CAP = 12_000
 
-_UNKNOWN = (
-    ("priorSessions", "sessions and conversions for the 7 days before"),
-    ("conversions", "conversions for the last 7 days"),
-    ("outreach", "outreach sent and replied"),
-    ("contentReach", "content published and its reach"),
-)
-
 
 def _map(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
@@ -49,19 +42,16 @@ def _hours_since(stamp: Any) -> str:
 
 
 def unknowns(sheet: dict[str, Any]) -> list[str]:
-    """Facts this pack cannot hold. Each one becomes a fact ask."""
-    missing: list[str] = []
-    web = _map(sheet.get("web"))
-    meta = _map(sheet.get("meta"))
-    if "priorSessions" not in web and "conversions" not in web:
-        missing.append(_UNKNOWN[0][1])
-    elif "conversions" not in web:
-        missing.append(_UNKNOWN[1][1])
-    if "outreach" not in sheet:
-        missing.append(_UNKNOWN[2][1])
-    if not meta.get("reach") and "published" not in meta:
-        missing.append(_UNKNOWN[3][1])
-    return missing
+    """Facts recorded as unknown. Missing metrics are left out, not asked."""
+    raw = sheet.get("unknowns")
+    if not isinstance(raw, list):
+        return []
+    missing = []
+    for item in raw:
+        text = str(item).strip()
+        if text and not text.startswith("---"):
+            missing.append(text[:300])
+    return missing[:6]
 
 
 def evidence_line(action: dict[str, Any]) -> str:
@@ -69,9 +59,10 @@ def evidence_line(action: dict[str, Any]) -> str:
     owner = str(action.get("assignee") or action.get("persona") or "founder")
     changed = str(action.get("statusChangedAt") or action.get("updatedAt") or "unknown")
     done = str(action.get("note") or "").strip() or "nothing recorded"
-    carried = action.get("carried")
-    if carried in (None, ""):
-        carried = len(action.get("reaffirmedByMeetingIds") or [])
+    try:
+        carried = int(action.get("carriedUnchanged") or 0)
+    except (TypeError, ValueError):
+        carried = 0
     suffix = f" Carried {carried} meetings." if carried else ""
     return f"Evidence: {title} — owner {owner}, last state change {changed}, last done {done}.{suffix}"
 
@@ -131,9 +122,13 @@ def render(sheet: dict[str, Any]) -> str:
     if kept:
         lines.append("Founder kept this week: " + "; ".join(kept[:8]) + ".")
     elif calendar.get("text"):
-        first = str(calendar.get("text")).strip().splitlines()
-        if first:
-            lines.append("Founder calendar: " + first[0][:200])
+        body = [
+            line.strip()
+            for line in str(calendar.get("text")).splitlines()
+            if line.strip() and not line.strip().startswith("---")
+        ]
+        if body:
+            lines.append("Founder calendar: " + body[0][:200])
     mail = _map(sheet.get("mail"))
     if mail.get("unreadCount") is not None or mail.get("threadCount") is not None:
         lines.append(f"Mail threads waiting: {mail.get('unreadCount', 0)} unread of {mail.get('threadCount', 0)}.")

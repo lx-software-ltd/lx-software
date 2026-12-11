@@ -65,8 +65,10 @@ def build_context_pack(
     brief = board_store.load_brief(table)
     notes, system_updates = _split_updates(board_store.list_updates(table, limit=MAX_UPDATE_SCAN))
     actions = board_store.list_actions(table)
+    import board_stuck
+
     open_actions = sorted(
-        (a for a in actions if a.get("status") == "open"),
+        board_stuck.offered(actions),
         key=lambda a: (_priority_rank(a.get("priority")), str(a.get("createdAt") or "")),
     )[:MAX_OPEN_ACTIONS]
     closed_actions = sorted(

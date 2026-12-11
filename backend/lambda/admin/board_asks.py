@@ -13,6 +13,8 @@ import board_store
 from http_common import _audit, _json_response, _parse_json_body
 
 _FOUNDER = frozenset({"founder", "owner", "none", ""})
+_YES = frozenset({"yes", "y", "go ahead"})
+_NO = frozenset({"no", "n", "hold"})
 
 
 def raise_facts(table: Any, missing: list[str]) -> None:
@@ -21,8 +23,8 @@ def raise_facts(table: Any, missing: list[str]) -> None:
 
     rows = []
     for text in missing:
-        assumption = "the last figure the board has still holds"
-        ask = f"What is the figure for {text}?"
+        assumption = "the board does not have this, and does not assume a figure"
+        ask = text if text.endswith("?") else text
         rows.append(
             {
                 "ask": ask,
@@ -74,17 +76,26 @@ def answer(table: Any, ask_id: str, text: str) -> dict[str, Any] | None:
     for row in rows:
         if str(row.get("id") or "") != ask_id:
             continue
-        if row.get("applied") or str(row.get("status") or "open") != "open":
-            return row
+        if str(row.get("status") or "") == "answered":
+            return {**row, "duplicate": True}
+        word = text.strip().lower()
         row["answer"] = text[:1000]
         row["answeredAt"] = board_store.now_iso()
         row["status"] = "answered"
-        row["applied"] = "answered"
+        if word in _YES:
+            release(table, row)
+            row["applied"] = "went ahead"
+        elif word in _NO:
+            hold_action(table, row)
+            row["applied"] = "held"
+        else:
+            row["applied"] = "answered"
         found = row
         break
     if found is None:
         return None
     board_founder._save_asks(table, rows)  # noqa: SLF001
+    _clear_review(table, ask_id)
     return found
 
 
@@ -109,6 +120,8 @@ def handle(event: dict[str, Any], method: str, rest: list[str], user_sub: str | 
         saved = answer(table, rest[1], raw.strip())
         if saved is None:
             return _json_response(404, {"message": "Ask not found"})
+        if saved.get("duplicate"):
+            return _json_response(409, {"message": "This ask is already answered"})
         _audit(user_sub, "BOARD_ASK_ANSWER", rest[1], event)
         return _json_response(200, {"ask": saved})
     return _json_response(404, {"message": "Not found"})
@@ -133,3 +146,19 @@ def _create_task(table: Any, assignee: str, row: dict[str, Any], action_id: str)
         )
     except Exception:
         return
+
+
+def _clear_review(table: Any, ask_id: str) -> None:
+    """Take the answered ask off today's snapshot so the console does not keep showing it."""
+    import board_hk
+
+    review = board_store.get_review_snapshot(table, board_hk.today_hkt())
+    if not isinstance(review, dict):
+        return
+    rows = review.get("openAsks")
+    if not isinstance(rows, list):
+        return
+    kept = [item for item in rows if not isinstance(item, dict) or str(item.get("id") or "") != ask_id]
+    if len(kept) == len(rows):
+        return
+    board_store.put_review_snapshot(table, board_hk.today_hkt(), {**review, "openAsks": kept})

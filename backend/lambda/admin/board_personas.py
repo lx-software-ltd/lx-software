@@ -236,7 +236,9 @@ def render_system_prompt(
         parts.append("")
         parts.append(meeting_role)
         if meeting_mode == "standup":
-            parts.append("This meeting has no tools, and the reply is the JSON object and nothing else.")
+            import board_minutes
+
+            parts.append(board_minutes.NO_TOOLS)
     parts.append("")
     parts.append(
         "Style: write in plain English, short paragraphs or bullet points, no "

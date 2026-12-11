@@ -245,9 +245,9 @@ class LessonTests(BoardTestCase):
             subject="coo",
             class_key="internal",
         )
-        self.assertEqual(lesson["status"], "noted")
-        self.assertTrue(lesson["dismissed"])
-        self.assertEqual(lesson["instruction"], "")
+        self.assertEqual(lesson["status"], "proposed")
+        self.assertFalse(lesson["dismissed"])
+        self.assertTrue(lesson["guidance"])
         self.assertIsNone(board_lessons.breaks_rule(self.table, "coo", "Please check the listing"))
 
     def test_a_merged_rule_goes_live_after_48_hours_and_can_be_undone_for_a_week(self) -> None:

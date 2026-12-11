@@ -94,17 +94,13 @@ def create_actions_from_minutes(
         owner = _owner(proposal)
         existing_id = proposal.get("sameAs") or proposal.get("existingActionId")
         if isinstance(existing_id, str) and existing_id in open_by_id:
-            if str(open_by_id[existing_id].get("waitingOn") or "") == "founder":
-                continue
-            _reaffirm(table, open_by_id[existing_id], meeting_id, proposal)
-            reaffirmed.append(existing_id)
+            if _apply_outcome(table, open_by_id[existing_id], meeting_id, proposal):
+                reaffirmed.append(existing_id)
             continue
         match = find_repeat(title, owner, open_actions)
         if match is not None:
-            if str(match.get("waitingOn") or "") == "founder":
-                continue
-            _reaffirm(table, match, meeting_id, proposal)
-            reaffirmed.append(str(match.get("actionId")))
+            if _apply_outcome(table, match, meeting_id, proposal):
+                reaffirmed.append(str(match.get("actionId")))
             continue
         closed = find_repeat(title, owner, recent_closed)
         if closed is not None:
@@ -142,11 +138,93 @@ def create_actions_from_minutes(
     return created, reaffirmed, dropped
 
 
+def _apply_outcome(table: Any, action: dict[str, Any], meeting_id: str, proposal: dict[str, Any]) -> bool:
+    """Close or task changes state. A plain carry increments the unchanged streak. True when reaffirmed."""
+    outcome = str(proposal.get("outcome") or "")
+    if outcome == "close":
+        _close_action(table, action, proposal)
+        return False
+    if outcome == "task" and _task_ready(proposal):
+        _open_task(table, action, proposal)
+        return False
+    if str(action.get("waitingOn") or "") == "founder":
+        return False
+    _reaffirm(table, action, meeting_id, proposal)
+    return True
+
+
+def _task_ready(proposal: dict[str, Any]) -> bool:
+    assignee = str(proposal.get("assignee") or "").strip().lower()
+    if assignee in ("", "founder", "owner", "none"):
+        return False
+    return proposal.get("dueInDays") is not None
+
+
+def _close_action(table: Any, action: dict[str, Any], proposal: dict[str, Any]) -> None:
+    reason = str(proposal.get("closeReason") or proposal.get("reason") or proposal.get("detail") or "").strip()
+    now = board_store.now_iso()
+    board_store.put_action(
+        table,
+        {
+            **action,
+            "status": "done",
+            "statusChangedAt": now,
+            "note": reason[:500],
+            "carriedUnchanged": 0,
+            "updatedAt": now,
+        },
+    )
+
+
+def _open_task(table: Any, action: dict[str, Any], proposal: dict[str, Any]) -> None:
+    assignee = str(proposal.get("assignee") or "").strip()
+    try:
+        import board_staff
+
+        settings = board_store.load_settings(table)
+        if board_staff.enabled(settings):
+            board_staff.create_task(
+                table,
+                settings,
+                assignee=assignee,
+                origin="minutes",
+                brief=str(proposal.get("detail") or action.get("title") or "")[:1500],
+                deliverable_type="markdown",
+                created_by="board",
+            )
+    except Exception:
+        return _reset_streak(table, action, assignee)
+    _reset_streak(table, action, assignee)
+
+
+def _reset_streak(table: Any, action: dict[str, Any], assignee: str) -> None:
+    now = board_store.now_iso()
+    board_store.put_action(
+        table,
+        {
+            **action,
+            "carriedUnchanged": 0,
+            "statusChangedAt": now,
+            "note": f"Task for {assignee}."[:500],
+            "updatedAt": now,
+        },
+    )
+
+
 def _reaffirm(table: Any, action: dict[str, Any], meeting_id: str, proposal: dict[str, Any]) -> None:
     ids = list(action.get("reaffirmedByMeetingIds") or [])
     if meeting_id not in ids:
         ids.append(meeting_id)
-    updated = {**action, "reaffirmedByMeetingIds": ids[-20:], "updatedAt": board_store.now_iso()}
+    try:
+        streak = int(action.get("carriedUnchanged") or 0)
+    except (TypeError, ValueError):
+        streak = 0
+    updated = {
+        **action,
+        "reaffirmedByMeetingIds": ids[-20:],
+        "carriedUnchanged": streak + 1,
+        "updatedAt": board_store.now_iso(),
+    }
     priority = proposal.get("priority")
     if priority in ("now", "next", "later"):
         updated["priority"] = priority
@@ -223,15 +301,84 @@ def content_words(title: str) -> set[str]:
     return {word for word in _WORD_RE.findall(str(title or "").lower()) if word not in _STOP}
 
 
+_NUMBERS = {
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+}
+_DISTRICTS = frozenset(
+    {
+        "islands",
+        "southern",
+        "eastern",
+        "central",
+        "western",
+        "north",
+        "wan",
+        "chai",
+        "sham",
+        "shui",
+        "po",
+        "kowloon",
+        "wong",
+        "kwun",
+        "tong",
+        "yau",
+        "tsim",
+        "mong",
+        "kwai",
+        "tsing",
+        "tsuen",
+        "tuen",
+        "mun",
+        "yuen",
+        "long",
+        "tai",
+        "sha",
+        "tin",
+        "sai",
+        "kung",
+    }
+)
+
+
 def repeats(left: str, right: str, owner: str, other_owner: str) -> bool:
-    """Shared words are at least 60 percent of the shorter title, and the owner is the same."""
+    """Shared words are at least 60 percent of the shorter title, and the owner is the same.
+
+    One leftover word that is a different batch number or a different district is a different action.
+    """
     if str(owner or "") != str(other_owner or ""):
         return False
     words_left, words_right = content_words(left), content_words(right)
     if not words_left or not words_right:
         return False
     shorter = min(len(words_left), len(words_right))
-    return len(words_left & words_right) / shorter >= REPEAT_SHARE
+    if len(words_left & words_right) / shorter < REPEAT_SHARE:
+        return False
+    return not _distinguishes(words_left - words_right, words_right - words_left)
+
+
+def _token(word: str) -> str:
+    return _NUMBERS.get(word, word)
+
+
+def _distinguishes(only_left: set[str], only_right: set[str]) -> bool:
+    if len(only_left) != 1 or len(only_right) != 1:
+        return False
+    left = _token(next(iter(only_left)))
+    right = _token(next(iter(only_right)))
+    if left == right:
+        return False
+    if left.isdigit() and right.isdigit():
+        return True
+    return left in _DISTRICTS and right in _DISTRICTS
 
 
 def _owner(action: dict[str, Any]) -> str:

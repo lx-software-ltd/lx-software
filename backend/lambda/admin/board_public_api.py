@@ -47,9 +47,7 @@ FINANCE_PATHS = frozenset(
     }
 )
 BOARD_OPS_HEADS = frozenset({"staff", "tasks", "breakers", "review", "holds", "ramp", "tools"})
-# Third-party contact / billing data that has no alias layer, so it cannot be
-# masked like mail; these heads need `siutindei-pii` on top of board-full.
-PII_HEADS = frozenset({"prospects", "outreach", "receivables"})
+PII_HEADS = frozenset({"prospects", "outreach", "receivables"})  # no alias layer; needs siutindei-pii
 WRITE_METHODS = frozenset({"PUT", "POST", "DELETE"})
 NOTIFY_COALESCE_SECONDS = 600
 NOTIFY_ROW_TTL = timedelta(days=1)
@@ -226,6 +224,8 @@ def write_deny_reason(method: str, path: str, key_ctx: dict[str, Any], scopes: l
         return "not_allowlisted"
     if needed == SCOPE_FINANCE:
         return "finance_read_only"
+    # Post copy is not on the owner-only list. write_blocked fail-closes every
+    # non-board path, so this scope is decided here and that function stays put.
     if needed == SCOPE_LINKEDIN:
         return None if path_allowed(path, scopes) else "scope"
     if write_blocked(method, path):

@@ -44,6 +44,7 @@ export function handleAskAnswer(ctx: MockCtx): Response | null {
   if (!text) return json({ message: "answer must be yes, no, or a line of text" }, 400);
   const ask = asks.find((row) => row.id === decodeURIComponent(match[1] ?? ""));
   if (!ask) return json({ message: "Ask not found" }, 404);
+  if (ask.status === "answered") return json({ message: "This ask is already answered" }, 409);
   ask.status = "answered";
   ask.answer = text;
   return json({ ask });

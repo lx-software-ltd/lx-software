@@ -170,10 +170,11 @@ def create_from_rejection(table: Any, approval: dict[str, Any], *, subject: str,
     )
     quoted = blocked_sentence(note)
     if not standing_rule(note):
-        doc["status"] = "noted"
-        doc["dismissed"] = True
-        doc["instruction"] = ""
-        doc["guidance"] = False
+        doc["status"] = "proposed"
+        doc["dismissed"] = False
+        doc["guidance"] = True
+        doc["blockedSentence"] = ""
+        doc["instruction"] = note[:200]
     elif quoted:
         doc["status"] = "proposed"
         doc["blockedSentence"] = quoted

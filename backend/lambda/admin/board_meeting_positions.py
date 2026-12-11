@@ -256,7 +256,7 @@ def run_phase(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
 
     import board_meeting_room
 
-    present, absent = board_meeting_room.speakers(doc)
+    present, absent = board_meeting_room.speakers(doc, table=table)
     order = present or ([str(p["id"]) for p in doc.get("roster") or []] or list(profiles))
     workers = max(1, meeting.BOARD_MAX_PARALLEL_PERSONA_CALLS)
     with meeting.ThreadPoolExecutor(max_workers=workers) as pool:

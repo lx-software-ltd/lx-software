@@ -25,6 +25,7 @@ import board_review_gate
 import board_sheet
 import board_store
 import board_stuck
+import board_tools
 import board_week
 from test_board import BoardTestCase
 
@@ -47,6 +48,7 @@ class MinutesFirstReplyTests(unittest.TestCase):
         prompt = board_meeting_json.retry_prompt(text, list_key=None)
         self.assertIn("no tools", prompt)
         self.assertIn("JSON object", prompt)
+        self.assertFalse(board_meeting_json._tool_shaped("The name of the arguments is the point."))
 
     def test_the_minutes_prompt_is_the_sheet_and_says_there_are_no_tools(self) -> None:
         messages = board_minutes.synthesis_messages(
@@ -63,8 +65,25 @@ class MinutesFirstReplyTests(unittest.TestCase):
         self.assertIn("FACT SHEET", blob)
         self.assertIn(board_minutes.NO_TOOLS, messages[0]["content"])
         self.assertIn("compact JSON", blob)
+        self.assertIn("no change of state", blob)
+        self.assertNotIn("Context pack:", messages[1]["content"])
         deep = board_personas.render_system_prompt(_chair(), {}, meeting_role="member", meeting_mode="deepDive")
         self.assertNotIn(board_minutes.NO_TOOLS, deep)
+        deep_minutes = board_minutes.synthesis_messages(
+            {
+                "mode": "deepDive",
+                "factSheet": {"text": "FACT SHEET"},
+                "agenda": [],
+                "contextPackText": "CONTEXT DATA full pack",
+            },
+            chair=_chair(),
+            charter={"vision": "v", "mission": "m", "mandate": "n"},
+            discussion="The room stayed with the pack.",
+            open_actions=[],
+            roster_text="coo",
+            open_task_text="(none)",
+        )
+        self.assertIn("CONTEXT DATA", deep_minutes[1]["content"])
 
     def test_a_failed_phase_keeps_usage_and_how_long_it_ran(self) -> None:
         started = time.monotonic() - 1.5
@@ -80,9 +99,15 @@ class MinutesFirstReplyTests(unittest.TestCase):
 
 class FactSheetTests(BoardTestCase):
     def test_unknowns_are_named_and_the_sheet_stays_inside_the_cap(self) -> None:
-        text = board_sheet.render({"web": {"sessions7d": 40}})
-        self.assertIn("sessions", text.lower())
-        self.assertIn("Unknown to the board", text)
+        text = board_sheet.render({"web": {"sessions": 40}})
+        self.assertIn("40", text)
+        self.assertNotIn("Unknown to the board", text)
+        self.assertNotIn("outreach", text.lower())
+        named = board_sheet.render({"unknowns": ["whether the founder sent the school email by hand"]})
+        self.assertIn("school email", named)
+        calendar = board_sheet.render({"founderCalendar": {"text": "--- Founder's calendar ---\nOpen 1, overdue 0."}})
+        self.assertNotIn("--- Founder's calendar ---", calendar)
+        self.assertIn("Open 1", calendar)
         self.assertLessEqual(len(text), board_sheet.SHEET_CAP)
         pack = "--- Repository snapshot\nfile: README.md\n===== END CONTEXT DATA"
         heard = board_factsheet.speaker_pack(
@@ -149,6 +174,59 @@ class AskTests(BoardTestCase):
         self.assertEqual(len(drafts), 1)
         self.assertEqual(drafts[0].get("assignee"), "coo")
 
+    def test_yes_releases_a_held_action_and_a_second_answer_is_refused(self) -> None:
+        board_store.put_action(
+            self.table,
+            {
+                "actionId": "act-1",
+                "title": "Draft the pricing note",
+                "status": "open",
+                "assignee": "coo",
+                "waitingOn": "founder",
+            },
+        )
+        board_founder.remember(
+            self.table, [{"id": "ask-yes", "ask": "Draft the pricing note", "kind": "decision", "actionId": "act-1"}]
+        )
+        settings = board_store.load_settings(self.table)
+        settings.setdefault("staff", {})["enabled"] = True
+        board_store.save_settings(self.table, settings)
+        with mock.patch.dict("os.environ", {"BOARD_STAFF_ENABLED": "true"}):
+            saved = board_asks.answer(self.table, "ask-yes", "yes")
+        self.assertEqual(saved["applied"], "went ahead")
+        self.assertEqual(board_store.get_action(self.table, "act-1").get("waitingOn"), "")
+        tasks = board_store.list_tasks(self.table, "queued", limit=20)
+        self.assertTrue(any("pricing" in str(task.get("brief") or "") for task in tasks))
+        again = board_asks.answer(self.table, "ask-yes", "yes")
+        self.assertTrue(again["duplicate"])
+        held = board_store.put_action(
+            self.table,
+            {"actionId": "act-2", "title": "Hold the draft", "status": "open", "assignee": "coo"},
+        )
+        del held
+        board_founder.remember(self.table, [{"id": "ask-no", "ask": "Hold the draft", "actionId": "act-2"}])
+        board_asks.answer(self.table, "ask-no", "no")
+        self.assertEqual(board_store.get_action(self.table, "act-2").get("waitingOn"), "founder")
+
+    def test_an_answered_fact_is_not_raised_again_and_keeps_its_wording(self) -> None:
+        board_asks.raise_facts(self.table, ["whether the founder sent the school email by hand"])
+        row = board_founder.open_asks(self.table)[0]
+        self.assertIn("the board assumes", row["line"])
+        self.assertNotIn("What is the figure", row["ask"])
+        board_founder.remember(self.table, [{"ask": row["ask"], "kind": "fact", "assumption": row["assumption"]}])
+        updated = board_founder.open_asks(self.table)[0]
+        self.assertIn("the board assumes", updated["line"])
+        import board_hk
+
+        day = board_hk.today_hkt()
+        board_store.put_review_snapshot(
+            self.table, day, {"date": day, "openAsks": [{"id": row["id"], "ask": row["ask"]}]}
+        )
+        board_asks.answer(self.table, row["id"], "Yes, it was sent.")
+        self.assertEqual(board_store.get_review_snapshot(self.table, day)["openAsks"], [])
+        board_asks.raise_facts(self.table, ["whether the founder sent the school email by hand"])
+        self.assertEqual(board_founder.open_asks(self.table), [])
+
 
 class LessonGateTests(BoardTestCase):
     def test_a_quoted_sentence_matches_the_whole_phrase_and_only_that_class(self) -> None:
@@ -186,6 +264,31 @@ class LessonGateTests(BoardTestCase):
                 self.table, "coo", "Blocked a spam sender. The link in the email was English.", "mail"
             )
         )
+        lesson = board_lessons.list_lessons(self.table, "coo")[0]
+        self.assertEqual(lesson["status"], "proposed")
+        self.assertTrue(lesson["guidance"])
+
+    def test_a_quoted_lesson_stored_on_the_seat_blocks_that_seat(self) -> None:
+        board_lessons.create_from_rejection(
+            self.table,
+            {
+                "approvalId": "q-seat",
+                "summary": "Book the hall",
+                "note": 'Drop the line "Book the hall this Friday" from the draft.',
+            },
+            subject="seat-content",
+            class_key="staff_assign",
+        )
+        ctx = board_tools.ToolContext(
+            table=self.table, settings={}, persona_id="cmo", seat_id="seat-content", kind="chat"
+        )
+        with self.assertRaises(board_tools.ToolPermissionError):
+            board_tools.create_approval(
+                ctx,
+                board_tools.REGISTRY["staff_assign"],
+                {"text": "Book the hall this Friday"},
+                summary="Book the hall this Friday",
+            )
 
     def test_a_founder_rejection_writes_a_proposed_lesson_and_expiry_does_not(self) -> None:
         board_store.put_approval(
@@ -229,7 +332,7 @@ class LessonGateTests(BoardTestCase):
         self.assertEqual(board_lessons.list_lessons(self.table, "cmo")[0]["status"], "merged")
 
 
-class WeekAndLensTests(unittest.TestCase):
+class WeekAndLensTests(BoardTestCase):
     def test_overdue_items_leave_the_cap_and_priority_beats_an_earlier_date(self) -> None:
         overdue = board_week.fit(
             [{"title": "Old", "minutes": 30, "due": "2026-12-01"}],
@@ -275,6 +378,26 @@ class WeekAndLensTests(unittest.TestCase):
             next(row["reason"] for row in absent if row["id"] == "cfo"),
             "Cost is unchanged since yesterday.",
         )
+        roster_next = [
+            {"id": persona_id, "displayName": persona_id.upper()} for persona_id in ("ceo", "cfo", "coo", "cmo")
+        ]
+        sheet = {
+            "signals": {"costOverCap": True},
+            "aws": {"totalUsd": 20},
+            "toolsCapHkd": 2000,
+            "usdToHkd": 7.8,
+        }
+        morning = {"mode": "standup", "roster": roster_next, "agenda": [], "factSheet": sheet}
+        present, _absent_first = board_meeting_room.speakers(morning, table=self.table)
+        self.assertIn("cfo", present)
+        next_morning = {
+            "mode": "standup",
+            "roster": roster_next,
+            "agenda": [],
+            "factSheet": {**sheet, "aws": {"totalUsd": 40}},
+        }
+        quiet, _absent_next = board_meeting_room.speakers(next_morning, table=self.table)
+        self.assertNotIn("cfo", quiet)
         room = board_factsheet.signals({"aws": {"totalUsd": 441}}, {"phase2": {"toolsCapHkd": 3500}})
         self.assertFalse(room["costOverCap"])
 
@@ -300,6 +423,17 @@ class RepeatAndStuckTests(BoardTestCase):
     def test_three_paraphrases_are_one_action_and_two_different_ones_are_kept(self) -> None:
         self.assertTrue(board_actions.repeats("Publish the WhatsApp post", "Post the WhatsApp update", "cmo", "cmo"))
         self.assertFalse(board_actions.repeats("Publish the WhatsApp post", "Post the WhatsApp update", "cmo", "coo"))
+        self.assertFalse(
+            board_actions.repeats("Send batch one organiser emails", "Send batch two organiser emails", "cmo", "cmo")
+        )
+        self.assertFalse(
+            board_actions.repeats(
+                "Post Instagram squares for Southern", "Post Instagram squares for Islands", "cmo", "cmo"
+            )
+        )
+        self.assertTrue(
+            board_actions.repeats("Send batch one organiser emails", "Send batch 1 organiser emails", "cmo", "cmo")
+        )
         created, _reaffirmed, dropped = board_actions.create_actions_from_minutes(
             self.table,
             minutes={
@@ -316,6 +450,8 @@ class RepeatAndStuckTests(BoardTestCase):
         self.assertEqual(
             board_review_gate.gate_fields(self.table)["actionDrops"][0]["title"], "Post the WhatsApp update"
         )
+        listed = board_review_gate.front({"actionDrops": [{"title": "Post the WhatsApp update"}]})
+        self.assertIn("Post the WhatsApp update", listed[-1])
 
     def test_a_stuck_item_is_not_offered_until_the_minutes_cover_it(self) -> None:
         board_store.put_action(
@@ -325,9 +461,12 @@ class RepeatAndStuckTests(BoardTestCase):
                 "title": "Chase the venue",
                 "status": "open",
                 "reaffirmedByMeetingIds": ["a", "b", "c"],
+                "carriedUnchanged": 3,
             },
         )
+        self.assertFalse(board_stuck.is_stuck({"status": "open", "reaffirmedByMeetingIds": ["a", "b", "c"]}))
         self.assertEqual(board_stuck.offered(board_store.list_actions(self.table)), [])
+        self.assertEqual(board_stuck.without(self.table, [{"title": "Chase the venue", "question": "Now?"}]), [])
         self.assertFalse(board_stuck.covered(self.table, {"actions": [], "founderAsks": []}))
         self.assertTrue(
             board_stuck.covered(
@@ -335,6 +474,93 @@ class RepeatAndStuckTests(BoardTestCase):
                 {"founderAsks": [{"actionId": "stuck-1", "ask": "Close this?"}]},
             )
         )
+        for text in ("Draft one note", "Draft two notes", "Draft three notes"):
+            board_founder.remember(self.table, [{"ask": text}])
+        self.assertFalse(
+            board_stuck.covered(
+                self.table,
+                {"founderAsks": [{"actionId": "stuck-1", "ask": "What should happen to the venue?"}]},
+            )
+        )
+
+    def test_a_close_and_a_task_clear_the_unchanged_streak(self) -> None:
+        board_store.put_action(
+            self.table,
+            {
+                "actionId": "stuck-2",
+                "title": "Chase the venue",
+                "status": "open",
+                "assignee": "coo",
+                "carriedUnchanged": 3,
+            },
+        )
+        board_actions.create_actions_from_minutes(
+            self.table,
+            minutes={
+                "actions": [
+                    {
+                        "title": "Chase the venue",
+                        "sameAs": "stuck-2",
+                        "outcome": "close",
+                        "reason": "The hall is booked.",
+                    }
+                ]
+            },
+            meeting_id="m-9",
+        )
+        closed = board_store.get_action(self.table, "stuck-2")
+        self.assertEqual(closed["status"], "done")
+        self.assertEqual(closed["carriedUnchanged"], 0)
+        self.assertIn("booked", closed["note"])
+        board_store.put_action(
+            self.table,
+            {"actionId": "stuck-3", "title": "Write the parent email", "status": "open", "carriedUnchanged": 3},
+        )
+        settings = board_store.load_settings(self.table)
+        settings.setdefault("staff", {})["enabled"] = True
+        board_store.save_settings(self.table, settings)
+        with mock.patch.dict("os.environ", {"BOARD_STAFF_ENABLED": "true"}):
+            board_actions.create_actions_from_minutes(
+                self.table,
+                minutes={
+                    "actions": [
+                        {
+                            "title": "Write the parent email",
+                            "sameAs": "stuck-3",
+                            "outcome": "task",
+                            "assignee": "coo",
+                            "dueInDays": 2,
+                            "detail": "Write the parent email",
+                        }
+                    ]
+                },
+                meeting_id="m-10",
+            )
+        tasked = board_store.get_action(self.table, "stuck-3")
+        self.assertEqual(tasked["status"], "open")
+        self.assertEqual(tasked["carriedUnchanged"], 0)
+        self.assertFalse(board_stuck.is_stuck(tasked))
+
+    def test_reading_the_week_does_not_create_a_staff_task(self) -> None:
+        with mock.patch("board_staff.create_task") as create:
+            board_founder.week_lists(self.table)
+        create.assert_not_called()
+
+    def test_an_uncovered_stuck_item_is_asked_again_once(self) -> None:
+        board_store.put_action(
+            self.table,
+            {"actionId": "stuck-1", "title": "Chase the venue", "status": "open", "carriedUnchanged": 3},
+        )
+        payload = {"headline": "Done", "founderAsks": [{"actionId": "stuck-1", "ask": "Close the venue chase?"}]}
+        with mock.patch.object(
+            board_meeting_json, "chair_object", return_value=(payload, type("C", (), {"usage": {}, "model": "test"})())
+        ) as chair:
+            minutes = board_minutes.ensure_stuck(
+                self.table, {"agenda": []}, {"actions": []}, [], {"ceo": {}}, "ceo", set(), lambda **_kw: None
+            )
+        chair.assert_called_once()
+        self.assertEqual(minutes["founderAsks"][0]["actionId"], "stuck-1")
+        self.assertIn("actionId", chair.call_args.args[2][-1]["content"])
 
     def test_a_delivered_task_with_three_revisions_counts_three_returns(self) -> None:
         board_store.put_task(

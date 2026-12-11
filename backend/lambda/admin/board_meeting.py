@@ -527,9 +527,7 @@ def _phase_agenda(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         'Return strict JSON only: {"items": [{"title": "<= 90 chars", "question": "the exact question to answer", '
         '"whyNow": "one sentence"}]}. No markdown, no prose.'
     )
-    stuck = __import__("board_stuck").stuck_lines(table)
-    if stuck:
-        instructions.append("These actions are stuck and are not agenda items: " + stuck)
+    instructions.extend(__import__("board_stuck").agenda_notes(table))
     messages = [
         {
             "role": "system",
@@ -543,7 +541,7 @@ def _phase_agenda(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
     raw, completion = board_meeting_json.chair_object(
         lambda **kw: _call(table, doc, **kw), doc, messages, list_key="items", tag="board_meeting_agenda", tokens=900
     )
-    items = normalize_agenda(raw.get("items"), topic=topic)
+    items = __import__("board_stuck").without(table, normalize_agenda(raw.get("items"), topic=topic))
     if not items:
         raise MeetingError("The chair did not produce a usable agenda")
     text_lines = ["**Agenda**"]
@@ -940,8 +938,9 @@ def _phase_synthesis(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         default_persona=chair_id,
         active_seat_ids=seat_ids,
     )
-    if not board_stuck.covered(table, minutes):
-        raise MeetingError("A stuck item needs an ask, a task, or a close")
+    minutes = board_minutes.ensure_stuck(
+        table, doc, minutes, messages, profiles, chair_id, seat_ids, lambda **kw: _call(table, doc, **kw)
+    )
     board_stuck.annotate(table, minutes)
     minutes["absent"] = list(doc.get("absent") or [])
     minutes["attendees"] = list(doc.get("attendees") or [])
@@ -1076,7 +1075,7 @@ def _phase_persist(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         import board_founder
 
         minutes["founderPlan"] = board_founder.week_plan(
-            table, board_store.load_settings(table), minutes.get("founderAsks") or []
+            table, board_store.load_settings(table), minutes.get("founderAsks") or [], queue_estimates=True
         )
         doc["minutes"] = minutes
     except Exception as exc:

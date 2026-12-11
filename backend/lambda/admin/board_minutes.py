@@ -41,7 +41,7 @@ def synthesis_messages(
     roster_text: str,
     open_task_text: str,
 ) -> list[dict[str, str]]:
-    """Minutes prompt. The full context pack is not included."""
+    """Minutes prompt. A stand-up omits the context pack. A deep dive keeps it."""
     mode = str(doc.get("mode") or "standup")
     raw_sheet = doc.get("factSheet")
     sheet = raw_sheet if isinstance(raw_sheet, dict) else {}
@@ -73,8 +73,15 @@ def synthesis_messages(
         'at most 3 with priority "now"; each action is one concrete thing its assignee can start '
         "this week; every action has an assignee. An ask states kind decision or fact, and an action "
         "class. A fact ask states the assumption the board uses if the founder is silent. "
+        "A stuck action, carried with no change of state through three meetings, needs an ask that names its "
+        "actionId and still fits in the three open asks, a task with an assignee and dueInDays, or outcome close "
+        "with a reason. Repeating the title does not clear it. "
         "Return the JSON object and nothing else, matching: " + _SCHEMA
     )
+    if mode != "standup":
+        pack = str(doc.get("contextPackText") or "").strip()
+        if pack:
+            user = "Context pack:\n" + pack + "\n\n" + user
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": user},
@@ -84,8 +91,11 @@ def synthesis_messages(
 def _open_text(actions: list[dict[str, Any]]) -> str:
     lines = []
     for action in actions[:40]:
-        carried = len(action.get("reaffirmedByMeetingIds") or [])
-        mark = f", carried {carried} meetings" if carried else ""
+        try:
+            carried = int(action.get("carriedUnchanged") or 0)
+        except (TypeError, ValueError):
+            carried = 0
+        mark = f", carried unchanged {carried} meetings" if carried else ""
         lines.append(
             f"- id {action.get('actionId')}: [{action.get('priority')}] "
             f"({action.get('persona')}; assignee {action.get('assignee') or 'founder'}) "
@@ -121,3 +131,42 @@ def _open_ask_text(doc: dict[str, Any]) -> str:
     rows = raw_asks if isinstance(raw_asks, list) else []
     lines = [f"- id {row.get('id')}: {row.get('line') or row.get('ask')}" for row in rows if isinstance(row, dict)]
     return "\n".join(lines) or "(none)"
+
+
+def ensure_stuck(
+    table: Any,
+    doc: dict[str, Any],
+    minutes: dict[str, Any],
+    messages: list[dict[str, str]],
+    profiles: dict[str, Any],
+    chair_id: str,
+    seat_ids: set[str],
+    call: Any,
+) -> dict[str, Any]:
+    """One more minutes reply when a stuck item is uncovered, then the phase fails."""
+    import board_meeting
+    import board_meeting_json
+    import board_stuck
+
+    if board_stuck.covered(table, minutes):
+        return minutes
+    follow = [*messages, {"role": "user", "content": board_stuck.retry_text(table)}]
+    raw, _completion = board_meeting_json.chair_object(
+        call,
+        doc,
+        follow,
+        list_key=None,
+        tag="board_meeting_synthesis_stuck",
+        tokens=4000,
+        phase="synthesis",
+    )
+    second = board_meeting.normalize_minutes(
+        raw,
+        agenda=doc.get("agenda") or [],
+        persona_ids=set(profiles),
+        default_persona=chair_id,
+        active_seat_ids=seat_ids,
+    )
+    if not board_stuck.covered(table, second):
+        raise board_meeting.MeetingError("A stuck item needs an ask, a task, or a close")
+    return second

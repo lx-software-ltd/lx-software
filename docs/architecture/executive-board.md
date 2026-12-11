@@ -148,7 +148,9 @@ next. The SPA polls the meeting row.
   A catalog or listing item does not call the product officer. Finance
   speaks the day last month's AWS bill crosses the monthly tools cap
   (HKD 2,000 and 7.8 HKD per USD unless settings say otherwise), and again
-  only when that figure moves by more than 10 percent or the founder asks.
+  only when that figure moves by more than 10 percent of the larger of the
+  last figure and the cap, or the founder asks. That memory is kept between
+  meetings.
   Security speaks the same way about an open finding. Information speaks
   when the agenda is a privacy question. Technology speaks when an item is
   about code, and still receives the repository slice. At most four people
@@ -157,8 +159,10 @@ next. The SPA polls the meeting row.
   information, product. The minutes name who was absent and why, and which
   lenses were called. Those calls read one shared fact sheet, stored on
   the meeting, and do not use tools. The sheet is at most 12,000 characters.
-  A fact the pack does not hold is written as unknown and raised as a fact
-  ask. Each open action has one evidence line: owner, last state change,
+  A fact recorded as unknown is written once and raised as a fact ask.
+  Missing reach, outreach, or a prior week of sessions is left out of the
+  sheet. Answering the fact ask keeps it from being raised again for 14
+  days. Each open action has one evidence line: owner, last state change,
   last done, and how many meetings it has been carried. When a fact is not
   on the sheet, the speaker states the assumption and what follows, and
   does not ask for the fact. The stand-up prompt stays under 300,000
@@ -175,10 +179,13 @@ next. The SPA polls the meeting row.
   that is not an object is asked once, with that reply in the thread, and
   the meeting fails if the second reply is still not an object. The minutes
   call reads the fact sheet, the agenda, the discussion and the open
-  actions. The agenda step still reads the full pack. A stuck action,
-  carried through three meetings and not waiting on the founder, is not an
-  agenda item. The minutes must ask the founder, give it an owner and a
-  date, or close it with a reason, or the phase fails. The agenda,
+  actions. A deep dive's minutes still read the full pack. The agenda step
+  still reads the full pack, and a stuck title is removed from the agenda
+  it returns. A stuck action is one carried through three meetings with no
+  change of state, and not waiting on the founder. A close, or a task with
+  an owner and a date, changes that state. The minutes name the rule. If a
+  stuck item is still uncovered, the minutes are asked once more, and then
+  the phase fails. An ask the three-ask cap would drop does not count. The agenda,
   challenge and minutes retries share the 100-second phase timeout: the
   second call gets only the time still left, and with under a second left
   there is no second call. A reply cut off at its limit (`finish_reason`
@@ -200,7 +207,10 @@ next. The SPA polls the meeting row.
   again; the due time is 48 hours after the ask is first raised, moved to
   18:00, and weekends count; a paraphrase updates the open ask and keeps
   that due time; a fourth open ask is refused; the founder answers from
-  the console, and a partner key is refused). `POST
+  the console with Yes, No, and a line of text; Yes releases the action or
+  creates the task; No marks it waiting on the founder; a second answer is
+  refused; the day's review drops the ask when it is answered; a partner
+  key is refused). `POST
   /v1/admin/siutindei/board/asks/{id}/answer` is owner-only. Optional
   `absent[]`, optional `founderPlan.cutTitles`, optional
   `boundarySuggestions[]`. The founder's week is capped at 600 minutes
@@ -212,11 +222,13 @@ next. The SPA polls the meeting row.
   capped, `assignee` kept only for a persona or an **active** seat id.
 - Open actions are deduplicated on the next meeting. After stop words,
   shared words that are at least 60 percent of the shorter title, with the
-  same owner, are the same action. A paraphrase updates it. Waiting on the
+  same owner, are the same action. A single substituted batch number or
+  district is a different action. A paraphrase updates it. Waiting on the
   founder is not reaffirmed. The 0.8 title similarity remains for other
-  callers. A drop is recorded and the daily review shows the count.
+  callers. A drop is recorded and the daily review lists the titles.
   A dismissed action in the last 14 days tells the next meeting not to
-  open it again. An action carried through three meetings is stuck.
+  open it again. An action carried through three meetings with no change
+  of state is stuck. A close or a task resets that streak.
 - A rejection proposes a lesson. Only a lesson with status `proposed` is
   merged, so lessons already stored stay as they are and are not dismissed
   for being over the 12-rule limit. A merged rule goes live if it is not

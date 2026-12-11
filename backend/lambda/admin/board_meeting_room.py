@@ -37,11 +37,12 @@ def about_privacy(agenda: list[dict[str, Any]], sheet: dict[str, Any]) -> bool:
     return bool(_PRIVACY.search(blob))
 
 
-def speakers(doc: dict[str, Any]) -> tuple[list[str], list[dict[str, str]]]:
+def speakers(doc: dict[str, Any], *, table: Any = None) -> tuple[list[str], list[dict[str, str]]]:
     """Return ``(present ids in roster order, absent rows with a reason)``."""
     roster = [str(row.get("id") or "") for row in doc.get("roster") or [] if row.get("id")]
     if str(doc.get("mode") or "standup") == "deepDive":
         return roster, []
+    _load_memory(doc, table)
     raw_sheet = doc.get("factSheet")
     sheet: dict[str, Any] = raw_sheet if isinstance(raw_sheet, dict) else {}
     raw_signals = sheet.get("signals")
@@ -52,7 +53,12 @@ def speakers(doc: dict[str, Any]) -> tuple[list[str], list[dict[str, str]]]:
     called: dict[str, str] = {}
     figure = _aws_figure(sheet, bool(signals.get("costOverCap")))
     if _call_lens(
-        doc, "cfo", figure, bool(signals.get("costOverCap")), _founder_asked(agenda, ("aws", "cost", "finance"))
+        doc,
+        "cfo",
+        figure,
+        bool(signals.get("costOverCap")),
+        _founder_asked(agenda, ("aws", "cost", "finance")),
+        _cap_usd(sheet),
     ):
         wanted.add("cfo")
         called["cfo"] = "Cost crossed the cap, or the figure moved, or the founder asked."
@@ -112,6 +118,7 @@ def speakers(doc: dict[str, Any]) -> tuple[list[str], list[dict[str, str]]]:
         for persona_id in roster
         if persona_id not in wanted
     ]
+    _store_memory(doc, table)
     return present, absent
 
 
@@ -132,7 +139,9 @@ def _founder_asked(agenda: list[dict[str, Any]], words: tuple[str, ...]) -> bool
     return any(word in blob for word in words)
 
 
-def _call_lens(doc: dict[str, Any], key: str, figure: float, active: bool, founder_asked: bool) -> bool:
+def _call_lens(
+    doc: dict[str, Any], key: str, figure: float, active: bool, founder_asked: bool, floor: float = 0.0
+) -> bool:
     """True the day a signal turns on, when its figure moves by more than 10 percent, or the founder asks."""
     memory = doc.get("lensMemory")
     if not isinstance(memory, dict):
@@ -150,6 +159,41 @@ def _call_lens(doc: dict[str, Any], key: str, figure: float, active: bool, found
         old = float(prev.get("figure"))
     except (TypeError, ValueError):
         return True
-    if old == 0:
+    base = max(abs(old), abs(floor))
+    if base == 0:
         return figure != 0
-    return abs(figure - old) / abs(old) > 0.10
+    return abs(figure - old) / base > 0.10
+
+
+def _cap_usd(sheet: dict[str, Any]) -> float:
+    try:
+        cap = float(sheet.get("toolsCapHkd") or 2000)
+    except (TypeError, ValueError):
+        cap = 2000.0
+    try:
+        rate = float(sheet.get("usdToHkd") or 7.8)
+    except (TypeError, ValueError):
+        rate = 7.8
+    if rate <= 0:
+        rate = 7.8
+    return cap / rate
+
+
+def _load_memory(doc: dict[str, Any], table: Any) -> None:
+    if table is None or isinstance(doc.get("lensMemory"), dict):
+        return
+    import board_store
+
+    hit = board_store.get_cache(table, "lens-memory")
+    payload = hit.get("payload") if isinstance(hit, dict) else None
+    if isinstance(payload, dict):
+        doc["lensMemory"] = payload
+
+
+def _store_memory(doc: dict[str, Any], table: Any) -> None:
+    memory = doc.get("lensMemory")
+    if table is None or not isinstance(memory, dict):
+        return
+    import board_store
+
+    board_store.put_cache(table, "lens-memory", memory, ttl_seconds=14 * 86400)

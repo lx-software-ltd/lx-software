@@ -130,7 +130,7 @@ def asks_from(raw: dict[str, Any] | None, *, now: datetime | None = None) -> lis
         if minutes <= 0:
             minutes = _DEFAULT_MINUTES
         due = str(row.get("due") or due_label)[:80]
-        assumption = str(row.get("assumption") or "the last figure the board has still holds")[:300]
+        assumption = str(row.get("assumption") or "the board does not have this, and does not assume a figure")[:300]
         line = fact_line(due, assumption, ask) if kind == "fact" else silence_line(due, silence, ask)
         out.append(
             {
@@ -161,7 +161,6 @@ def week_cut_titles(table: Any) -> list[str]:
 def week_lists(table: Any) -> dict[str, Any]:
     """Cut titles, the overdue third list, and items that still need an estimate."""
     plan = week_plan(table, board_store.load_settings(table), [])
-    _queue_estimates(table)
     return {
         "weekCut": [str(title) for title in (plan.get("cutTitles") or [])][:8],
         "overdueGiveDate": [str(title) for title in (plan.get("overdueTitles") or [])][:12],
@@ -189,7 +188,9 @@ def calendar_cut_lines(items: list[dict[str, Any]], cap: int | None) -> list[str
     return lines
 
 
-def week_plan(table: Any, settings: dict[str, Any], asks: list[dict[str, Any]]) -> dict[str, Any]:
+def week_plan(
+    table: Any, settings: dict[str, Any], asks: list[dict[str, Any]], *, queue_estimates: bool = False
+) -> dict[str, Any]:
     import board_calendar
 
     remember(table, asks)
@@ -222,6 +223,8 @@ def week_plan(table: Any, settings: dict[str, Any], asks: list[dict[str, Any]]) 
     plan["cutTitles"] = [str(item.get("title") or "") for item in plan["cut"]]
     plan["overdueTitles"] = [str(item.get("title") or "") for item in plan.get("overdue") or []]
     plan["needsTitles"] = [str(item.get("title") or "") for item in plan.get("needsEstimate") or []]
+    if queue_estimates:
+        _queue_estimates(table)
     return plan
 
 
@@ -277,6 +280,26 @@ def _is_open(row: dict[str, Any]) -> bool:
     return not row.get("applied") and str(row.get("status") or "open") == "open"
 
 
+def _settled_recently(rows: list[dict[str, Any]], text: str, same: Any) -> bool:
+    """An ask answered or applied in the last 14 days is not raised again."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+    for row in rows:
+        if _is_open(row) or str(row.get("kind") or "") != "fact":
+            continue
+        raw = str(row.get("answeredAt") or row.get("appliedAt") or "")
+        try:
+            when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        if when < cutoff:
+            continue
+        if same(text, str(row.get("ask") or ""), "founder", "founder"):
+            return True
+    return False
+
+
 def remember(table: Any, asks: list[dict[str, Any]]) -> None:
     """A paraphrase updates the open ask. A fourth open ask is refused. ``replaces`` swaps one."""
     if not asks:
@@ -293,13 +316,24 @@ def remember(table: Any, asks: list[dict[str, Any]]) -> None:
             if not _is_open(match):
                 continue
             match["ask"] = text
-            if ask.get("recommendation"):
-                match["recommendation"] = ask.get("recommendation")
-            match["line"] = silence_line(
-                str(match.get("due") or ask.get("due") or ""),
-                str(match.get("silence") or ask.get("silence") or ASK_AGAIN),
-                text,
-            )
+            if str(match.get("kind") or "") == "fact":
+                if ask.get("assumption"):
+                    match["assumption"] = ask.get("assumption")
+                match["line"] = fact_line(
+                    str(match.get("due") or ask.get("due") or ""),
+                    str(match.get("assumption") or ""),
+                    text,
+                )
+            else:
+                if ask.get("recommendation"):
+                    match["recommendation"] = ask.get("recommendation")
+                match["line"] = silence_line(
+                    str(match.get("due") or ask.get("due") or ""),
+                    str(match.get("silence") or ask.get("silence") or ASK_AGAIN),
+                    text,
+                )
+            continue
+        if _settled_recently(rows, text, board_actions.repeats):
             continue
         if len([row for row in rows if _is_open(row)]) >= _MAX_ASKS:
             continue
@@ -367,7 +401,7 @@ def apply_due(table: Any, now: datetime | None = None) -> list[dict[str, Any]]:
         if row.get("applied") or not _due_passed(str(row.get("dueAt") or ""), moment):
             continue
         if str(row.get("kind") or "") == "fact":
-            assumption = str(row.get("assumption") or "the last figure the board has still holds")
+            assumption = str(row.get("assumption") or "the board does not have this, and does not assume a figure")
             row["status"] = "applied"
             row["applied"] = "assumed"
             row["answer"] = assumption

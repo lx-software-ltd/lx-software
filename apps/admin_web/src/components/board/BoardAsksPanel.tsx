@@ -49,7 +49,16 @@ export function BoardAsksPanel({ review }: { readonly review: ReviewFront }) {
             ))}
           </p>
         ) : null}
-        {drops.length > 0 ? <p className="small text-muted mb-1">Dropped repeats: {drops.length}</p> : null}
+        {drops.length > 0 ? (
+          <>
+            <p className="small text-muted mb-1">Dropped repeats</p>
+            <ul className="small text-muted">
+              {drops.map((row, index) => (
+                <li key={`${row.title ?? "drop"}-${index}`}>{row.title}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         {blocks.length > 0 ? (
           <p className="small text-muted mb-0">
             {blocks.map((row) => `Blocked: ${row.sentence ?? ""}`).join(" ")}
@@ -76,31 +85,43 @@ function AskRow({ ask }: { readonly ask: ReviewAsk }) {
     },
   });
   const error = answer.error ? getAdminApiErrorMessage(answer.error) ?? "Could not save the answer." : null;
+  const send = (value: string) => {
+    const trimmed = value.trim();
+    if (trimmed) answer.mutate(trimmed);
+  };
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        const value = text.trim();
-        if (value) answer.mutate(value);
-      }}
-    >
+    <div>
       <p className="mb-1">{ask.line || ask.ask}</p>
       {ask.recommendation ? <p className="small text-muted mb-1">Board recommendation: {ask.recommendation}</p> : null}
-      <div className="d-flex flex-wrap gap-2">
+      <div className="d-flex flex-wrap gap-2 mb-2">
+        <button type="button" className="btn btn-sm btn-primary" disabled={answer.isPending} onClick={() => send("yes")}>
+          Yes
+        </button>
+        <button type="button" className="btn btn-sm btn-outline-secondary" disabled={answer.isPending} onClick={() => send("no")}>
+          No
+        </button>
+      </div>
+      <form
+        className="d-flex flex-wrap gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          send(text);
+        }}
+      >
         <label className="visually-hidden" htmlFor={`ask-${ask.id}`}>Answer</label>
         <input
           id={`ask-${ask.id}`}
           className="form-control form-control-sm"
           style={{ maxWidth: "24rem" }}
           value={text}
-          placeholder="yes, no, or a line"
+          placeholder="or a line of text"
           onChange={(event) => setText(event.target.value)}
         />
-        <button type="submit" className="btn btn-sm btn-primary" disabled={answer.isPending || text.trim() === ""}>
+        <button type="submit" className="btn btn-sm btn-outline-primary" disabled={answer.isPending || text.trim() === ""}>
           {answer.isPending ? "Saving…" : "Answer"}
         </button>
-      </div>
+      </form>
       {error ? <p className="small text-danger mb-0 mt-1">{error}</p> : null}
-    </form>
+    </div>
   );
 }

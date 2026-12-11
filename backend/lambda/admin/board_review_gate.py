@@ -39,7 +39,8 @@ def front(review: dict[str, Any]) -> list[str]:
         )
     drops = [row for row in review.get("actionDrops") or [] if isinstance(row, dict)]
     if drops:
-        lines.append(f"Dropped repeats in the last 14 days: {len(drops)}")
+        titles = [str(row.get("title") or "") for row in drops if str(row.get("title") or "")]
+        lines.append("Dropped repeats in the last 14 days: " + "; ".join(titles))
     for row in review.get("lessonBlocks") or []:
         if isinstance(row, dict):
             lines.append(f"Blocked: {row.get('sentence')} stopped {row.get('proposal')}")

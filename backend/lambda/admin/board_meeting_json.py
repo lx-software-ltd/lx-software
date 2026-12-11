@@ -199,10 +199,22 @@ def _usable(value: Any, list_key: str) -> TypeGuard[list[dict[str, Any]]]:
 
 
 def _tool_shaped(text: str) -> bool:
-    blob = str(text or "").lower()
-    if "tool_call" in blob or "<tool" in blob:
+    blob = str(text or "")
+    lower = blob.lower()
+    if "tool_call" in lower or "<tool" in lower:
         return True
-    return '"name"' in blob and "arguments" in blob
+    return _has_call(_load(blob))
+
+
+def _has_call(value: Any) -> bool:
+    if isinstance(value, dict):
+        if "name" in value and "arguments" in value:
+            return True
+        calls = value.get("tool_calls")
+        return isinstance(calls, list) and any(_has_call(item) for item in calls)
+    if isinstance(value, list):
+        return any(_has_call(item) for item in value)
+    return False
 
 
 def _problem(text: str, *, list_key: str | None) -> str:
