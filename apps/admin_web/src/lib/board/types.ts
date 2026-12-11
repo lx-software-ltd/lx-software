@@ -104,7 +104,7 @@ export type BoardSettings = {
   };
   readonly dmarc?: BoardDmarcSettings;
   readonly boundaries?: BoardBoundaries;
-  readonly phase2?: { readonly minutesPerWeek: number; readonly headlineFromTemplate: boolean; readonly pausedDuties: readonly string[] };
+  readonly phase2?: { readonly minutesPerWeek: number; readonly headlineFromTemplate: boolean; readonly pausedDuties: readonly string[]; readonly memoMail?: boolean };
   readonly updatedAt?: string | null;
   readonly version?: number;
 };
@@ -895,8 +895,8 @@ export type BoardOverview = {
   readonly mail: BoardMailStatus;
   readonly outreachIdentity?: BoardOutreachIdentity;
   readonly receivables?: { readonly outstandingHkd?: number; readonly overdue?: number };
+  readonly strategy?: { readonly thesis: string; readonly bets: readonly { readonly id: string; readonly hypothesis: string; readonly metric: string; readonly target: string; readonly readOn: string; readonly kill: string; readonly owner: string; readonly next: string; readonly result?: string }[]; readonly stopped: readonly string[]; readonly learned: readonly string[]; readonly compact: string };
 };
-
 
 export type BoardReceivablesInvoice = {
   readonly id: string;
@@ -1189,7 +1189,7 @@ export type BoardProgressSnapshot = {
 
 export type BoardReviewSnapshot = {
   readonly date: string;
-  readonly scoreboard?: string;
+  readonly scoreboard?: string; readonly memo?: string;
   readonly compiledAt?: string;
   readonly narrative?: string;
   readonly headlineTemplate?: string;

@@ -174,7 +174,10 @@ next. The SPA polls the meeting row.
   fact behind it, writes Decided for what it may decide, and writes
   agree when it has nothing to add. The chair owns the scoreboard and
   spends a set founder-minute cap like money. A challenge is at most 80
-  words. A memo is at most 250 words. The stand-up prompt stays under 300,000
+  words. A memo is at most 250 words. Strategy is a stored thesis and at most
+  five bets; a compact form sits in every pack. The console opens on Today
+  (memo, asks, scoreboard, strategy). 07:30 mail stays the digest until
+  `phase2.memoMail` is on. The stand-up prompt stays under 300,000
   tokens, and the sheet plus the four-speaker cap are what keep it under
   150,000. A deep dive still asks the whole roster and still uses tools.
   Calls run in parallel (`maxParallelPersonaCalls`). A position reply
@@ -1866,7 +1869,7 @@ cap, 80-word challenge),
 partnership progress snapshot), `board_scoreboard.py` (target, actual
 and pace at the top of the pack and the fact sheet; the first reading of
 the day is kept; founder minutes are a cap; search clicks and indexed
-pages say they need the Search Console tool), `board_catalog.py`,
+pages say they need the Search Console tool), `board_strategy.py` (thesis and at most five bets; compact text in every pack; a due bet creates one read task), `board_memo.py` (a stored memo of at most 250 words; 07:30 mail stays the digest until `phase2.memoMail`), `board_catalog.py`,
 `board_catalog_import.py`. Content: `board_content.py`,
 `board_content_brief.py` (grounded brief, item checks, card fields),
 `board_content_render.py` (rendering, slides, picture checks),

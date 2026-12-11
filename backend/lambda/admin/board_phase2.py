@@ -24,6 +24,7 @@ def defaults() -> dict[str, Any]:
         "pausedDuties": list(PAUSED_DEFAULT),
         "toolsCapHkd": TOOLS_CAP_HKD,
         "usdToHkd": USD_TO_HKD,
+        "memoMail": False,
     }
 
 
@@ -68,6 +69,8 @@ def normalize(raw: Any) -> dict[str, Any]:
         out["toolsCapHkd"] = _money(raw.get("toolsCapHkd"), TOOLS_CAP_HKD)
     if "usdToHkd" in raw:
         out["usdToHkd"] = _money(raw.get("usdToHkd"), USD_TO_HKD)
+    if "memoMail" in raw:
+        out["memoMail"] = bool(raw.get("memoMail"))
     return out
 
 
@@ -103,6 +106,11 @@ def apply_patch(current: Any, incoming: Any) -> dict[str, Any]:
 def headline_from_template(settings: dict[str, Any]) -> bool:
     block = settings.get("phase2")
     return bool(isinstance(block, dict) and block.get("headlineFromTemplate"))
+
+
+def memo_mail(settings: dict[str, Any]) -> bool:
+    block = settings.get("phase2")
+    return bool(isinstance(block, dict) and block.get("memoMail"))
 
 
 def upgrade_staff_matrix(current: dict[str, Any]) -> None:

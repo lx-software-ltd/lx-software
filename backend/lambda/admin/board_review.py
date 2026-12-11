@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import board_hk
-import board_mail
 import board_review_clip
 import board_review_expiry
 import board_review_gate
@@ -337,11 +336,16 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
     board_headline.attach(table, doc, settings)
     doc.update(board_review_gate.gate_fields(table))
     try:
+        import board_memo
         import board_scoreboard
+        import board_strategy
 
         doc["scoreboard"] = board_scoreboard.for_pack(table, settings)
+        doc["strategy"] = board_strategy.for_pack(table)
+        board_memo.attach(doc, table)
+        board_strategy.maybe_schedule_reads(table, settings)
     except Exception:
-        doc["scoreboard"] = ""
+        doc.setdefault("scoreboard", "")
     doc["digestHtml"] = render_digest_html(doc)
     board_store.put_review_snapshot(table, date_hkt, doc)
     return doc
@@ -667,23 +671,9 @@ def render_digest_text(review: dict[str, Any]) -> str:
 
 
 def send_digest(table: Any, settings: dict[str, Any], review: dict[str, Any]) -> dict[str, Any]:
-    import board_review_mail
+    import board_memo
 
-    digest_to = str((settings.get("review") or {}).get("digestTo") or "").strip()
-    if not digest_to:
-        _log_event("info", tag="board_review_digest_skipped", reason="empty digestTo")
-        return {"ok": True, "skipped": "empty digestTo"}
-    if not board_mail.sending_enabled():
-        _log_event("info", tag="board_review_digest_skipped", reason="sending disabled")
-        return {"ok": True, "skipped": "sending disabled"}
-    review = {**review, "promotion": _promotion_section()}
-    result, html_body = board_review_mail.send(table, review, digest_to)
-    if not result.ok:
-        raise board_mail.MailError(f"Daily review was not sent ({result.error or result.skipped or 'send_failed'}).")
-    review = {**review, "digestHtml": html_body, "digestSentAt": board_store.now_iso()}
-    if review.get("date"):
-        board_store.put_review_snapshot(table, str(review["date"]), review)
-    return {"ok": True, "sent": {"ok": True, "sesMessageId": result.ses_message_id}}
+    return board_memo.deliver_review(table, settings, review)
 
 
 def maybe_create_headline_duty(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:

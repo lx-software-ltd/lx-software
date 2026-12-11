@@ -238,6 +238,7 @@ def _overview() -> dict[str, Any]:
     mail = board_mail.status_summary(table)
     recv = board_receivables.digest_for_context()
     import board_outreach
+    import board_strategy
 
     return _json_response(
         200,
@@ -246,6 +247,7 @@ def _overview() -> dict[str, Any]:
             "charter": board_store.load_charter(table),
             "brief": board_store.load_brief(table),
             "members": roster,
+            "strategy": board_strategy.public(table),
             "chairDefault": BOARD_CHAIR_DEFAULT,
             "openActionCount": open_count,
             "pendingApprovalCount": pending_approvals,
@@ -1448,18 +1450,9 @@ def _breakers_route(event: dict[str, Any], method: str, rest: list[str], user_su
 
 
 def _settings_put(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:
-    table = board_store.records_table()
-    current = board_store.load_settings(table)
-    try:
-        merged = validate_settings(_parse_json_body(event), current)
-    except ValueError as exc:
-        return _json_response(400, {"message": str(exc)})
-    try:
-        saved = board_store.save_settings(table, merged)
-    except board_store.SettingsConflict:
-        return _json_response(409, {"message": "settings were updated by someone else"})
-    _audit(user_sub, "BOARD_SETTINGS_PUT", "settings", event)
-    return _json_response(200, {"settings": saved})
+    import board_strategy
+
+    return board_strategy.put_settings(event, user_sub)
 
 
 def _update_post(event: dict[str, Any], user_sub: str | None) -> dict[str, Any]:

@@ -127,6 +127,25 @@ describe("BoardSettingsCard", () => {
     );
   });
 
+  it("keeps the 07:30 digest until memo mail is turned on", () => {
+    const onSave = vi.fn();
+    render(
+      <BoardSettingsCard
+        overview={boardOverviewFixture}
+        members={members}
+        isSaving={false}
+        onSave={onSave}
+        onRefreshRepo={vi.fn()}
+        isRefreshingRepo={false}
+      />,
+    );
+    const toggle = screen.getByLabelText(/Send the 250-word memo at 07:30/);
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ phase2: expect.objectContaining({ memoMail: true }) }));
+  });
+
   it("keeps the minute cap when the field is cleared to retype", () => {
     const onSave = vi.fn();
     render(

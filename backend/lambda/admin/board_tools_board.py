@@ -213,6 +213,18 @@ def _board_update_action(ctx: ToolContext, args: dict[str, Any]) -> dict[str, An
     }
 
 
+def _board_get_strategy(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    import board_strategy
+
+    return board_strategy.public(ctx.table)
+
+
+def _board_update_strategy(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    import board_strategy
+
+    return board_strategy.update_from_tool(ctx, args)
+
+
 def _summ_update_action(args: dict[str, Any]) -> str:
     parts = []
     if args.get("status"):
@@ -313,6 +325,38 @@ def ops() -> list[ToolOp]:
             ),
             run=_board_update_action,
             summarize=_summ_update_action,
+        ),
+        ToolOp(
+            name="board_get_strategy",
+            tool_id="board",
+            kind="read",
+            description="Read the board's thesis, bets, stopped work and learned facts.",
+            parameters=_obj({}),
+            run=_board_get_strategy,
+            summarize=_summ("Read strategy"),
+        ),
+        ToolOp(
+            name="board_update_strategy",
+            tool_id="board",
+            kind="write",
+            description="Rewrite the strategy. Chair only, in the weekly review.",
+            parameters=_obj(
+                {
+                    "source": _str_param("Must be weekly-review.", max_len=32),
+                    "thesis": _str_param("One paragraph on how we win.", max_len=800),
+                    "bets": {
+                        "type": "array",
+                        "description": "At most five bets.",
+                        "items": {"type": "object"},
+                    },
+                    "stopped": {"type": "array", "items": {"type": "string"}},
+                    "learned": {"type": "array", "items": {"type": "string"}},
+                    "reason": REASON_PARAM,
+                },
+                ["source", "thesis", "reason"],
+            ),
+            run=_board_update_strategy,
+            summarize=_summ("Update strategy"),
         ),
         *board_tools_calendar.ops(),
     ]

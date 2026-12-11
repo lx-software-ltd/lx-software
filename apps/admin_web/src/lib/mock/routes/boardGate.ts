@@ -1,4 +1,4 @@
-import { boardReviewFixture } from "../fixtures";
+import { boardOverviewFixture, boardReviewFixture } from "../fixtures";
 import { json, parseBody } from "./context";
 import type { MockCtx } from "./types";
 
@@ -28,6 +28,7 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
   return json({
     review: {
       ...boardReviewFixture,
+      memo: boardReviewFixture.memo,
       scoreboard: [
         "Web sessions, last 7 days: 32. Target: none. Pace: no target.",
         "Founder minutes used this week: 40. Cap: 600. Room: 560.",
@@ -40,6 +41,25 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
       dutyYield: { "weekly-kpi-pack": { delivered: 1, returned: 3, blocked: 0, spendUsd: 0.12 } },
     },
   });
+}
+
+export function handleSettingsStrategy(ctx: MockCtx): Response | null {
+  if (ctx.method !== "PUT" || ctx.path !== "/v1/admin/siutindei/board/settings") return null;
+  const body = parseBody(ctx.init) as { strategy?: { thesis?: string } };
+  if (body.strategy && typeof body.strategy === "object") {
+    const current = boardOverviewFixture.strategy;
+    const thesis = String(body.strategy.thesis ?? current?.thesis ?? "");
+    Object.assign(boardOverviewFixture, {
+      strategy: {
+        thesis,
+        bets: current?.bets ?? [],
+        stopped: current?.stopped ?? [],
+        learned: current?.learned ?? [],
+        compact: thesis || current?.compact || "",
+      },
+    });
+  }
+  return null;
 }
 
 export function handleAskAnswer(ctx: MockCtx): Response | null {
