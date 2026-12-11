@@ -74,8 +74,9 @@ def synthesis_messages(
         "this week; every action has an assignee. An ask states kind decision or fact, and an action "
         "class. A fact ask states the assumption the board uses if the founder is silent. "
         "A stuck action, carried with no change of state through three meetings, needs an ask that names its "
-        "actionId and still fits in the three open asks, a task with an assignee and dueInDays, or outcome close "
-        "with a reason. Repeating the title does not clear it. "
+        "actionId and still fits in the three open asks, outcome task with an assignee and dueInDays, or outcome "
+        "close with a reason. Repeating the title does not clear it. A task clears it only when the staff task "
+        "is created. "
         "Return the JSON object and nothing else, matching: " + _SCHEMA
     )
     if mode != "standup":

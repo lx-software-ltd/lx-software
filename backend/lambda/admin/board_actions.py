@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import board_hk
 import board_store
 from contract_constants import BOARD_ACTION_STATUSES, BOARD_MAX_ACTION_NOTE_LEN
 from http_common import _audit, _json_response, _parse_json_body, _utc_iso_z
@@ -144,7 +145,7 @@ def _apply_outcome(table: Any, action: dict[str, Any], meeting_id: str, proposal
     if outcome == "close":
         _close_action(table, action, proposal)
         return False
-    if outcome == "task" and _task_ready(proposal):
+    if outcome == "task" and task_ready(proposal):
         _open_task(table, action, proposal)
         return False
     if str(action.get("waitingOn") or "") == "founder":
@@ -153,7 +154,7 @@ def _apply_outcome(table: Any, action: dict[str, Any], meeting_id: str, proposal
     return True
 
 
-def _task_ready(proposal: dict[str, Any]) -> bool:
+def task_ready(proposal: dict[str, Any]) -> bool:
     assignee = str(proposal.get("assignee") or "").strip().lower()
     if assignee in ("", "founder", "owner", "none"):
         return False
@@ -177,23 +178,25 @@ def _close_action(table: Any, action: dict[str, Any], proposal: dict[str, Any]) 
 
 
 def _open_task(table: Any, action: dict[str, Any], proposal: dict[str, Any]) -> None:
+    """Reset the unchanged streak only after the staff task exists."""
     assignee = str(proposal.get("assignee") or "").strip()
     try:
         import board_staff
 
         settings = board_store.load_settings(table)
-        if board_staff.enabled(settings):
-            board_staff.create_task(
-                table,
-                settings,
-                assignee=assignee,
-                origin="minutes",
-                brief=str(proposal.get("detail") or action.get("title") or "")[:1500],
-                deliverable_type="markdown",
-                created_by="board",
-            )
+        if not board_staff.enabled(settings):
+            return
+        board_staff.create_task(
+            table,
+            settings,
+            assignee=assignee,
+            origin="minutes",
+            brief=str(proposal.get("detail") or action.get("title") or "")[:1500],
+            deliverable_type="markdown",
+            created_by="board",
+        )
     except Exception:
-        return _reset_streak(table, action, assignee)
+        return
     _reset_streak(table, action, assignee)
 
 
@@ -313,46 +316,31 @@ _NUMBERS = {
     "nine": "9",
     "ten": "10",
 }
-_DISTRICTS = frozenset(
-    {
-        "islands",
-        "southern",
-        "eastern",
-        "central",
-        "western",
-        "north",
-        "wan",
-        "chai",
-        "sham",
-        "shui",
-        "po",
-        "kowloon",
-        "wong",
-        "kwun",
-        "tong",
-        "yau",
-        "tsim",
-        "mong",
-        "kwai",
-        "tsing",
-        "tsuen",
-        "tuen",
-        "mun",
-        "yuen",
-        "long",
-        "tai",
-        "sha",
-        "tin",
-        "sai",
-        "kung",
-    }
-)
+
+
+def _place_index() -> tuple[dict[frozenset[str], str], frozenset[str]]:
+    """English district and neighbourhood names from the address list."""
+    phrases: dict[frozenset[str], str] = {}
+    words: set[str] = set()
+    for token, _district in board_hk.HK_DISTRICTS:
+        if not token.isascii():
+            continue
+        parts = [word for word in _WORD_RE.findall(token.lower()) if word not in _STOP]
+        if not parts:
+            continue
+        phrases.setdefault(frozenset(parts), " ".join(parts))
+        words.update(parts)
+    return phrases, frozenset(words)
+
+
+_PLACE_PHRASES, _PLACE_WORDS = _place_index()
 
 
 def repeats(left: str, right: str, owner: str, other_owner: str) -> bool:
     """Shared words are at least 60 percent of the shorter title, and the owner is the same.
 
-    One leftover word that is a different batch number or a different district is a different action.
+    A different batch number, district, or neighbourhood is a different action.
+    Kowloon City and Kwun Tong differ. Repulse Bay and Stanley differ.
     """
     if str(owner or "") != str(other_owner or ""):
         return False
@@ -370,15 +358,32 @@ def _token(word: str) -> str:
 
 
 def _distinguishes(only_left: set[str], only_right: set[str]) -> bool:
+    if _number_change(only_left, only_right):
+        return True
+    left = _place_label(only_left)
+    right = _place_label(only_right)
+    return left is not None and right is not None and left != right
+
+
+def _number_change(only_left: set[str], only_right: set[str]) -> bool:
     if len(only_left) != 1 or len(only_right) != 1:
         return False
     left = _token(next(iter(only_left)))
     right = _token(next(iter(only_right)))
-    if left == right:
-        return False
-    if left.isdigit() and right.isdigit():
-        return True
-    return left in _DISTRICTS and right in _DISTRICTS
+    return left != right and left.isdigit() and right.isdigit()
+
+
+def _place_label(words: set[str]) -> str | None:
+    if not words:
+        return None
+    named = _PLACE_PHRASES.get(frozenset(words))
+    if named:
+        return named
+    if len(words) == 1:
+        word = next(iter(words))
+        if word in _PLACE_WORDS:
+            return word
+    return None
 
 
 def _owner(action: dict[str, Any]) -> str:

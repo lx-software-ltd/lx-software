@@ -162,7 +162,7 @@ class AskTests(BoardTestCase):
         past = "2026-12-01T10:00:00Z"
         board_founder.remember(
             self.table,
-            [{"ask": "Draft the follow-up note", "silence": "go ahead", "dueAt": past, "actionClass": "draft"}],
+            [{"ask": "Draft the printer card", "silence": "go ahead", "dueAt": past, "actionClass": "draft"}],
         )
         settings = board_store.load_settings(self.table)
         settings.setdefault("staff", {})["enabled"] = True
@@ -170,7 +170,7 @@ class AskTests(BoardTestCase):
         with mock.patch.dict("os.environ", {"BOARD_STAFF_ENABLED": "true"}):
             board_founder.apply_due(self.table, now=datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc))
         tasks = board_store.list_tasks(self.table, "queued", limit=20)
-        drafts = [task for task in tasks if "follow-up" in str(task.get("brief") or "")]
+        drafts = [task for task in tasks if "printer" in str(task.get("brief") or "")]
         self.assertEqual(len(drafts), 1)
         self.assertEqual(drafts[0].get("assignee"), "coo")
 
@@ -216,6 +216,43 @@ class AskTests(BoardTestCase):
         self.assertIsNotNone(held)
         assert held is not None
         self.assertEqual(held.get("waitingOn"), "founder")
+
+    def test_yes_on_a_fact_ask_records_the_answer_and_creates_no_task(self) -> None:
+        board_store.put_action(
+            self.table, {"actionId": "act-fact", "title": "Send batch one", "status": "open", "assignee": "coo"}
+        )
+        board_founder.remember(
+            self.table,
+            [
+                {
+                    "id": "ask-fact",
+                    "ask": "Did you send batch one by hand?",
+                    "kind": "fact",
+                    "actionId": "act-fact",
+                }
+            ],
+        )
+        settings = board_store.load_settings(self.table)
+        settings.setdefault("staff", {})["enabled"] = True
+        board_store.save_settings(self.table, settings)
+        with mock.patch.dict("os.environ", {"BOARD_STAFF_ENABLED": "true"}):
+            saved = board_asks.answer(self.table, "ask-fact", "yes")
+        self.assertIsNotNone(saved)
+        assert saved is not None
+        self.assertEqual(saved["applied"], "answered")
+        self.assertEqual(board_store.list_tasks(self.table, "queued", limit=20), [])
+        sent = board_store.get_action(self.table, "act-fact")
+        self.assertIsNotNone(sent)
+        assert sent is not None
+        self.assertEqual(sent.get("waitingOn") or "", "")
+
+    def test_an_answered_decision_is_not_raised_again_for_14_days(self) -> None:
+        board_founder.remember(self.table, [{"id": "ask-hall", "ask": "Book the school hall", "kind": "decision"}])
+        board_asks.answer(self.table, "ask-hall", "yes")
+        board_founder.remember(self.table, [{"ask": "Book the school hall", "kind": "decision"}])
+        self.assertEqual(board_founder.open_asks(self.table), [])
+        board_founder.remember(self.table, [{"ask": "Call the printer about the cards", "kind": "decision"}])
+        self.assertEqual(board_founder.open_asks(self.table)[0]["ask"], "Call the printer about the cards")
 
     def test_an_answered_fact_is_not_raised_again_and_keeps_its_wording(self) -> None:
         board_asks.raise_facts(self.table, ["whether the founder sent the school email by hand"])
@@ -402,6 +439,15 @@ class WeekAndLensTests(BoardTestCase):
         morning = {"mode": "standup", "roster": roster_next, "agenda": [], "factSheet": sheet}
         present, _absent_first = board_meeting_room.speakers(morning, table=self.table)
         self.assertIn("cfo", present)
+        retry = {
+            "mode": "standup",
+            "roster": roster_next,
+            "agenda": [],
+            "factSheet": sheet,
+        }
+        again, _absent_retry = board_meeting_room.speakers(retry, table=self.table)
+        self.assertIn("cfo", again)
+        board_meeting_room.remember_lenses(self.table, morning)
         next_morning = {
             "mode": "standup",
             "roster": roster_next,
@@ -442,6 +488,12 @@ class RepeatAndStuckTests(BoardTestCase):
             board_actions.repeats(
                 "Post Instagram squares for Southern", "Post Instagram squares for Islands", "cmo", "cmo"
             )
+        )
+        self.assertFalse(
+            board_actions.repeats("Fix Repulse Bay listing photos", "Fix Stanley listing photos", "coo", "coo")
+        )
+        self.assertFalse(
+            board_actions.repeats("Draft Kowloon City organiser list", "Draft Kwun Tong organiser list", "coo", "coo")
         )
         self.assertTrue(
             board_actions.repeats("Send batch one organiser emails", "Send batch 1 organiser emails", "cmo", "cmo")
@@ -550,12 +602,62 @@ class RepeatAndStuckTests(BoardTestCase):
                 },
                 meeting_id="m-10",
             )
+            self.assertTrue(
+                board_stuck.covered(
+                    self.table,
+                    {"actions": [{"sameAs": "stuck-3", "outcome": "task", "assignee": "coo", "dueInDays": 2}]},
+                )
+            )
         tasked = board_store.get_action(self.table, "stuck-3")
         self.assertIsNotNone(tasked)
         assert tasked is not None
         self.assertEqual(tasked["status"], "open")
         self.assertEqual(tasked["carriedUnchanged"], 0)
         self.assertFalse(board_stuck.is_stuck(tasked))
+
+    def test_a_stuck_item_stays_when_the_minutes_omit_outcome_or_staff_is_off(self) -> None:
+        board_store.put_action(
+            self.table,
+            {"actionId": "stuck-4", "title": "Chase the venue", "status": "open", "carriedUnchanged": 3},
+        )
+        named = {"actions": [{"sameAs": "stuck-4", "assignee": "coo", "dueInDays": 2, "title": "Chase the venue"}]}
+        self.assertFalse(board_stuck.covered(self.table, named))
+        board_actions.create_actions_from_minutes(self.table, minutes=named, meeting_id="m-11")
+        carried = board_store.get_action(self.table, "stuck-4")
+        self.assertIsNotNone(carried)
+        assert carried is not None
+        self.assertEqual(carried["carriedUnchanged"], 4)
+        board_store.put_action(
+            self.table,
+            {"actionId": "stuck-5", "title": "Write the parent email", "status": "open", "carriedUnchanged": 3},
+        )
+        tasked = {
+            "actions": [
+                {
+                    "sameAs": "stuck-5",
+                    "outcome": "task",
+                    "assignee": "coo",
+                    "dueInDays": 2,
+                    "title": "Write the parent email",
+                }
+            ]
+        }
+        self.assertFalse(board_stuck.covered(self.table, tasked))
+        board_actions.create_actions_from_minutes(self.table, minutes=tasked, meeting_id="m-12")
+        stayed = board_store.get_action(self.table, "stuck-5")
+        self.assertIsNotNone(stayed)
+        assert stayed is not None
+        self.assertEqual(stayed["carriedUnchanged"], 3)
+        settings = board_store.load_settings(self.table)
+        settings.setdefault("staff", {})["enabled"] = True
+        board_store.save_settings(self.table, settings)
+        with mock.patch.dict("os.environ", {"BOARD_STAFF_ENABLED": "true"}):
+            with mock.patch("board_staff.create_task", side_effect=RuntimeError("staff down")):
+                board_actions.create_actions_from_minutes(self.table, minutes=tasked, meeting_id="m-13")
+        failed = board_store.get_action(self.table, "stuck-5")
+        self.assertIsNotNone(failed)
+        assert failed is not None
+        self.assertEqual(failed["carriedUnchanged"], 3)
 
     def test_reading_the_week_does_not_create_a_staff_task(self) -> None:
         with mock.patch("board_staff.create_task") as create:

@@ -54,6 +54,15 @@ Close the four faults that block phase 3, then the five smaller ones, as specifi
 - The review shows open asks, drops, blocks and duty figures.
 - Docs name the new behaviour.
 
+## Follow-up from the second review
+
+- Yes and no release or hold a decision ask. A fact ask records the answer and does not create a task.
+- A stuck item leaves only on outcome close, or on outcome task when the staff task is created. An assignee and a date without outcome task do not cover it, and the streak stays when staff is off or the task is not created.
+- An answered decision ask is not raised again for 14 days, the same window as a fact ask.
+- A different district or neighbourhood is a different action, including Kowloon City against Kwun Tong, and Repulse Bay against Stanley.
+- The sheet prints "Unknown to the board" only from an explicit `unknowns` list. This change does not fill that list. A fact the pack cannot hold, such as whether the founder sent an email by hand, is a fact ask the chair writes. Missing reach, outreach, and prior sessions stay off the sheet.
+- Lens memory is written when the meeting is stored. A failed run does not write it, so a same-day retry still hears finance on the day the cap is crossed.
+
 ## Rollback
 
 Revert the commit. The answer route is unused until the admin stack is deployed. Do not deploy from this change.

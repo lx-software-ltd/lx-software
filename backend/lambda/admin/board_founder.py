@@ -284,7 +284,7 @@ def _settled_recently(rows: list[dict[str, Any]], text: str, same: Any) -> bool:
     """An ask answered or applied in the last 14 days is not raised again."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=14)
     for row in rows:
-        if _is_open(row) or str(row.get("kind") or "") != "fact":
+        if _is_open(row):
             continue
         raw = str(row.get("answeredAt") or row.get("appliedAt") or "")
         try:

@@ -80,8 +80,8 @@ def without(table: Any, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def retry_text(table: Any) -> str:
     lines = [
         "These actions are stuck. Each one needs an ask that names its actionId and fits in the three open asks, "
-        "a task with an assignee and dueInDays, or outcome close with a reason. "
-        "Repeating the title does not clear it:",
+        "outcome task with an assignee and dueInDays, or outcome close with a reason. "
+        "Repeating the title does not clear it. A task clears it only when the staff task is created:",
     ]
     for action in stuck_open(table):
         lines.append(f"- {action.get('title')} id {action.get('actionId')}")
@@ -125,10 +125,23 @@ def _resolved(table: Any, minutes: dict[str, Any], action: dict[str, Any]) -> bo
             row.get("closeReason") or row.get("reason") or row.get("detail")
         ):
             return True
-        assignee = str(row.get("assignee") or "")
-        if assignee and assignee not in ("founder", "owner", "none") and row.get("dueInDays"):
+        if str(row.get("outcome") or "") == "task" and _task_lands(table, row):
             return True
     return False
+
+
+def _task_lands(table: Any, row: dict[str, Any]) -> bool:
+    """A task covers a stuck item only when staff will actually create it."""
+    import board_actions
+    import board_staff
+
+    if not board_actions.task_ready(row):
+        return False
+    try:
+        settings = board_store.load_settings(table)
+    except Exception:
+        return False
+    return board_staff.enabled(settings)
 
 
 def _ask_kept(table: Any, ask: dict[str, Any], action_id: str) -> bool:

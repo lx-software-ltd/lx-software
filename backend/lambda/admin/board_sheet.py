@@ -1,8 +1,9 @@
 """The fact-sheet text a stand-up speaker actually reads.
 
-Each block is printed only when the pack holds that fact. Facts the pack
-cannot hold are listed once, under "Unknown to the board", and raised as
-fact asks so the founder answers them once.
+Each block is printed only when the pack holds that fact. An explicit
+``unknowns`` list is printed once, under "Unknown to the board", and raised
+as fact asks. The stand-up does not fill that list. A fact the pack cannot
+hold is a fact ask the chair writes. Missing metrics are left out.
 """
 
 from __future__ import annotations

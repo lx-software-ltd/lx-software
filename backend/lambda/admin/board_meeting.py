@@ -1116,7 +1116,7 @@ def _phase_persist(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
         "reaffirmedActionIds": reaffirmed_ids,
         "updatedAt": board_store.now_iso(),
     }
-    board_store.put_meeting(table, out)
+    board_store.put_meeting(table, __import__("board_meeting_room").remember_lenses(table, out))
     return out
 
 

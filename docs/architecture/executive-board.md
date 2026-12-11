@@ -150,7 +150,9 @@ next. The SPA polls the meeting row.
   (HKD 2,000 and 7.8 HKD per USD unless settings say otherwise), and again
   only when that figure moves by more than 10 percent of the larger of the
   last figure and the cap, or the founder asks. That memory is kept between
-  meetings.
+  meetings, and it is written when the meeting is stored. A failed run does
+  not write it, so a same-day retry still hears finance on the day the cap
+  is crossed.
   Security speaks the same way about an open finding. Information speaks
   when the agenda is a privacy question. Technology speaks when an item is
   about code, and still receives the repository slice. At most four people
@@ -159,11 +161,14 @@ next. The SPA polls the meeting row.
   information, product. The minutes name who was absent and why, and which
   lenses were called. Those calls read one shared fact sheet, stored on
   the meeting, and do not use tools. The sheet is at most 12,000 characters.
-  A fact recorded as unknown is written once and raised as a fact ask.
-  Missing reach, outreach, or a prior week of sessions is left out of the
-  sheet. Answering the fact ask keeps it from being raised again for 14
-  days. Each open action has one evidence line: owner, last state change,
-  last done, and how many meetings it has been carried. When a fact is not
+  A fact the caller records on the sheet as unknown is written once and
+  raised as a fact ask. The stand-up does not fill that list. A fact the
+  pack cannot hold, such as whether the founder sent an email by hand, is
+  a fact ask the chair writes. Missing reach, outreach, or a prior week of
+  sessions is left out of the sheet. Answering a fact ask or a decision
+  ask keeps it from being raised again for 14 days. Each open action has
+  one evidence line: owner, last state change, last done, and how many
+  meetings it has been carried. When a fact is not
   on the sheet, the speaker states the assumption and what follows, and
   does not ask for the fact. The stand-up prompt stays under 300,000
   tokens, and the sheet plus the four-speaker cap are what keep it under
@@ -182,8 +187,11 @@ next. The SPA polls the meeting row.
   actions. A deep dive's minutes still read the full pack. The agenda step
   still reads the full pack, and a stuck title is removed from the agenda
   it returns. A stuck action is one carried through three meetings with no
-  change of state, and not waiting on the founder. A close, or a task with
-  an owner and a date, changes that state. The minutes name the rule. If a
+  change of state, and not waiting on the founder. outcome task, with an
+  owner and a date, changes that state when the staff task is created. A
+  close does too. Naming an assignee and a date without outcome task does
+  not. The streak stays when staff is off or the task is not created. The
+  minutes name the rule. If a
   stuck item is still uncovered, the minutes are asked once more, and then
   the phase fails. An ask the three-ask cap would drop does not count. The agenda,
   challenge and minutes retries share the 100-second phase timeout: the
@@ -207,8 +215,10 @@ next. The SPA polls the meeting row.
   again; the due time is 48 hours after the ask is first raised, moved to
   18:00, and weekends count; a paraphrase updates the open ask and keeps
   that due time; a fourth open ask is refused; the founder answers from
-  the console with Yes, No, and a line of text; Yes releases the action or
-  creates the task; No marks it waiting on the founder; a second answer is
+  the console with Yes, No, and a line of text; Yes on a decision ask
+  releases the action or creates the task; Yes on a fact ask records the
+  answer and does not create a task; No on a decision ask marks it waiting
+  on the founder; a second answer is
   refused; the day's review drops the ask when it is answered; a partner
   key is refused). `POST
   /v1/admin/siutindei/board/asks/{id}/answer` is owner-only. Optional
@@ -222,13 +232,15 @@ next. The SPA polls the meeting row.
   capped, `assignee` kept only for a persona or an **active** seat id.
 - Open actions are deduplicated on the next meeting. After stop words,
   shared words that are at least 60 percent of the shorter title, with the
-  same owner, are the same action. A single substituted batch number or
-  district is a different action. A paraphrase updates it. Waiting on the
+  same owner, are the same action. A substituted batch number, district, or
+  neighbourhood is a different action, including a two-word district such
+  as Kowloon City and Kwun Tong, or a neighbourhood such as Repulse Bay and
+  Stanley. A paraphrase updates it. Waiting on the
   founder is not reaffirmed. The 0.8 title similarity remains for other
   callers. A drop is recorded and the daily review lists the titles.
   A dismissed action in the last 14 days tells the next meeting not to
   open it again. An action carried through three meetings with no change
-  of state is stuck. A close or a task resets that streak.
+  of state is stuck. A close, or a task that was created, resets that streak.
 - A rejection proposes a lesson. Only a lesson with status `proposed` is
   merged, so lessons already stored stay as they are and are not dismissed
   for being over the 12-rule limit. A merged rule goes live if it is not

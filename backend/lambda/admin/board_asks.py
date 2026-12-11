@@ -1,8 +1,8 @@
 """Founder answers, and what silence does with an ask.
 
-Go ahead creates the task or releases the held action. Hold marks the
-action as waiting on the founder. A fact ask records the assumption.
-The answer route is owner-only.
+Yes on a decision ask creates the task or releases the held action. No
+on a decision ask marks it waiting on the founder. A fact ask records
+the answer and does not create a task. The answer route is owner-only.
 """
 
 from __future__ import annotations
@@ -82,10 +82,11 @@ def answer(table: Any, ask_id: str, text: str) -> dict[str, Any] | None:
         row["answer"] = text[:1000]
         row["answeredAt"] = board_store.now_iso()
         row["status"] = "answered"
-        if word in _YES:
+        decision = str(row.get("kind") or "decision") != "fact"
+        if word in _YES and decision:
             release(table, row)
             row["applied"] = "went ahead"
-        elif word in _NO:
+        elif word in _NO and decision:
             hold_action(table, row)
             row["applied"] = "held"
         else:

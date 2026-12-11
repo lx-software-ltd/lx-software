@@ -118,8 +118,13 @@ def speakers(doc: dict[str, Any], *, table: Any = None) -> tuple[list[str], list
         for persona_id in roster
         if persona_id not in wanted
     ]
-    _store_memory(doc, table)
     return present, absent
+
+
+def remember_lenses(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
+    """Write what each lens saw once the meeting is stored. A failed run does not call this."""
+    _store_memory(doc, table)
+    return doc
 
 
 def _aws_figure(sheet: dict[str, Any], over: bool) -> float:
