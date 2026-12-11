@@ -13,6 +13,7 @@ export type ReviewAsk = {
 };
 
 export type ReviewFront = {
+  readonly date: string;
   readonly openAsks?: readonly ReviewAsk[];
   readonly actionDrops?: readonly { readonly title?: string }[];
   readonly lessonBlocks?: readonly { readonly sentence?: string; readonly proposal?: string }[];
