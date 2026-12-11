@@ -1,0 +1,196 @@
+# Mail standard
+
+How every message we send is named, laid out and addressed, across
+lx-software, siutindei, evolvesprouts and findingalpha. The messages
+themselves are listed in [`mail-catalogue.md`](mail-catalogue.md). A new
+message gets a catalogue row before it gets code.
+
+Status: agreed on 11 December 2026. No sender follows it yet. The
+rollout is the phase list at the end of this page.
+
+## Decisions
+
+| Question | Decision |
+| --- | --- |
+| How the repositories share it | This page, the catalogue, and one small mail kit kept in lx-software. Each product repository holds a copy of the kit with a checksum check, and keeps sending its own mail. |
+| Brand in customer subjects | The From name carries the brand. Customer subjects have no brand prefix or suffix. |
+| Internal subject shape | `[Product] Area: what happened (reference)` |
+| Sender addresses | Every address stays. Display names and Reply-To are added. Fewer addresses is revisited after phase 6. |
+| Names and sign-offs | Siu Tin Dei and 小天地. The Siu Tin Dei team and 小天地團隊. Evolve Sprouts keeps its current sign-off in each locale. |
+| Evolve Sprouts headings in capitals | Kept in the first pass. Copy is not part of the move. |
+| Language of sign-in and decisions | Sign-in is localised where the request carries a locale. Siu Tin Dei ticket decisions stay English until the ticket stores a locale. |
+| Evolve Sprouts stored SES templates | Kept. Only the shell they wrap changes. |
+
+## Audiences and templates
+
+Every message declares one template. The template fixes the layout, the
+subject shape and the headers. The brand fixes the names, colours, logo,
+sign-off and footer.
+
+| Template | Audience | Used for | Layout |
+| --- | --- | --- | --- |
+| Notice | Internal | One event: a failure, a new ticket, a key use, a lead | Severity line, headline, facts, optional quote, one link, footer |
+| Digest | Internal | A scheduled summary | Headline, titled sections, one link, footer |
+| Account | Customer | A sign-in code, confirming an address | Brand header, headline, one code or one button, footer |
+| Transactional | Customer | A booking, an invoice, a decision, an acknowledgement | Brand header, headline, greeting, short lead, facts, one button, sign-off, footer |
+| Letter | Customer | Outreach, a lead hand-off, a reply written from a mailbox | Plain text look, no logo, no button, signature block, footer |
+| Newsletter | Customer | An issue to a list | Brand header, free body, why you get this, unsubscribe |
+
+All six share one skeleton. A message is a list of blocks, and each
+template allows a subset of them in a fixed order:
+
+| Block | Notice | Digest | Account | Transactional | Letter | Newsletter |
+| --- | --- | --- | --- | --- | --- | --- |
+| Brand header | | | yes | yes | | yes |
+| Severity line | yes | | | | | |
+| Headline | yes | yes | yes | yes | | |
+| Greeting | | | | yes | yes | |
+| Paragraph | yes | yes | yes | yes | yes | yes |
+| Facts (label and value rows) | yes | | | yes | | |
+| Section (title and lines) | | yes | | | | yes |
+| Quote (text from outside) | yes | | | yes | yes | |
+| Code | | | yes | | | |
+| Action (one button or link) | yes | yes | yes | yes | | yes |
+| Sign-off | | | | yes | yes | yes |
+| Footer | yes | yes | yes | yes | yes | yes |
+
+Severity is one of `info`, `success`, `warning`, `failure`, `recovered`
+and `security`. It is written as a word on the severity line, never only
+as a colour.
+
+## Rendering
+
+- The text part and the HTML part are rendered from the same blocks, so
+  they cannot say different things. The text part always exists.
+- Every value is HTML-escaped in one place, the renderer. Templates never
+  build HTML from strings.
+- Every value that reaches a header has CR and LF removed.
+- Links in an action block are `https` only.
+- HTML uses a single-column table layout up to 600 pixels wide, inline
+  styles, and system fonts. The brand name is written as text next to
+  the logo, so the header still reads when images are blocked. Colours
+  pass contrast in light and dark mode.
+- Text quoted from outside, such as an error message, a visitor's
+  message or a moderator's note, sits in a quote block and is never
+  treated as markup.
+- No tracking pixels and no click-tracking redirects.
+
+## Subjects
+
+| Audience | Shape | Example |
+| --- | --- | --- |
+| Internal | `[Product] Area: what happened (reference)` | `[Finding Alpha] Jobs: prices failed` |
+| Customer | `What happened, or what to do (reference)` | `Your access request was approved (T-1042)` |
+
+- The internal bracket is always the full product name, so one mail
+  filter per product works: `[LX Software]`, `[Siu Tin Dei]`,
+  `[Evolve Sprouts]`, `[Finding Alpha]`.
+- The area is a short noun from the catalogue: `LinkedIn`, `CI`,
+  `Security`, `Board`, `Jobs`, `Sales`.
+- Sentence case. The outcome word is in the sentence: failed,
+  recovered, denied, approved.
+- A reference, when there is one, is last and in round brackets.
+- Customer subjects have no square brackets, no exclamation mark and no
+  brand suffix.
+- Outside production the subject starts with `[staging]`.
+- Subjects are at most 120 characters after filling.
+
+## Senders
+
+No address changes. Each address gets a display name, and customer mail
+gets a Reply-To that a person reads.
+
+| Address | Display name | Reply-To |
+| --- | --- | --- |
+| `hello@` (Siu Tin Dei) | Siu Tin Dei | The same mailbox |
+| `billing@` (Siu Tin Dei) | Siu Tin Dei Billing | The same mailbox |
+| `news@` (Siu Tin Dei) | Siu Tin Dei | `hello@` |
+| `partnerships@` on the partners domain | Siu Tin Dei Partnerships | As today |
+| `board@` (Siu Tin Dei) | Siu Tin Dei Board | None |
+| `no-reply@` (Siu Tin Dei), decisions | Siu Tin Dei | The support mailbox |
+| `no-reply@` (Siu Tin Dei), new tickets | Siu Tin Dei Notices | None |
+| `hello@` (Evolve Sprouts) | Evolve Sprouts | The same mailbox |
+| `no-reply@` (Evolve Sprouts) | Evolve Sprouts Notices | None |
+| Finding Alpha brief sender | Finding Alpha | None |
+| `linkedin@` on the inbound domain | LX Software LinkedIn | None |
+| `statements@` on the inbound domain | LX Software Statements | None |
+| The security sender | LX Software Security | None |
+| The CI sender | LX Software CI | None |
+
+SES authorises a send against the bare From address, and a display-name
+form counts as a different identity. The kit passes the bare address to
+SES and puts the display name in the MIME `From` header, as
+`board_mail.send_plan` does today. Each new display name is tested with
+one live send before its phase ships.
+
+## Headers
+
+| Header | Notice, Digest | Account, Transactional | Letter | Newsletter |
+| --- | --- | --- | --- | --- |
+| `From` with display name | yes | yes | yes | yes |
+| `Reply-To` | no | a mailbox a person reads | the sending mailbox | a mailbox a person reads |
+| `Auto-Submitted: auto-generated` | yes | yes | outreach only | yes |
+| `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` | no | no | outreach only | yes |
+| `X-LX-Mail: <catalogue id>; env=<environment>; id=<message id>` | yes | yes | yes | yes |
+| Text and HTML parts | both | both | text, HTML optional | both |
+
+Board replies keep `X-Siutindei-Board`. A reply keeps `In-Reply-To` and
+`References`.
+
+## Wording
+
+| Rule | Standard |
+| --- | --- |
+| Product names | Siu Tin Dei, 小天地, Evolve Sprouts, Finding Alpha, LX Software. Lowercase forms such as `siutindei` appear only in addresses and links. |
+| Sign-off | One per brand and locale, held in the brand table. The Siu Tin Dei team and 小天地團隊. Evolve Sprouts keeps its current sign-off in English and both Chinese forms. Internal mail has no sign-off. |
+| Language | Customer mail is in the reader's language when the request carries one, otherwise English. Outreach stays bilingual. Internal mail is English. |
+| Time | Hong Kong time with its label, for example `11 Dec 2026, 08:43 HKT`. |
+| Customer footer | Who sent it and why, how to reach a person, and unsubscribe on list mail. |
+| Internal footer | Sent automatically, the catalogue id, the environment and the request or job id. |
+| Moving a message | Wording is frozen while a message moves to its template. Copy changes are a separate pull request. |
+
+## Operating rules
+
+- Outside production, customer mail goes to one test address with
+  `[staging]` in the subject, or is logged and skipped. Evolve Sprouts
+  does this today. The other products adopt it with the kit.
+- A notice never fails the job that raised it. A failed customer send
+  is logged with the catalogue id and shown where a person started it.
+- One log line per send: catalogue id, SES message id and recipient
+  count. Never the address.
+- Quiet windows and once-per-day rules stay where they are today and are
+  recorded in the catalogue.
+- Siu Tin Dei mail is copied to the board inbox. A new header or sender
+  on a message that can reach a `siutindei.com` mailbox needs a board
+  ingest test, so the board still files it as automatic mail.
+
+## Mail the kit cannot format
+
+| Source | Product | Note |
+| --- | --- | --- |
+| CloudWatch alarms through SNS | Siu Tin Dei | AWS writes the text. |
+| Mailchimp | Evolve Sprouts | Edited in Mailchimp. Apply the names and sign-off there by hand. |
+| Cognito verification | Siu Tin Dei, Finding Alpha | Auto-verify is on in both user pools. If Cognito ever mails a code, it uses the AWS default text. |
+
+## Rollout
+
+Each phase is one or more pull requests in one repository and can be
+reverted on its own. Zones are each repository's `zones.md`.
+
+| Phase | Scope | Zone |
+| --- | --- | --- |
+| 0 | This page and the catalogue | Green |
+| 1 | The mail kit in `backend/lambda/admin`, with a rendered gallery of every catalogue message. No live message changes. | Yellow |
+| 2 | lx-software internal notices | Yellow. The CI Worker in `scripts/cloudflare` is red. |
+| 3 | lx-software customer mail | Yellow |
+| 4 | siutindei | Yellow. Sign-in under `backend/src/app/auth` is red. |
+| 5 | evolvesprouts | Yellow. `customer_billing.py` is red. |
+| 6 | findingalpha | Yellow. `breakers.py` is red. |
+| 7 | A check in each repository that every send goes through the kit and names a catalogue id | Mixed |
+
+The customer phases start only after the owner approves the phase 1
+gallery. Each phase sends the old and new subject list to the owner
+before it ships, so mail filters can be updated.
+
+The siutindei ticket mail escaping and the missing Reply-To on its
+decisions are fixed ahead of phase 4, outside this rollout.

@@ -41,6 +41,9 @@ paths need a plan or an approval first.
   the Siu Tin Dei Executive Board.
 - [`docs/architecture/linkedin-reach.md`](docs/architecture/linkedin-reach.md):
   LinkedIn reach.
+- [`docs/architecture/mail-standard.md`](docs/architecture/mail-standard.md)
+  and [`mail-catalogue.md`](docs/architecture/mail-catalogue.md): how
+  every email is named, laid out and addressed, and the list of them.
 - [`docs/deployment/setup.md`](docs/deployment/setup.md): AWS, GitHub
   OIDC, and CDK bootstrap.
 - [`docs/deployment/public-website.md`](docs/deployment/public-website.md):
