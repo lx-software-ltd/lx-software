@@ -465,6 +465,25 @@ class ReviewCompileTests(BoardTestCase):
             board_review.send_digest(self.table, self.settings, review)
         self.assertIn("staging check failed", captured["text"])
 
+    def test_send_digest_raises_when_the_send_fails(self) -> None:
+        self.settings["review"] = board_store.normalize_review_config({"digestTo": "founder@example.com"})
+        review = {"date": "2026-09-09", "headline": {}}
+
+        def fake_deliver(message, delivery, **_kwargs):
+            from mail_kit.send import SendResult
+
+            del delivery
+            return SendResult(False, "", "", message.catalogue_id, 0, error="AccessDeniedException")
+
+        with (
+            patch.object(board_mail, "sending_enabled", return_value=True),
+            patch("mail_outbound.deliver", side_effect=fake_deliver),
+            patch.object(board_code, "staging_preview", return_value={"behindBy": 0, "aheadBy": 0, "commits": []}),
+        ):
+            with self.assertRaises(board_mail.MailError) as raised:
+                board_review.send_digest(self.table, self.settings, review)
+        self.assertIn("AccessDeniedException", str(raised.exception))
+
     def test_headline_lines_include_exhausted_revalidates(self) -> None:
         lines = board_review._headline_lines(
             {

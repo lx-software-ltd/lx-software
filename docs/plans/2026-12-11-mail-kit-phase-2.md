@@ -59,6 +59,14 @@ pins that renderer.
 
 Revert the commit. Subjects and display names return to the previous senders. The kit stays.
 
+## Review fixes
+
+A bad recipient is a send result, so a LinkedIn or statement job does not
+crash. A SES refusal logs the error code and not an address. A failed daily
+review raises, so the schedule retries. Statement lines keep their old order.
+The CI header does not invent a Message-ID. The worker clips a subject by
+code point, and the fixture covers an apostrophe, a newline, and an emoji.
+
 ## Open questions
 
 None. The owner approved the internal notices and the CI worker together.

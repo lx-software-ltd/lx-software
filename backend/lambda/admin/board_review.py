@@ -673,7 +673,7 @@ def send_digest(table: Any, settings: dict[str, Any], review: dict[str, Any]) ->
     review = {**review, "promotion": _promotion_section()}
     result, html_body = board_review_mail.send(table, review, digest_to)
     if not result.ok:
-        return {"ok": False, "skipped": result.skipped or "send_failed"}
+        raise board_mail.MailError(f"Daily review was not sent ({result.error or result.skipped or 'send_failed'}).")
     review = {**review, "digestHtml": html_body, "digestSentAt": board_store.now_iso()}
     if review.get("date"):
         board_store.put_review_snapshot(table, str(review["date"]), review)

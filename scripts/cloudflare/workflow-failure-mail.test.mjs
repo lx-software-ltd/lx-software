@@ -293,6 +293,13 @@ test("the default fetch uses the email binding", async () => {
   assert.equal(sent.length, 1);
 });
 
+test("a live notice does not invent a message id", () => {
+  const message = messageFor(payload(), env());
+  assert.equal(message.headers["X-LX-Mail"].includes("id="), false);
+  assert.equal(message.headers["X-LX-Mail"].includes("@"), false);
+  assert.equal(message.headers["Auto-Submitted"], "auto-generated");
+});
+
 test("the notice matches the kit fixture", () => {
   const fixture = JSON.parse(readFileSync(new URL("./ci-notice-fixture.json", import.meta.url), "utf8"));
   for (const row of fixture.cases) {

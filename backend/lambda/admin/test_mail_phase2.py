@@ -100,6 +100,16 @@ class TestKitIngest(MailTestCase):
         self.assertFalse(thread["unread"])
 
 
+class TestLinkedInNotice(unittest.TestCase):
+    def test_a_bad_address_or_a_mismatch_does_not_raise(self) -> None:
+        import linkedin
+        import linkedin_notice
+
+        notice = linkedin_notice.drafts_ready(1, "https://admin.lx-software.com/lx-software?tab=linkedin")
+        self.assertFalse(linkedin.send_notice("owner@localhost", notice.subject, notice.body, notice=notice))
+        self.assertFalse(linkedin.send_notice("owner@example.com", "other", notice.body, notice=notice))
+
+
 class TestCiFixture(unittest.TestCase):
     def test_the_worker_fixture_matches_the_kit(self) -> None:
         stored = json.loads(_FIXTURE.read_text(encoding="utf-8"))

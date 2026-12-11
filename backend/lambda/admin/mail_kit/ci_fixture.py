@@ -42,6 +42,15 @@ def cases() -> list[dict[str, Any]]:
     recovered_facts = [row[:] for row in facts]
     recovered_facts[2] = ["Conclusion", "success"]
     recovered_facts.append(["Status", "recovered"])
+    escaped = _case(
+        catalogue_id="lx.ci.workflow-failed",
+        severity="failure",
+        happened=("a" * 99) + "😀" + "tail",
+        headline="A <name> failed on O'Hara's branch.",
+        facts=[["Workflow", "Tom's <run>\nsecond"]],
+        job_id="16",
+        message_id="<ci-16@lx-software.com>",
+    )
     recovered = _case(
         catalogue_id="lx.ci.workflow-recovered",
         severity="recovered",
@@ -51,7 +60,7 @@ def cases() -> list[dict[str, Any]]:
         job_id="15",
         message_id="<ci-15-recovered@lx-software.com>",
     )
-    return [failure, recovered]
+    return [failure, recovered, escaped]
 
 
 def render_case(case: dict[str, Any]) -> dict[str, Any]:

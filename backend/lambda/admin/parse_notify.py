@@ -155,7 +155,7 @@ def _format_ingested_line(row: dict[str, Any]) -> str:
 
 def notice_for(doc: dict[str, Any]) -> tuple[Any, Any] | None:
     """The kit message for a terminal parse job, or ``None``."""
-    from mail_kit.model import Action, Delivery, Facts, Headline, Message, Paragraph, Quote, Section, Severity, Template
+    from mail_kit.model import Action, Delivery, Facts, Headline, Message, Quote, Section, Severity, Template
     from mail_kit.subjects import internal_subject
     from mail_outbound import environment_name
 
@@ -171,26 +171,21 @@ def notice_for(doc: dict[str, Any]) -> tuple[Any, Any] | None:
     succeeded = status == "succeeded"
     outcome = "succeeded" if succeeded else "failed"
     rows = [("Entity", label), ("Job", job_id), ("Source", source)]
-    blocks: list[Any] = [Headline(f"A statement parse job {outcome}.")]
+    blocks: list[Any] = [
+        Headline(f"A statement parse job {outcome}."),
+        Facts(rows=tuple(rows)),
+        Section("Files:", tuple(files)) if files else Section("Files: (none recorded)", ()),
+    ]
     if succeeded:
-        repeated = _repeated_filename_lines(doc)
-        if repeated:
-            blocks.append(Paragraph(repeated[0]))
-            blocks.extend(Paragraph(line) for line in repeated[1:])
         try:
             added = int(doc.get("addedLines") or 0)
         except (TypeError, ValueError):
             added = 0
-        rows.append(("Lines added", str(added)))
-    blocks.append(Facts(rows=tuple(rows)))
-    if files:
-        blocks.append(Section("Files:", tuple(files)))
-    else:
-        blocks.append(Paragraph("Files: (none recorded)"))
-    if succeeded:
+        blocks.append(Section(f"Lines added: {added}", ()))
         ingested = _ingested_lines(doc)
         if ingested:
             blocks.append(Section("Ingested lines:", tuple(ingested)))
+        blocks.extend(Section(line, ()) for line in _repeated_filename_lines(doc))
     else:
         err = str(doc.get("errorMessage") or "Statement parse failed").strip()
         blocks.append(Quote(f"Error: {err}"))
@@ -249,6 +244,7 @@ def notify_parse_job_outcome(doc: dict[str, Any]) -> bool:
     """Send a success/failure email when notify is configured. Never raises."""
     from dataclasses import replace
 
+    from http_common import _log_event
     from mail_outbound import deliver
 
     recipients = notify_recipients()
@@ -259,4 +255,20 @@ def notify_parse_job_outcome(doc: dict[str, Any]) -> bool:
         return False
     message, delivery = pair
     result = deliver(message, replace(delivery, to=tuple(recipients)), client=_ses_client())
+    job_id = str(doc.get("jobId") or "")[:64]
+    if result.ok:
+        _log_event(
+            "info",
+            tag="parse_job_notify_sent",
+            job_id=job_id,
+            status=str(doc.get("status") or ""),
+            recipients=len(recipients),
+        )
+    else:
+        _log_event(
+            "warning",
+            tag="parse_job_notify_send_failed",
+            job_id=job_id,
+            error=result.error or result.skipped or "send_failed",
+        )
     return result.ok

@@ -39,13 +39,12 @@ def notify_from_address() -> str:
 
 
 def send_notice(to_address: str, subject: str, body: str, **_fields: Any) -> bool:
-    """Tests patch this. The live path sends the notice the caller built."""
-    del subject, body
+    """Send the notice when subject and body are that notice's own strings."""
     address = str(to_address or "").strip()
     notice = _fields.get("notice")
-    if not address or not isinstance(notice, linkedin_notice.Notice):
-        return False
-    return linkedin_notice.deliver_notice(address, notice, from_address=notify_from_address())
+    if address and isinstance(notice, linkedin_notice.Notice) and (notice.subject, notice.body) == (subject, body):
+        return linkedin_notice.deliver_notice(address, notice, from_address=notify_from_address())
+    return False
 
 
 def _admin_origin() -> str:

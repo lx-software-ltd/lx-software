@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from mail_kit.build import build_mail, check_address, for_staging, mime_bytes
-from mail_kit.model import CUSTOMER, BuiltMail, MailKitError
+from mail_kit.model import CUSTOMER, BuiltMail, Delivery, MailKitError, Message
 from mail_kit.textutil import clip, single_line
 
 logger = logging.getLogger("mail_kit")
@@ -35,6 +35,7 @@ class SendResult:
     recipients: int
     detail: str = ""
     raw: bytes = b""
+    error: str = ""
 
 
 def send(
@@ -63,9 +64,7 @@ def send(
         _safe_log(write, {"level": "warning", "tag": "lx_mail_skipped", "id": catalogue_id, "reason": "invalid"})
         return SendResult(False, "invalid", "", catalogue_id, 0)
     except Exception as exc:
-        _safe_log(write, {"level": "error", "tag": "lx_mail_failed", "id": catalogue_id, "error": type(exc).__name__})
-        detail = " ".join(str(exc).split())[:700]
-        return SendResult(False, "", "", catalogue_id, 0, detail)
+        return _failed(write, catalogue_id, exc)
 
 
 def _deliver(
@@ -122,6 +121,48 @@ def _deliver(
     copies = len(recipients) + len(mailing.delivery.cc)
     _safe_log(write, {"level": "info", "tag": "lx_mail_sent", "id": catalogue_id, "ses": ses_id, "to": copies})
     return SendResult(True, "", ses_id, catalogue_id, copies, raw=raw)
+
+
+def submit(
+    message: Message,
+    delivery: Delivery,
+    *,
+    client: Any,
+    production: bool,
+    log: Log | None = None,
+) -> SendResult:
+    """Build and send. A bad message is a result, the same as a SES refusal."""
+    write = log or _default_log
+    catalogue_id = message.catalogue_id
+    try:
+        built = build_mail(message, delivery)
+    except MailKitError:
+        _safe_log(write, {"level": "warning", "tag": "lx_mail_skipped", "id": catalogue_id, "reason": "invalid"})
+        return SendResult(False, "invalid", "", catalogue_id, 0, error="invalid")
+    except Exception as exc:
+        return _failed(write, catalogue_id, exc)
+    return send(built, client=client, production=production, log=write)
+
+
+def _failed(write: Log, catalogue_id: str, exc: BaseException) -> SendResult:
+    code = _error_code(exc)
+    _safe_log(write, {"level": "error", "tag": "lx_mail_failed", "id": catalogue_id, "error": code})
+    detail = " ".join(str(exc).split())[:700]
+    return SendResult(False, "", "", catalogue_id, 0, detail, error=code)
+
+
+def _error_code(exc: BaseException) -> str:
+    """SES error code, or the exception type. Never an address."""
+    response = getattr(exc, "response", None)
+    code = ""
+    if isinstance(response, dict):
+        err = response.get("Error")
+        if isinstance(err, dict):
+            code = str(err.get("Code") or "")
+    code = "".join(code.split())
+    if code and "@" not in code and code.isascii() and len(code) <= 64:
+        return code
+    return type(exc).__name__
 
 
 def _tag(name: str, value: str) -> dict[str, str]:

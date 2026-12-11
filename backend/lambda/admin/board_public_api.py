@@ -466,10 +466,12 @@ def notify_key_use(
             sent_at=now,
         )
     except Exception as exc:
-        _log_event("warning", tag="public_api_notify_failed", key_id=key_id, error=str(exc)[:200])
+        _log_event("warning", tag="public_api_notify_failed", key_id=key_id, error=type(exc).__name__)
         return
-    if sent:
-        _log_event("info", tag="public_api_notify_sent", key_id=key_id, path_class=path_cls, kind=kind)
+    if not sent:
+        _log_event("warning", tag="public_api_notify_failed", key_id=key_id, error="not_sent")
+        return
+    _log_event("info", tag="public_api_notify_sent", key_id=key_id, path_class=path_cls, kind=kind)
 
 
 def handle_internal_notify(event: dict[str, Any]) -> dict[str, Any]:

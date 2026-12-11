@@ -11,9 +11,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from mail_kit.build import build_mail
 from mail_kit.model import Delivery, Message
-from mail_kit.send import SendResult, send
+from mail_kit.send import SendResult, submit
 
 _ses: Any = None
 
@@ -48,8 +47,8 @@ def deliver(
     index_table: Any = None,
     sent_by: str = "",
 ) -> SendResult:
-    """Build, send, and optionally index. Does not raise for a SES failure."""
-    result = send(build_mail(message, delivery), client=client or ses_client(), production=is_production())
+    """Build, send, and optionally index. Does not raise."""
+    result = submit(message, delivery, client=client or ses_client(), production=is_production())
     if result.ok and result.raw and index_table is not None:
         import board_mail
 

@@ -915,6 +915,8 @@ class CodeImplementHandoffTests(BoardTestCase):
         super().setUp()
         os.environ["BOARD_STAFF_ENABLED"] = "true"
         self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
+        # The base case sets a bucket name, and that name wins over the memory flag.
+        os.environ.pop("ASSETS_BUCKET_NAME", None)
         patcher = patch.object(board_async, "invoke_async", side_effect=lambda payload, *, fallback=None: None)
         patcher.start()
         self.addCleanup(patcher.stop)

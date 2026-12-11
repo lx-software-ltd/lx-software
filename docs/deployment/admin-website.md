@@ -447,9 +447,8 @@ mailbox exists, resend the verification from the SES identity page, or delete
 the identity and deploy again so SES sends a new link. Until the link is
 opened, SES refuses the send and the partner request still succeeds. If the
 address identity already exists in SES, CloudFormation create fails and the
-deploy rolls back. A failed send logs `board_mail_send_failed` with the SES
-resource ARN, then
-`public_api_notify_failed` with the error cut to 200 characters.
+deploy rolls back. A failed send logs `lx_mail_failed` with the catalogue id
+and the SES error code, and no address, then `public_api_notify_failed`.
 
 The address identity has no Easy DKIM tokens. SES signs as `amazonses.com`.
 `_dmarc.lx-software.com` is `v=DMARC1; p=none` (checked 2026-12-10). DMARC
@@ -1454,8 +1453,8 @@ its bucket / role / KMS policies must allow the shared-set SourceArn
 6. **Mail → Send test email**: the header shows SES `GetEmailIdentity` /
    `GetAccount` status (cached 10 min), including the custom MAIL FROM
    domain and `MailFromDomainStatus`. One message goes from `hello@` to
-   your sign-in address. A refusal shows the full SES error inline and as
-   `board_mail_send_failed` in CloudWatch. Do this before asking a persona
+   your sign-in address. A refusal shows the full SES error inline. CloudWatch
+   logs `lx_mail_failed` with the SES error code and no address. Do this before asking a persona
    to reply. `SUCCESS` means SPF can align with the header From; `FAILED`
    or a missing domain leaves the envelope on `*.amazonses.com`.
 

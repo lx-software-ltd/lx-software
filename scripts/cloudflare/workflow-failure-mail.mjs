@@ -198,7 +198,8 @@ function formatHkt(iso) {
 }
 
 function clipSubject(text) {
-  return text.length <= 120 ? text : `${text.slice(0, 119)}…`;
+  const chars = Array.from(text);
+  return chars.length <= 120 ? text : `${chars.slice(0, 119).join("")}…`;
 }
 
 export function renderNotice(input) {
@@ -254,10 +255,16 @@ export function renderNotice(input) {
     html,
     headers: {
       From: `${input.fromName} <${input.fromAddress}>`,
-      "X-LX-Mail": `${input.catalogueId}; env=${input.environment}; id=${input.messageId}`,
+      "X-LX-Mail": catalogueHeader(input),
       "Auto-Submitted": "auto-generated",
     },
   };
+}
+
+function catalogueHeader(input) {
+  const base = `${input.catalogueId}; env=${input.environment}`;
+  const id = String(input.messageId || "").trim();
+  return id ? `${base}; id=${id}` : base;
 }
 
 function safeId(value) {
@@ -295,7 +302,6 @@ export function messageFor(payload, env, kind = "failure") {
     sentAt: new Date().toISOString(),
     fromAddress: env.MAIL_FROM,
     fromName: FROM_NAME,
-    messageId: `<ci-${id}${recovered ? "-recovered" : ""}@lx-software.com>`,
   });
   return {
     to: env.MAIL_TO,
