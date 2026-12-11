@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 
-def extra(table: Any) -> dict[str, Any]:
+def gate_fields(table: Any) -> dict[str, Any]:
     import board_actions
     import board_founder
     import board_lessons
@@ -28,7 +28,8 @@ def front(review: dict[str, Any]) -> list[str]:
             text = str(row.get("line") or row.get("ask") or "").strip()
             if text:
                 lines.append(text)
-    duties = review.get("dutyYield") if isinstance(review.get("dutyYield"), dict) else {}
+    raw_duties = review.get("dutyYield")
+    duties = raw_duties if isinstance(raw_duties, dict) else {}
     for duty, row in list(duties.items())[:8]:
         if not isinstance(row, dict):
             continue

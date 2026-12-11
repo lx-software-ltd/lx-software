@@ -1254,6 +1254,18 @@ export type BoardReviewSnapshot = {
     readonly failureLine?: string;
     readonly canRevise?: boolean | null;
   }[];
+  readonly openAsks?: readonly {
+    readonly id: string;
+    readonly ask: string;
+    readonly line?: string;
+    readonly due?: string;
+    readonly recommendation?: string;
+  }[];
+  readonly actionDrops?: readonly { readonly title?: string }[];
+  readonly lessonBlocks?: readonly { readonly sentence?: string; readonly proposal?: string }[];
+  readonly dutyYield?: Readonly<
+    Record<string, { readonly delivered?: number; readonly returned?: number; readonly blocked?: number; readonly spendUsd?: number }>
+  >;
 };
 
 

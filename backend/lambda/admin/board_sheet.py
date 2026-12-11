@@ -20,6 +20,10 @@ _UNKNOWN = (
 )
 
 
+def _map(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _rows(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         return []
@@ -47,8 +51,8 @@ def _hours_since(stamp: Any) -> str:
 def unknowns(sheet: dict[str, Any]) -> list[str]:
     """Facts this pack cannot hold. Each one becomes a fact ask."""
     missing: list[str] = []
-    web = sheet.get("web") if isinstance(sheet.get("web"), dict) else {}
-    meta = sheet.get("meta") if isinstance(sheet.get("meta"), dict) else {}
+    web = _map(sheet.get("web"))
+    meta = _map(sheet.get("meta"))
     if "priorSessions" not in web and "conversions" not in web:
         missing.append(_UNKNOWN[0][1])
     elif "conversions" not in web:
@@ -73,8 +77,8 @@ def evidence_line(action: dict[str, Any]) -> str:
 
 
 def render(sheet: dict[str, Any]) -> str:
-    flags = sheet.get("signals") if isinstance(sheet.get("signals"), dict) else {}
-    aws = sheet.get("aws") if isinstance(sheet.get("aws"), dict) else {}
+    flags = _map(sheet.get("signals"))
+    aws = _map(sheet.get("aws"))
     try:
         spent = float(aws.get("totalUsd") or 0)
     except (TypeError, ValueError):
@@ -99,7 +103,7 @@ def render(sheet: dict[str, Any]) -> str:
     ]
     if aws:
         lines.append(f"AWS last month USD {spent:.2f} (HKD {spent * rate:.0f}) against a HKD {cap:.0f} tools cap.")
-    web = sheet.get("web") if isinstance(sheet.get("web"), dict) else {}
+    web = _map(sheet.get("web"))
     if web.get("sessions") is not None or web.get("users") is not None:
         lines.append(f"Web last 7 days: {web.get('sessions', 0)} sessions, {web.get('users', 0)} users.")
     delivered = [_title(row) for row in _rows(sheet.get("staffDelivered")) if _title(row)]
@@ -108,10 +112,10 @@ def render(sheet: dict[str, Any]) -> str:
     inflight = [_title(row) for row in _rows(sheet.get("staffInFlight")) if _title(row)]
     if inflight:
         lines.append("Staff in flight: " + "; ".join(inflight[:8]) + ".")
-    meta = sheet.get("meta") if isinstance(sheet.get("meta"), dict) else {}
+    meta = _map(sheet.get("meta"))
     if meta.get("reach") is not None or meta.get("published") is not None:
         lines.append(f"Content published: {meta.get('published', 0)}. Reach: {meta.get('reach', 'not on the pack')}.")
-    outreach = sheet.get("outreach") if isinstance(sheet.get("outreach"), dict) else {}
+    outreach = _map(sheet.get("outreach"))
     if outreach:
         lines.append(f"Outreach sent {outreach.get('sent', 0)}, replied {outreach.get('replied', 0)}.")
     approvals = _rows(sheet.get("pendingApprovals"))
@@ -122,7 +126,7 @@ def render(sheet: dict[str, Any]) -> str:
             age = _hours_since(row.get("createdAt"))
             bits.append(f"{label} ({age})" if age else label)
         lines.append("Pending approvals: " + "; ".join(bits) + ".")
-    calendar = sheet.get("founderCalendar") if isinstance(sheet.get("founderCalendar"), dict) else {}
+    calendar = _map(sheet.get("founderCalendar"))
     kept = [str(item) for item in calendar.get("kept") or [] if str(item).strip()]
     if kept:
         lines.append("Founder kept this week: " + "; ".join(kept[:8]) + ".")
@@ -130,7 +134,7 @@ def render(sheet: dict[str, Any]) -> str:
         first = str(calendar.get("text")).strip().splitlines()
         if first:
             lines.append("Founder calendar: " + first[0][:200])
-    mail = sheet.get("mail") if isinstance(sheet.get("mail"), dict) else {}
+    mail = _map(sheet.get("mail"))
     if mail.get("unreadCount") is not None or mail.get("threadCount") is not None:
         lines.append(f"Mail threads waiting: {mail.get('unreadCount', 0)} unread of {mail.get('threadCount', 0)}.")
     actions = _rows(sheet.get("openActions"))

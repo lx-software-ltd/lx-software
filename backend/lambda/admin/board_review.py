@@ -336,7 +336,7 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
     import board_headline
 
     board_headline.attach(table, doc, settings)
-    doc.update(board_review_gate.extra(table))
+    doc.update(board_review_gate.gate_fields(table))
     doc["digestHtml"] = render_digest_html(doc)
     board_store.put_review_snapshot(table, date_hkt, doc)
     return doc

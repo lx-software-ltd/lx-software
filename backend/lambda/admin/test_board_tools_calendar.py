@@ -10,8 +10,14 @@ from board_tools_core import ToolContext
 from test_board import BoardTestCase
 
 
-def _add(title: str, due: str) -> dict[str, str]:
-    return {"title": title, "detail": "What done looks like.", "dueDate": due, "reason": "The week needs it."}
+def _add(title: str, due: str) -> dict[str, str | int]:
+    return {
+        "title": title,
+        "detail": "What done looks like.",
+        "dueDate": due,
+        "minutes": 30,
+        "reason": "The week needs it.",
+    }
 
 
 class CalendarToolTests(BoardTestCase):
@@ -29,7 +35,7 @@ class CalendarToolTests(BoardTestCase):
     def test_list_returns_open_rows_and_counts(self) -> None:
         due = today_hkt()
         board_calendar.create_item(
-            self.table, {"title": "Read the guide", "detail": "", "dueDate": due}, added_by="owner"
+            self.table, {"title": "Read the guide", "detail": "", "dueDate": due, "minutes": 30}, added_by="owner"
         )
         outcome = self._run("act", "board_calendar_list", {})
         self.assertEqual(outcome.status, "ok")
@@ -83,7 +89,7 @@ class CalendarToolTests(BoardTestCase):
         assert stored is not None
         self.assertEqual(stored["status"], "open")
         founder = board_calendar.create_item(
-            self.table, {"title": "Founder keeps this", "detail": "", "dueDate": due}, added_by="owner"
+            self.table, {"title": "Founder keeps this", "detail": "", "dueDate": due, "minutes": 30}, added_by="owner"
         )
         moved = self._run(
             "act",

@@ -43,7 +43,8 @@ def synthesis_messages(
 ) -> list[dict[str, str]]:
     """Minutes prompt. The full context pack is not included."""
     mode = str(doc.get("mode") or "standup")
-    sheet = doc.get("factSheet") if isinstance(doc.get("factSheet"), dict) else {}
+    raw_sheet = doc.get("factSheet")
+    sheet = raw_sheet if isinstance(raw_sheet, dict) else {}
     sheet_text = str(sheet.get("text") or "FACT SHEET\nNo facts recorded.")
     import board_meeting
 
@@ -114,7 +115,9 @@ def phase_usage(
 
 
 def _open_ask_text(doc: dict[str, Any]) -> str:
-    sheet = doc.get("factSheet") if isinstance(doc.get("factSheet"), dict) else {}
-    rows = sheet.get("openAsks") if isinstance(sheet.get("openAsks"), list) else []
+    raw_sheet = doc.get("factSheet")
+    sheet = raw_sheet if isinstance(raw_sheet, dict) else {}
+    raw_asks = sheet.get("openAsks")
+    rows = raw_asks if isinstance(raw_asks, list) else []
     lines = [f"- id {row.get('id')}: {row.get('line') or row.get('ask')}" for row in rows if isinstance(row, dict)]
     return "\n".join(lines) or "(none)"

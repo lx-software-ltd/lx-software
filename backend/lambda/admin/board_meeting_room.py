@@ -116,9 +116,13 @@ def speakers(doc: dict[str, Any]) -> tuple[list[str], list[dict[str, str]]]:
 
 
 def _aws_figure(sheet: dict[str, Any], over: bool) -> float:
-    aws = sheet.get("aws") if isinstance(sheet.get("aws"), dict) else {}
+    raw_aws = sheet.get("aws")
+    aws = raw_aws if isinstance(raw_aws, dict) else {}
+    figure = aws.get("totalUsd")
+    if figure is None:
+        return 1.0 if over else 0.0
     try:
-        return float(aws.get("totalUsd"))
+        return float(figure)
     except (TypeError, ValueError):
         return 1.0 if over else 0.0
 

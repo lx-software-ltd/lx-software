@@ -313,7 +313,9 @@ class RepeatAndStuckTests(BoardTestCase):
         )
         self.assertEqual(len(created), 2)
         self.assertEqual(len(dropped), 1)
-        self.assertEqual(board_review_gate.extra(self.table)["actionDrops"][0]["title"], "Post the WhatsApp update")
+        self.assertEqual(
+            board_review_gate.gate_fields(self.table)["actionDrops"][0]["title"], "Post the WhatsApp update"
+        )
 
     def test_a_stuck_item_is_not_offered_until_the_minutes_cover_it(self) -> None:
         board_store.put_action(
@@ -352,9 +354,9 @@ class RepeatAndStuckTests(BoardTestCase):
 
     def test_the_review_lists_open_asks_ahead_of_the_headline(self) -> None:
         board_founder.remember(self.table, [{"ask": "Draft the pricing note"}])
-        extra = board_review_gate.extra(self.table)
-        self.assertEqual(extra["openAsks"][0]["ask"], "Draft the pricing note")
-        lines = board_review_gate.front({"openAsks": extra["openAsks"], "dutyYield": {}})
+        fields = board_review_gate.gate_fields(self.table)
+        self.assertEqual(fields["openAsks"][0]["ask"], "Draft the pricing note")
+        lines = board_review_gate.front({"openAsks": fields["openAsks"], "dutyYield": {}})
         self.assertIn("Draft the pricing note", lines[0])
         doc = board_review.compile(self.table, board_store.load_settings(self.table), "2026-12-11")
         self.assertEqual(doc["openAsks"][0]["ask"], "Draft the pricing note")
