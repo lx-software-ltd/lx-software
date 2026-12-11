@@ -193,20 +193,29 @@ class AskTests(BoardTestCase):
         board_store.save_settings(self.table, settings)
         with mock.patch.dict("os.environ", {"BOARD_STAFF_ENABLED": "true"}):
             saved = board_asks.answer(self.table, "ask-yes", "yes")
+        self.assertIsNotNone(saved)
+        assert saved is not None
         self.assertEqual(saved["applied"], "went ahead")
-        self.assertEqual(board_store.get_action(self.table, "act-1").get("waitingOn"), "")
+        released = board_store.get_action(self.table, "act-1")
+        self.assertIsNotNone(released)
+        assert released is not None
+        self.assertEqual(released.get("waitingOn"), "")
         tasks = board_store.list_tasks(self.table, "queued", limit=20)
         self.assertTrue(any("pricing" in str(task.get("brief") or "") for task in tasks))
         again = board_asks.answer(self.table, "ask-yes", "yes")
+        self.assertIsNotNone(again)
+        assert again is not None
         self.assertTrue(again["duplicate"])
-        held = board_store.put_action(
+        board_store.put_action(
             self.table,
             {"actionId": "act-2", "title": "Hold the draft", "status": "open", "assignee": "coo"},
         )
-        del held
         board_founder.remember(self.table, [{"id": "ask-no", "ask": "Hold the draft", "actionId": "act-2"}])
         board_asks.answer(self.table, "ask-no", "no")
-        self.assertEqual(board_store.get_action(self.table, "act-2").get("waitingOn"), "founder")
+        held = board_store.get_action(self.table, "act-2")
+        self.assertIsNotNone(held)
+        assert held is not None
+        self.assertEqual(held.get("waitingOn"), "founder")
 
     def test_an_answered_fact_is_not_raised_again_and_keeps_its_wording(self) -> None:
         board_asks.raise_facts(self.table, ["whether the founder sent the school email by hand"])
@@ -223,7 +232,10 @@ class AskTests(BoardTestCase):
             self.table, day, {"date": day, "openAsks": [{"id": row["id"], "ask": row["ask"]}]}
         )
         board_asks.answer(self.table, row["id"], "Yes, it was sent.")
-        self.assertEqual(board_store.get_review_snapshot(self.table, day)["openAsks"], [])
+        review = board_store.get_review_snapshot(self.table, day)
+        self.assertIsNotNone(review)
+        assert review is not None
+        self.assertEqual(review["openAsks"], [])
         board_asks.raise_facts(self.table, ["whether the founder sent the school email by hand"])
         self.assertEqual(board_founder.open_asks(self.table), [])
 
@@ -509,6 +521,8 @@ class RepeatAndStuckTests(BoardTestCase):
             meeting_id="m-9",
         )
         closed = board_store.get_action(self.table, "stuck-2")
+        self.assertIsNotNone(closed)
+        assert closed is not None
         self.assertEqual(closed["status"], "done")
         self.assertEqual(closed["carriedUnchanged"], 0)
         self.assertIn("booked", closed["note"])
@@ -537,6 +551,8 @@ class RepeatAndStuckTests(BoardTestCase):
                 meeting_id="m-10",
             )
         tasked = board_store.get_action(self.table, "stuck-3")
+        self.assertIsNotNone(tasked)
+        assert tasked is not None
         self.assertEqual(tasked["status"], "open")
         self.assertEqual(tasked["carriedUnchanged"], 0)
         self.assertFalse(board_stuck.is_stuck(tasked))
