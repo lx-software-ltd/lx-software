@@ -1,4 +1,3 @@
-# template:if-present mail-preview
 name: Mail Preview
 
 on:
