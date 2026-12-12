@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import tempfile
@@ -13,10 +14,10 @@ from email.policy import default
 from pathlib import Path
 from unittest.mock import patch
 
-_LITERAL = re.compile(r'catalogue_id="([a-z0-9-]+\.[a-z0-9.-]+)"')
+_LITERAL = re.compile(r"""catalogue_id=["']([a-z0-9-]+\.[a-z0-9.-]+)["']""")
 _AWS = ("AWS_", "STRIPE_")
-# Messages this repository defines that are not in this product's customer list.
-_INTERNAL = frozenset(
+# Catalogue ids defined in this repository that this product does not send.
+_NOT_THIS_PRODUCT = frozenset(
     {
         "es.auth.sign-in",
         "es.booking.confirmed",
@@ -102,7 +103,9 @@ class MailPreviewRegistryTest(unittest.TestCase):
         from mail_kit.preview import export
         from mail_previews import previews
 
-        long = next(row for row in previews() if row.variant == "long")
+        long = next(
+            row for row in previews() if row.message.catalogue_id == "lx.newsletter.issue" and row.variant == "long"
+        )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             export([long], root, product="LX Software")
@@ -133,9 +136,40 @@ class MailPreviewRegistryTest(unittest.TestCase):
         self.assertEqual(len(pdfs), 1)
         self.assertTrue(pdfs[0].get_payload(decode=True).startswith(b"%PDF-"))
 
+    def test_the_scan_reads_either_quote(self) -> None:
+        sample = "catalogue_id=\"lx.billing.invoice\" catalogue_id='lx.outreach.sequence'"
+        self.assertEqual(_LITERAL.findall(sample), ["lx.billing.invoice", "lx.outreach.sequence"])
+
+    def test_every_customer_message_has_a_long_variant(self) -> None:
+        from mail_previews import previews
+
+        long = {row.message.catalogue_id for row in previews() if row.variant == "long"}
+        self.assertEqual(long, set(_customer_ids()))
+
+    def test_export_does_not_log_a_send(self) -> None:
+        from mail_kit.preview import export
+        from mail_previews import previews
+
+        records: list[str] = []
+
+        class _Capture(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record.getMessage())
+
+        handler = _Capture()
+        logger = logging.getLogger("mail_kit")
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                export(previews(), Path(directory), product="LX Software")
+        finally:
+            logger.removeHandler(handler)
+        self.assertFalse(any("lx_mail_sent" in line for line in records))
+
     def test_every_catalogue_literal_is_classified(self) -> None:
         listed = set(_customer_ids())
-        unknown = _literals() - listed - _INTERNAL
+        unknown = _literals() - listed - _NOT_THIS_PRODUCT
         self.assertEqual(unknown, set(), sorted(unknown))
 
     def test_every_customer_id_has_a_preview(self) -> None:

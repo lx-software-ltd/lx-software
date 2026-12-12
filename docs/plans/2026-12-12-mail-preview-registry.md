@@ -1,7 +1,13 @@
 # Plan: Mail preview registry
 
 **Status**: Done
-**Zone**: yellow
+**Zone**: red
+
+The registry is yellow. Moving the actions pin also edits deploy
+workflows, `manage-api-keys.yml`, `verify-rulesets.yml`, and
+`.pre-commit-config.yaml`, which the zone map marks red. The product
+requires one actions commit, so the pin cannot move on its own. The
+owner approved that bundle on 12 Dec 2026.
 
 ## Goal
 
@@ -35,6 +41,10 @@ subject the staging rule shortens.
 - The invoice file attaches `board_invoice_pdf.render_invoice`. That
   function only builds bytes.
 - The outreach file has no HTML part.
+- Every customer id has a `long` variant: a long name or title, and
+  CJK text where the builder accepts it.
+- Outreach addresses come from `mail_addresses`, which `board_outreach`
+  calls. The two do not each read the environment.
 - `send` stays skipped until the role variable exists.
 - Red files change only where the pin must move with the rest. The
   change is the commit SHA and the `# main` date.

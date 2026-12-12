@@ -36,10 +36,16 @@ def billing_address() -> str:
     return f"billing@{mail_domain()}"
 
 
+def outreach_local_part() -> str:
+    return (os.environ.get("OUTREACH_FROM_LOCAL_PART") or "partnerships").strip()
+
+
+def outreach_sending_domain() -> str:
+    return (os.environ.get("OUTREACH_SENDING_DOMAIN") or "partners.siutindei.com").strip()
+
+
 def outreach_from() -> str:
-    local = (os.environ.get("OUTREACH_FROM_LOCAL_PART") or "partnerships").strip()
-    domain = (os.environ.get("OUTREACH_SENDING_DOMAIN") or "partners.siutindei.com").strip()
-    return f"{local}@{domain}"
+    return f"{outreach_local_part()}@{outreach_sending_domain()}"
 
 
 def outreach_reply() -> str:

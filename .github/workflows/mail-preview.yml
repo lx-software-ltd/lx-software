@@ -19,6 +19,9 @@ on:
       - backend/lambda/admin/billing_mail.py
       - backend/lambda/admin/board_letter.py
       - backend/lambda/admin/board_invoice_pdf.py
+      - backend/lambda/admin/mail_outbound.py
+      - backend/lambda/admin/contract_constants.py
+      - backend/lambda/admin/requirements.txt
       - scripts/mail/**
       - .github/workflows/mail-preview.yml
       # template:end
@@ -35,6 +38,9 @@ on:
       - backend/lambda/admin/billing_mail.py
       - backend/lambda/admin/board_letter.py
       - backend/lambda/admin/board_invoice_pdf.py
+      - backend/lambda/admin/mail_outbound.py
+      - backend/lambda/admin/contract_constants.py
+      - backend/lambda/admin/requirements.txt
       - scripts/mail/**
       - .github/workflows/mail-preview.yml
       # template:end
