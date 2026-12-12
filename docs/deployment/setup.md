@@ -142,6 +142,24 @@ Secrets:
 | `PUBLIC_API_KEY_GPG_PASSPHRASE` | Encrypts minted keys in the public workflow logs. |
 | `OPENROUTER_MANAGEMENT_API_KEY` | For **Mint OpenRouter App Keys**. |
 
+## 5. GitHub environment (`mail-preview`)
+
+Repository environment. Deployment branch: `main` only. No required reviewers.
+
+| Name | Kind | Purpose |
+|------|------|---------|
+| `CDK_PARAM_MAIL_PREVIEW_TO` | Repository secret | Test inbox. `lxsoftware:MailPreviewTo`. Both **Deploy Backend** and the preview workflow read it, so it is not an environment secret. |
+| `MAIL_PREVIEW_ROLE_NAME` | Repository variable | `LxSoftwareMailPreviewRole`, set after that role deploys. Empty skips the send job. |
+| `MAIL_PREVIEW_CONFIGURATION_SET` | Repository variable | Leave unset. This stack does not create a preview configuration set. |
+
+The role trusts only `repo:lx-software-ltd@321652495/lx-software@1147603768:environment:mail-preview`. This repository issues that ID-form subject. The organization id and the repository id are already public through the GitHub API. This repository is public, so the deployment branch rule above is the control that matters: `main` only. That rule keeps the send job on `main`. The role can still email only the test inbox.
+
+The address is copied into the role's policy when the backend deploys. To change the inbox, update `CDK_PARAM_MAIL_PREVIEW_TO` and run **Deploy Backend**. Deleting the secret leaves the deployed address in place. The deploy script drops an empty value, and CloudFormation keeps the previous value of an omitted parameter. To stop sends, unset `MAIL_PREVIEW_ROLE_NAME`. The render job keeps working.
+
+`MailPreviewTo` is `noEcho`. That hides the parameter value in CloudFormation events. The address remains in the deployed IAM policy, readable by anyone in the account who can read IAM.
+
+The policy allows From `news@`, `hello@`, `billing@`, and `board@` on `SiutindeiBoardMailDomain`, plus the outreach local part on `SiutindeiBoardOutreachSendingDomain`. The render job builds those same addresses from the mail code defaults, because that job has no Lambda environment. The parameter defaults match those code defaults, and `production.json` does not override the mail domain or the outreach parameters. If one side changes, SES denies the send.
+
 ## Troubleshooting
 
 **`SSM parameter /cdk-bootstrap/hnb659fds/version not found`** — bootstrap

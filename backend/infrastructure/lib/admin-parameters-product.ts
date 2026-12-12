@@ -344,6 +344,13 @@ export function defineProductParameters(scope: cdk.Stack) {
         "Comma-separated addresses that receive an email when a statement parse job succeeds or fails. Empty disables notify. From is statements@InboundMailDomain (domain must be able to send in SES).",
     }
   );
+  const mailPreviewTo = new cdk.CfnParameter(scope, "MailPreviewTo", {
+    type: "String",
+    noEcho: true,
+    default: "",
+    description:
+      "Test inbox for the customer mail preview. The preview role may send only to this address. Empty matches no recipient. Repository secret CDK_PARAM_MAIL_PREVIEW_TO.",
+  });
 
   const evolvesproutsInvoiceRecipient = new cdk.CfnParameter(
     scope,
@@ -408,6 +415,7 @@ export function defineProductParameters(scope: cdk.Stack) {
     boardDeepDiveModel,
     inboundMailDomain,
     statementParseNotifyEmail,
+    mailPreviewTo,
     evolvesproutsInvoiceRecipient,
     evolvesproutsInvoiceReceiptRoleName,
   };
