@@ -142,6 +142,18 @@ Secrets:
 | `PUBLIC_API_KEY_GPG_PASSPHRASE` | Encrypts minted keys in the public workflow logs. |
 | `OPENROUTER_MANAGEMENT_API_KEY` | For **Mint OpenRouter App Keys**. |
 
+## 5. GitHub environment (`mail-preview`)
+
+Repository environment. Deployment branch: `main` only. No required reviewers.
+
+| Name | Kind | Purpose |
+|------|------|---------|
+| `CDK_PARAM_MAIL_PREVIEW_TO` | Repository secret | Test inbox. `lxsoftware:MailPreviewTo`. Both **Deploy Backend** and the preview workflow read it, so it is not an environment secret. |
+| `MAIL_PREVIEW_ROLE_NAME` | Repository variable | `LxSoftwareMailPreviewRole`, set after that role deploys. Empty skips the send job. |
+| `MAIL_PREVIEW_CONFIGURATION_SET` | Repository variable | Leave unset. This stack does not create a preview configuration set. |
+
+The role trusts only `repo:lx-software-ltd@321652495/lx-software@1147603768:environment:mail-preview`. This repository issues that ID-form subject.
+
 ## Troubleshooting
 
 **`SSM parameter /cdk-bootstrap/hnb659fds/version not found`** — bootstrap

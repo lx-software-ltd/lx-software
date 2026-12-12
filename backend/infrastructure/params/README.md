@@ -117,5 +117,14 @@ environment secret). The inbound domain must already be a verified SES
 identity that can send (out of the SES sandbox, or the destination address
 verified).
 
+### Customer mail preview
+
+`lxsoftware:MailPreviewTo` is the test inbox. Production uses
+`<FROM_GITHUB_SECRET: CDK_PARAM_MAIL_PREVIEW_TO>`, a repository secret
+(the deploy and the preview workflow both read it). Empty leaves the
+preview role unable to match a recipient. After deploy, set the
+repository variable `MAIL_PREVIEW_ROLE_NAME` to the `MailPreviewRoleName`
+output. See [`setup.md`](../../../docs/deployment/setup.md#5-github-environment-mail-preview).
+
 Secrets should not live in git; pass them via CI secrets or a private
 parameter file stored outside of git.

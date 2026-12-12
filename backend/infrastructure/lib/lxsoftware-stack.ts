@@ -11,6 +11,7 @@ import { defineAdminApiFunction } from "./admin-api-function";
 import { defineAdminBuckets, defineAdminTables, defineSharedEncryption } from "./admin-data";
 import { defineAdminParameters } from "./admin-parameters";
 import { defineInboundMail } from "./inbound-mail";
+import { defineMailPreviewRole } from "./mail-preview-role";
 import { AuthConstruct } from "./constructs/auth";
 
 /**
@@ -93,6 +94,13 @@ export class LxsoftwareStack extends cdk.Stack {
       assetsBucket: this.assetsBucket,
       sharedEncryptionKey: this.sharedEncryptionKey,
       lambdaDeadLetterQueue: this.lambdaDeadLetterQueue,
+    });
+
+    defineMailPreviewRole(this, {
+      mailPreviewTo: params.mailPreviewTo,
+      boardMailDomain: params.boardMailDomain,
+      outreachSendingDomain: params.outreachSendingDomain,
+      outreachFromLocalPart: params.outreachFromLocalPart,
     });
 
     const mail = defineInboundMail(this, {
