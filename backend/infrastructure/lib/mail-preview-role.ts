@@ -22,8 +22,11 @@ function mailbox(local: string, domain: string): string {
  *
  * SES authorizes a raw send against the mailbox identity, and a display
  * name is a different identity, so an identity-ARN resource list denies
- * the call in production. The grant is `Resource: *` with the two
- * conditions below, the same shape as `ses-send.ts`.
+ * the call in production. The grant is `Resource: *` with conditions on
+ * the sender and the recipient, the same shape as `ses-send.ts`.
+ *
+ * `ForAllValues` matches a request that omits `ses:Recipients`. `Null`
+ * false makes that key required, so a request with no recipient fails.
  */
 export function defineMailPreviewRole(
   scope: cdk.Stack,
@@ -68,6 +71,9 @@ export function defineMailPreviewRole(
           },
           "ForAllValues:StringEquals": {
             "ses:Recipients": [input.mailPreviewTo.valueAsString],
+          },
+          Null: {
+            "ses:Recipients": "false",
           },
         },
       }),

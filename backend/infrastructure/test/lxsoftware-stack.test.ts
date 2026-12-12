@@ -873,6 +873,7 @@ describe("Admin Lambda IAM policies", () => {
     expect(sends[0].Condition?.["ForAllValues:StringEquals"]?.["ses:Recipients"]).toEqual([
       { Ref: "MailPreviewTo" },
     ]);
+    expect(sends[0].Condition?.Null?.["ses:Recipients"]).toBe("false");
 
     const roles = Object.values(resourcesOfType("AWS::IAM::Role")).filter(
       (role) => role.Properties?.RoleName === "LxSoftwareMailPreviewRole",

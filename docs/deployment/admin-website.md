@@ -1383,8 +1383,11 @@ when the statement is long. Setting that parameter means the mailbox receives
 line-level financial detail from the statement, not only a job outcome.
 `lxsoftware:MailPreviewTo` (repository secret `CDK_PARAM_MAIL_PREVIEW_TO`)
 is the inbox for customer mail previews. The role `LxSoftwareMailPreviewRole`
-can send only to that address. Set `MAIL_PREVIEW_ROLE_NAME` to the
-`MailPreviewRoleName` output after deploy. Setup is
+can send only to that address. The address is copied into the role when
+the backend deploys, so changing it takes a new deploy, and deleting the
+secret leaves the deployed address in place. To stop sends, unset
+`MAIL_PREVIEW_ROLE_NAME`. Set that variable to the `MailPreviewRoleName`
+output after deploy. Setup is
 [`setup.md`](./setup.md#5-github-environment-mail-preview).
 
 The Evolve Sprouts stack still owns its bucket, topic, queue, role and

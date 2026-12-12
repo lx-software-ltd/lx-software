@@ -24,7 +24,7 @@ Creating the GitHub environment, the repository secret, or `MAIL_PREVIEW_ROLE_NA
 
 ## Invariants this change preserves
 
-The role trusts only `repo:lx-software-ltd@321652495/lx-software@1147603768:environment:mail-preview`. The policy allows `ses:SendEmail` and `ses:SendRawEmail`, with `ses:Recipients` equal to `MailPreviewTo` and `ses:FromAddress` equal to `news`, `hello`, `billing`, and `board` on `SiutindeiBoardMailDomain`, plus the outreach local part on `SiutindeiBoardOutreachSendingDomain`. The resource is `*`. An identity-ARN list denies a raw send in this account, which is why the other SES grants use the same shape. An empty `MailPreviewTo` matches no real recipient.
+The role trusts only `repo:lx-software-ltd@321652495/lx-software@1147603768:environment:mail-preview`. The policy allows `ses:SendEmail` and `ses:SendRawEmail`. `ses:Recipients` must be present and equal to `MailPreviewTo`. `ses:FromAddress` must be `news`, `hello`, `billing`, or `board` on `SiutindeiBoardMailDomain`, or the outreach local part on `SiutindeiBoardOutreachSendingDomain`. Those local parts match the mail code defaults the render job uses. The resource is `*`. An identity-ARN list denies a raw send in this account, which is why the other SES grants use the same shape. An empty `MailPreviewTo` matches no real recipient. Unset `MAIL_PREVIEW_ROLE_NAME` to stop sends. Deleting the secret leaves the deployed address in place.
 
 ## Done when
 
