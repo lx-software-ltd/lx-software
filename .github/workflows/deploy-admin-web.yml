@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/setup-node@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
         with:
           cache: npm
           working-directory: apps/admin_web
@@ -48,7 +48,7 @@ jobs:
 
       - name: Configure AWS credentials
         id: aws
-        uses: lx-software-ltd/actions/aws-oidc@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/aws-oidc@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
         with:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           region: ${{ vars.AWS_REGION }}
@@ -56,7 +56,7 @@ jobs:
       # template:optional admin-stack-settings
       - name: Read admin SPA settings
         id: stack_outputs
-        uses: lx-software-ltd/actions/cfn-stack-outputs@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/cfn-stack-outputs@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
         with:
           # template:set
           stack: lxsoftware
@@ -88,7 +88,7 @@ jobs:
         # template:end
 
       - name: Deploy admin web
-        uses: lx-software-ltd/actions/s3-cloudfront-deploy@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/s3-cloudfront-deploy@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
         with:
           # template:set
           source: apps/admin_web/dist

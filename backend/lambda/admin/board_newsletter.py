@@ -20,7 +20,6 @@ from http_common import _json_response, _log_event, _parse_json_body, html_heade
 LISTS = tuple(BOARD_STAFF_NEWSLETTER_LISTS)
 BATCH = 50
 CONFIG_SET = (os.environ.get("NEWSLETTER_CONFIG_SET") or "lxsoftware-admin-siutindei-newsletter").strip()
-FROM_LOCAL = (os.environ.get("NEWSLETTER_FROM_LOCAL_PART") or "news").strip() or "news"
 
 
 class NewsletterError(ValueError):
@@ -28,7 +27,9 @@ class NewsletterError(ValueError):
 
 
 def from_address() -> str:
-    return f"{FROM_LOCAL}@{board_mail.mail_domain()}"
+    from mail_addresses import newsletter_from
+
+    return newsletter_from()
 
 
 def _html_response(status: int, body: str) -> dict[str, Any]:
