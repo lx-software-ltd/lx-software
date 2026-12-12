@@ -8,17 +8,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, replace
-from email import message_from_bytes
-from email.policy import default
 from pathlib import Path
-from typing import Any
 
 from mail_kit.build import build_mail
 from mail_kit.model import CUSTOMER, Delivery, MailKitError, Message
 from mail_kit.send import send
 
 PLACEHOLDER = "preview@example.com"
-_STAGING_PREFIX = "[staging] "
 
 
 @dataclass(frozen=True)
@@ -29,14 +25,15 @@ class Preview:
 
 
 class _Capture:
-    """Records the SES request and returns a fake id. Nothing is sent."""
+    """Stands in for SES. Nothing is sent."""
 
-    def __init__(self) -> None:
-        self.request: dict[str, Any] | None = None
-
-    def send_email(self, **kwargs: Any) -> dict[str, str]:
-        self.request = kwargs
+    def send_email(self, **_kwargs: object) -> dict[str, str]:
         return {"MessageId": "preview"}
+
+
+def _quiet(_note: dict[str, object]) -> None:
+    """Drop the send log. A preview does not go out."""
+    return
 
 
 def export(previews: list[Preview], out_dir: Path, *, product: str) -> None:
@@ -45,13 +42,17 @@ def export(previews: list[Preview], out_dir: Path, *, product: str) -> None:
         raise MailKitError("The product name is missing.")
     directory = Path(out_dir)
     directory.mkdir(parents=True, exist_ok=True)
-    rows: list[dict[str, str]] = []
+    prepared: list[tuple[str, str, bytes, Preview]] = []
     seen: set[str] = set()
     for preview in previews:
-        name, production_subject, raw = _one(preview)
-        if name in seen:
+        item = _one(preview)
+        if item[0] in seen:
             raise MailKitError("Two previews share a file name.")
-        seen.add(name)
+        seen.add(item[0])
+        prepared.append(item)
+    _clear(directory)
+    rows: list[dict[str, str]] = []
+    for name, production_subject, raw, preview in prepared:
         (directory / name).write_bytes(raw)
         rows.append(
             {
@@ -70,7 +71,7 @@ def export(previews: list[Preview], out_dir: Path, *, product: str) -> None:
     )
 
 
-def _one(preview: Preview) -> tuple[str, str, bytes]:
+def _one(preview: Preview) -> tuple[str, str, bytes, Preview]:
     message = preview.message
     if message.template not in CUSTOMER:
         raise MailKitError("Internal mail is not a preview.")
@@ -82,14 +83,20 @@ def _one(preview: Preview) -> tuple[str, str, bytes]:
         client=_Capture(),
         production=False,
         staging_to=PLACEHOLDER,
+        log=_quiet,
     )
     if not result.ok or not result.raw:
         raise MailKitError("The preview was not sent.")
-    parsed = message_from_bytes(result.raw, policy=default)
-    subject = str(parsed.get("Subject", ""))
-    if not subject.startswith(_STAGING_PREFIX):
-        raise MailKitError("The preview subject has no staging prefix.")
-    return name, subject[len(_STAGING_PREFIX) :], result.raw
+    return name, built.subject, result.raw, preview
+
+
+def _clear(directory: Path) -> None:
+    """Drop an earlier run so a file it wrote cannot fail the next one."""
+    for path in directory.glob("*.eml"):
+        path.unlink()
+    manifest = directory / "manifest.json"
+    if manifest.is_file():
+        manifest.unlink()
 
 
 def _file_name(catalogue_id: str, variant: str) -> str:

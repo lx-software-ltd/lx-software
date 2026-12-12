@@ -29,7 +29,7 @@ workflow are phase 3.
 - Internal mail is not exported.
 - The recipient is `preview@example.com`. The kit still adds `[staging] `
   and drops Cc and unsubscribe addresses.
-- `production_subject` is the message subject with that prefix removed.
+- `production_subject` is the subject before the staging prefix and the staging length clip, so the gallery shows the subject a customer sees.
 - A preview that `send` does not accept raises, so a broken message is
   not skipped.
 - Addresses in the new test are under `example.com`.

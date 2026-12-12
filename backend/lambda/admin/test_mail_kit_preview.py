@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -11,8 +12,9 @@ from email.policy import default
 from pathlib import Path
 from unittest.mock import patch
 
-from mail_kit.model import Delivery, Headline, MailKitError, Message, Paragraph, Severity, Template
+from mail_kit.model import CUSTOMER, Delivery, Headline, MailKitError, Message, Paragraph, Severity, Template
 from mail_kit.preview import PLACEHOLDER, Preview, export
+from mail_kit.samples import SAMPLES
 from mail_kit.send import SendResult
 from mail_kit.subjects import customer_subject, internal_subject
 
@@ -131,6 +133,72 @@ class PreviewExportTest(unittest.TestCase):
                         product="LX Software",
                     )
             self.assertFalse((Path(directory) / "manifest.json").exists())
+
+    def test_a_long_subject_stays_whole_in_the_manifest(self) -> None:
+        full = customer_subject("A" * 118)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            export(
+                [Preview("en", _message(subject=full), _delivery())],
+                root,
+                product="LX Software",
+            )
+            manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+            payload = (root / "lx.billing.invoice--en.eml").read_bytes()
+            message = message_from_bytes(payload, policy=default)
+        self.assertEqual(manifest["messages"][0]["production_subject"], full)
+        self.assertEqual(len(str(message["Subject"])), 120)
+        self.assertNotEqual(str(message["Subject"]), "[staging] " + full)
+        self.assertTrue(str(message["Subject"]).endswith("…"))
+
+    def test_a_second_export_drops_files_from_the_first(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            export(
+                [
+                    Preview("en", _message(), _delivery()),
+                    Preview(
+                        "zh",
+                        _message(catalogue_id="lx.billing.reminder"),
+                        _delivery(message_id="<lx.billing.reminder@example.com>"),
+                    ),
+                ],
+                root,
+                product="LX Software",
+            )
+            export(
+                [Preview("en", _message(), _delivery())],
+                root,
+                product="LX Software",
+            )
+            names = sorted(path.name for path in root.glob("*.eml"))
+            manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(names, ["lx.billing.invoice--en.eml"])
+        self.assertEqual([row["file"] for row in manifest["messages"]], names)
+
+    def test_every_customer_sample_exports(self) -> None:
+        previews: list[Preview] = []
+        used: set[tuple[str, str]] = set()
+        for sample in SAMPLES:
+            if sample.message.template not in CUSTOMER:
+                continue
+            variant = sample.message.locale
+            if (sample.message.catalogue_id, variant) in used:
+                variant = re.sub(r"[^a-z0-9]+", "-", sample.title.lower()).strip("-")
+            used.add((sample.message.catalogue_id, variant))
+            previews.append(Preview(variant, sample.message, sample.delivery))
+        self.assertEqual(len(previews), 23)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertNoLogs("mail_kit", level="INFO"):
+                export(previews, root, product="LX Software")
+            manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(manifest["messages"]), 23)
+        subjects = {
+            preview.message.catalogue_id + "--" + preview.variant: preview.message.subject for preview in previews
+        }
+        for row in manifest["messages"]:
+            self.assertEqual(row["production_subject"], subjects[row["file"].removesuffix(".eml")])
 
 
 if __name__ == "__main__":
