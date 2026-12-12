@@ -18,9 +18,9 @@ def invoice_message(
     reminder: bool = False,
     pdf: Attachment | None = None,
 ) -> tuple[Message, Delivery]:
-    import board_mail
+    from mail_addresses import billing_address
 
-    address = f"billing@{board_mail.mail_domain()}"
+    address = billing_address()
     if reminder:
         subject = f"Reminder: invoice {number} is due (FPS {reference})"
         lead = f"This is a reminder that invoice {number} for HK${amount} was due {due_on}."

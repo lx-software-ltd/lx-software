@@ -8,13 +8,11 @@ from mail_kit.model import Action, Delivery, Headline, Message, Paragraph, Secti
 from mail_kit.textutil import clip, single_line
 from mail_outbound import deliver, environment_name
 
-_HELLO = "hello"
-
 
 def from_address() -> str:
-    import board_newsletter
+    from mail_addresses import newsletter_from
 
-    return board_newsletter.from_address()
+    return newsletter_from()
 
 
 def confirm_message(url: str, lang: str, *, to: str) -> tuple[Message, Delivery]:
@@ -162,6 +160,6 @@ def send_issue_copy(
 
 
 def _hello() -> str:
-    import board_mail
+    from mail_addresses import hello_address
 
-    return f"{_HELLO}@{board_mail.mail_domain()}"
+    return hello_address()

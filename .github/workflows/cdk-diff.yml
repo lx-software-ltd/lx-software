@@ -41,13 +41,13 @@ jobs:
 
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/setup-node@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           cache: npm
           working-directory: backend/infrastructure
 
       - name: Set up Python
-        uses: lx-software-ltd/actions/setup-python@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/setup-python@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
 
       - name: Determine deployment region
         id: region
@@ -58,7 +58,7 @@ jobs:
 
       - name: Configure AWS credentials
         id: aws
-        uses: lx-software-ltd/actions/aws-oidc@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/aws-oidc@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           region: ${{ steps.region.outputs.region }}
@@ -73,7 +73,7 @@ jobs:
 
       - name: Check CDK Bootstrap status
         if: steps.aws.outputs.ready == 'true'
-        uses: lx-software-ltd/actions/cdk-bootstrap-check@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/cdk-bootstrap-check@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           qualifier: ${{ vars.CDK_BOOTSTRAP_QUALIFIER }}
           region: ${{ steps.region.outputs.region }}
@@ -98,7 +98,7 @@ jobs:
 
       - name: Run CDK diff
         if: steps.aws.outputs.ready == 'true' && steps.prep.outputs.run == 'true'
-        uses: lx-software-ltd/actions/cdk-diff@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/cdk-diff@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           working-directory: backend/infrastructure
           stacks: ${{ steps.prep.outputs.stacks }}
@@ -128,13 +128,13 @@ jobs:
 
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/setup-node@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           cache: npm
           working-directory: backend/infrastructure
 
       - name: Set up Python
-        uses: lx-software-ltd/actions/setup-python@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/setup-python@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
 
       - name: Determine deployment region
         id: region
@@ -152,7 +152,7 @@ jobs:
       - name: Configure AWS credentials
         id: aws
         if: vars.AWS_DIFF_ROLE_NAME != ''
-        uses: lx-software-ltd/actions/aws-oidc@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/aws-oidc@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           region: ${{ steps.region.outputs.region }}
@@ -172,7 +172,7 @@ jobs:
 
       - name: Check CDK Bootstrap status
         if: steps.aws.outputs.ready == 'true'
-        uses: lx-software-ltd/actions/cdk-bootstrap-check@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/cdk-bootstrap-check@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           qualifier: ${{ vars.CDK_BOOTSTRAP_QUALIFIER }}
           region: ${{ steps.region.outputs.region }}
@@ -197,7 +197,7 @@ jobs:
 
       - name: Run CDK diff
         if: steps.aws.outputs.ready == 'true' && steps.prep.outputs.run == 'true'
-        uses: lx-software-ltd/actions/cdk-diff@1f23ee1a61e8e3856dd9950784f93e11dafcd269 # main 2026-12-02
+        uses: lx-software-ltd/actions/cdk-diff@b04a6a71e7b3625df76cc1339661b92c90f016df # main 2026-12-12
         with:
           working-directory: backend/infrastructure
           stacks: ${{ steps.prep.outputs.stacks }}
