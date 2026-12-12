@@ -8,6 +8,7 @@ import re
 import tempfile
 import unittest
 from email import message_from_bytes
+from email.message import EmailMessage
 from email.policy import default
 from pathlib import Path
 from unittest.mock import patch
@@ -124,6 +125,8 @@ class MailPreviewRegistryTest(unittest.TestCase):
             letter = (root / "lx.outreach.sequence--en.eml").read_bytes()
             invoice = (root / "lx.billing.invoice--en.eml").read_bytes()
         outreach = message_from_bytes(letter, policy=default)
+        self.assertIsInstance(outreach, EmailMessage)
+        assert isinstance(outreach, EmailMessage)
         self.assertIsNone(outreach.get_body(preferencelist=("html",)))
         attached = message_from_bytes(invoice, policy=default)
         pdfs = [part for part in attached.walk() if part.get_content_type() == "application/pdf"]
