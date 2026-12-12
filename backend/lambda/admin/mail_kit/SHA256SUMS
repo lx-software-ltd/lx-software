@@ -1,5 +1,5 @@
-# Nine runtime files. Recompute from backend/lambda/admin:
-# sha256sum mail_kit/{__init__,model,brands,textutil,subjects,layout,render,build,send}.py
+# Ten runtime files. Recompute from backend/lambda/admin:
+# sha256sum mail_kit/{__init__,model,brands,textutil,subjects,layout,render,build,send,preview}.py
 44948814ca806b4b822a7d275ac9651f244644438b2ddf4459b4e0f3645c5006  mail_kit/__init__.py
 43ea32296c1338bfb672f874563e0b517d8972560c1c336f3ed3d436fdc9b472  mail_kit/model.py
 bdcefb0078a97ad21d3dceb899de8a7a7904c8f6c0d6b4278852bc2c0281e670  mail_kit/brands.py
@@ -9,3 +9,4 @@ c78f718a21e68aabe5d0833bd84da0c767138d5c85297f192d0545f76ab4642e  mail_kit/layou
 f3a5191188be77c169ca7fb63b7885aeace74c6eb21daae6561e22e58c970eef  mail_kit/render.py
 117d8d4d1ff7304cefa2373ccd4252dd6c69eabed38d39999ab3bb8925a37c7e  mail_kit/build.py
 de83c63d7f3e6aa1dcbf008031201ce1ee8031913bb439b43b3ccfc575aa3df3  mail_kit/send.py
+7c7913f75e9c08ad4f586953de7800b0e2d69e9c65ad543d0631a08d5816b52a  mail_kit/preview.py
