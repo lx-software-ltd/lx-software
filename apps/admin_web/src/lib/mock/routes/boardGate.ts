@@ -46,7 +46,11 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
 export function handleSettingsStrategy(ctx: MockCtx): Response | null {
   if (ctx.method !== "PUT" || ctx.path !== "/v1/admin/siutindei/board/settings") return null;
   const body = parseBody(ctx.init) as {
-    strategy?: { thesis?: string; version?: number; addBet?: { hypothesis?: string; readOn?: string } };
+    strategy?: {
+      thesis?: string;
+      version?: number;
+      addBet?: { hypothesis?: string; metric?: string; target?: string; readOn?: string };
+    };
   };
   if (!body.strategy || typeof body.strategy !== "object") return null;
   const current = boardOverviewFixture.strategy;
@@ -57,8 +61,8 @@ export function handleSettingsStrategy(ctx: MockCtx): Response | null {
     bets.push({
       id: `bet-${bets.length + 1}`,
       hypothesis: String(added.hypothesis),
-      metric: "",
-      target: "",
+      metric: String(added.metric ?? ""),
+      target: String(added.target ?? ""),
       readOn: String(added.readOn ?? ""),
       kill: "",
       owner: "",

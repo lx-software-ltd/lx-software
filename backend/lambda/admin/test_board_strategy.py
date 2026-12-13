@@ -169,6 +169,15 @@ class StrategyMemoryTests(BoardTestCase):
         stored = board_strategy.load(self.table)
         self.assertEqual(stored["thesis"], "Search.")
         self.assertEqual(stored["bets"][0]["result"], "Clicks were 14.")
+        self.assertEqual(stored["version"], 1)
+        status, body = self.call(
+            "/v1/admin/siutindei/board/settings",
+            "PUT",
+            {"strategy": {"thesis": "Search. Directory first.", "version": stored["version"]}},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["strategy"]["bets"][0]["result"], "Clicks were 14.")
+        self.assertEqual(body["strategy"]["version"], 2)
         board_strategy.accept_deliverable(
             self.table,
             {"assignee": "data-analyst", "eventRef": {"kind": "bet-read", "id": "bet-due"}},

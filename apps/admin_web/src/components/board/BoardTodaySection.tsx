@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { adminFetchJson, getAdminApiErrorMessage } from "../../lib/apiAdminClient";
+import { AdminApiError, adminFetchJson, getAdminApiErrorMessage } from "../../lib/apiAdminClient";
 import { BOARD_API_BASE } from "../../lib/board/paths";
 import { BOARD_QUERY_KEY } from "../../hooks/useBoard";
 import { useBoardReview } from "../../hooks/useBoardReview";
@@ -20,11 +20,16 @@ export function BoardTodaySection({
   const storedThesis = strategy?.thesis ?? "";
   const [draft, setDraft] = useState<string | null>(null);
   const [betDraft, setBetDraft] = useState("");
+  const [metric, setMetric] = useState("");
+  const [target, setTarget] = useState("");
   const [readOn, setReadOn] = useState("");
   const thesis = draft ?? storedThesis;
   const memoMail = overview.settings.phase2?.memoMail === true;
   const save = useMutation({
-    mutationFn: async (body: { thesis?: string; addBet?: { hypothesis: string; readOn: string } }) => {
+    mutationFn: async (body: {
+      thesis?: string;
+      addBet?: { hypothesis: string; metric: string; target: string; readOn: string };
+    }) => {
       const res = await adminFetchJson<{ strategy?: BoardOverview["strategy"] }>(`${BOARD_API_BASE}/settings`, {
         method: "PUT",
         body: JSON.stringify({ strategy: { ...body, version: strategy?.version ?? 0 } }),
@@ -43,6 +48,11 @@ export function BoardTodaySection({
     onSuccess: (next, variables) => {
       qc.setQueryData<BoardOverview>(BOARD_QUERY_KEY, (prev) => (prev ? { ...prev, strategy: next } : prev));
       if (variables.thesis !== undefined) setDraft(null);
+    },
+    onError: (err) => {
+      if (err instanceof AdminApiError && err.status === 409) {
+        void qc.invalidateQueries({ queryKey: BOARD_QUERY_KEY });
+      }
     },
   });
   const review = data.review;
@@ -88,13 +98,28 @@ export function BoardTodaySection({
             {save.isPending ? "Saving…" : "Save thesis"}
           </button>
           {save.isError ? <span className="small text-danger ms-2">{getAdminApiErrorMessage(save.error) ?? "Save failed."}</span> : null}
-          <label className="form-label small d-block mt-3" htmlFor="board-strategy-bet">Add a bet</label>
+          <label className="form-label small d-block mt-3" htmlFor="board-strategy-bet">Hypothesis</label>
           <input
             id="board-strategy-bet"
             className="form-control form-control-sm"
             value={betDraft}
-            placeholder="Hypothesis"
+            placeholder="What we believe"
             onChange={(ev) => setBetDraft(ev.target.value)}
+          />
+          <label className="form-label small mt-2" htmlFor="board-strategy-metric">Metric</label>
+          <input
+            id="board-strategy-metric"
+            className="form-control form-control-sm"
+            value={metric}
+            placeholder="searchClicks"
+            onChange={(ev) => setMetric(ev.target.value)}
+          />
+          <label className="form-label small mt-2" htmlFor="board-strategy-target">Target</label>
+          <input
+            id="board-strategy-target"
+            className="form-control form-control-sm"
+            value={target}
+            onChange={(ev) => setTarget(ev.target.value)}
           />
           <label className="form-label small mt-2" htmlFor="board-strategy-read-on">Read on</label>
           <input
@@ -107,11 +132,18 @@ export function BoardTodaySection({
           <button
             type="button"
             className="btn btn-sm btn-outline-primary mt-2"
-            disabled={save.isPending || betDraft.trim() === ""}
+            disabled={save.isPending || betDraft.trim() === "" || metric.trim() === "" || target.trim() === ""}
             onClick={() =>
               save.mutate(
-                { addBet: { hypothesis: betDraft.trim(), readOn } },
-                { onSuccess: () => { setBetDraft(""); setReadOn(""); } },
+                { addBet: { hypothesis: betDraft.trim(), metric: metric.trim(), target: target.trim(), readOn } },
+                {
+                  onSuccess: () => {
+                    setBetDraft("");
+                    setMetric("");
+                    setTarget("");
+                    setReadOn("");
+                  },
+                },
               )
             }
           >

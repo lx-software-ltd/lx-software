@@ -42,7 +42,9 @@ and E3.
   purpose is `strategy`. A tool argument cannot grant that. The founder
   saves a thesis or adds a bet from Today, and a stale version is refused.
   A strategy-only save does not rewrite settings. A bet-read task stores
-  its JSON result; the analyst has no strategy tool. Opening the console
+  its JSON result only after the finish is kept, and that write does not
+  bump the strategy version. Today asks for a metric and a target, and a
+  409 reloads the strategy. The analyst has no strategy tool. Opening the console
   does not create those tasks. `readOn` is a real date, and bet ids are unique.
 - A memo keeps the stop line and the asks as whole sentences. The memo mail
   uses job id `memo-{date}`.

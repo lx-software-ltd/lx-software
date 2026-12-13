@@ -121,10 +121,11 @@ def normalize(raw: Any) -> dict[str, Any]:
     return doc
 
 
-def save(table: Any, raw: Any, *, actor: str = "owner") -> dict[str, Any]:
+def save(table: Any, raw: Any, *, actor: str = "owner", bump: bool = True) -> dict[str, Any]:
     previous = board_store._get_state(table, "strategy") or {}
     doc = normalize(raw)
-    doc["version"] = _version(previous.get("version")) + 1
+    version = _version(previous.get("version"))
+    doc["version"] = version + 1 if bump else version
     doc["updatedAt"] = board_store.now_iso()
     doc["updatedBy"] = actor
     board_store._put_state(table, "strategy", doc)
@@ -181,6 +182,7 @@ def record_result(table: Any, bet_id: str, result: str, *, actor: str) -> dict[s
             "learned": current["learned"],
         },
         actor=actor,
+        bump=False,
     )
 
 
