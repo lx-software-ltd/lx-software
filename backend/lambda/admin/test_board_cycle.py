@@ -96,6 +96,8 @@ class OperatorTests(BoardTestCase):
         self.assertFalse(indexed["support"]["isActive"])
         self.assertEqual(indexed["support"]["brief"], "Seat brief")
         chosen = board_operators.lookup([seat, helper], "support")
+        self.assertIsNotNone(chosen)
+        assert chosen is not None
         self.assertEqual(chosen["brief"], "Helper brief")
         self.assertEqual(chosen["tools"], {"web": "act"})
         self.assertIsNot(chosen, helper)
@@ -147,7 +149,8 @@ class OperatorTests(BoardTestCase):
 
         def loop(**kwargs: object) -> board_tools.ToolLoopResult:
             flagged["think"] = bool(board_budget.force_think.get())
-            flagged["tokens"] = int(kwargs.get("max_tokens") or 0)
+            raw_tokens = kwargs.get("max_tokens")
+            flagged["tokens"] = raw_tokens if isinstance(raw_tokens, int) else 0
             return board_tools.ToolLoopResult(text="ok", usage={}, model="m")
 
         doc = {"meetingId": "m1", "mode": "deepDive", "purpose": "strategy"}
