@@ -476,6 +476,7 @@ export type BoardStaffDutyDefault = {{
 }};
 export type BoardStaffSeatDefault = {{
   readonly id: string;
+  readonly operator: string;
   readonly reportsTo: string;
   readonly title: string;
   readonly modelTier: string;
