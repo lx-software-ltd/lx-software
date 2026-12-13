@@ -112,8 +112,10 @@ class NewsletterTests(BoardTestCase):
         sent = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="parents")
         self.assertTrue(sent.get("ok"))
         self.assertEqual(sent["sent"], 1)
-        self.assertEqual(len(self.ses.bulk), 1)
-        self.assertEqual(len(self.ses.bulk[0]["BulkEmailEntries"]), 1)
+        self.assertEqual(len(self.ses.bulk), 0)
+        self.assertEqual(len(self.ses.calls), 2)
+        tags = self.ses.calls[-1].get("EmailTags") or []
+        self.assertEqual(tags, [{"Name": "issueId", "Value": issue["issueId"]}])
 
     def test_unsubscribe_honoured_and_shared_bounce(self) -> None:
         digest = board_outreach.suppress_digest("parent@example.com")
@@ -213,9 +215,8 @@ class NewsletterTests(BoardTestCase):
         issue = board_newsletter.draft_issue(self.table, self.settings, list_name="providers", markdown="# Batch")
         sent = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="providers")
         self.assertEqual(sent["sent"], 51)
-        self.assertEqual(len(self.ses.bulk), 2)
-        self.assertEqual(len(self.ses.bulk[0]["BulkEmailEntries"]), 50)
-        self.assertEqual(len(self.ses.bulk[1]["BulkEmailEntries"]), 1)
+        self.assertEqual(len(self.ses.calls), 51)
+        self.assertEqual(len(self.ses.bulk), 0)
         ctx = board_tools.ToolContext(table=self.table, settings=self.settings, persona_id="cmo", kind="task")
         action, key = board_holds.classify(
             board_tools.REGISTRY["newsletter_send"],
@@ -225,6 +226,58 @@ class NewsletterTests(BoardTestCase):
         )
         self.assertEqual(action, "publish")
         self.assertEqual(key, "publish:newsletter")
+
+    def test_issue_checkpoint_is_per_recipient(self) -> None:
+        for i in range(3):
+            email = f"wave{i}@example.com"
+            digest = board_outreach.suppress_digest(email)
+            board_store.put_newsletter_sub(
+                self.table,
+                digest,
+                "parents",
+                {
+                    "digest": digest,
+                    "email": email,
+                    "list": "parents",
+                    "lang": "en",
+                    "confirmedAt": board_store.now_iso(),
+                    "createdAt": board_store.now_iso(),
+                },
+            )
+        issue = board_newsletter.draft_issue(self.table, self.settings, list_name="parents", markdown="# Wave")
+        real_put = board_newsletter.put_issue
+
+        def stop_after_first(table: Any, doc: dict[str, Any]) -> None:
+            real_put(table, doc)
+            if doc.get("status") == "sending" and int(doc.get("sentThrough") or 0) == 1:
+                raise RuntimeError("timeout")
+
+        with patch.object(board_newsletter, "put_issue", side_effect=stop_after_first):
+            with self.assertRaises(RuntimeError):
+                board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="parents")
+        stored = board_newsletter.get_issue(self.table, issue["issueId"]) or {}
+        self.assertEqual(stored.get("sentThrough"), 1)
+        self.assertEqual(len(self.ses.calls), 1)
+        again = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="parents")
+        self.assertEqual(again.get("sent"), 3)
+        self.assertEqual(len(self.ses.calls), 3)
+
+    def test_staging_inbox_is_not_suppressed(self) -> None:
+        with patch.dict(os.environ, {"MAIL_STAGING_TO": "qa@example.com"}):
+            board_newsletter.handle_ses_events(
+                [
+                    {
+                        "body": json.dumps(
+                            {
+                                "eventType": "Bounce",
+                                "bounce": {"bounceType": "Permanent"},
+                                "mail": {"destination": ["qa@example.com"], "tags": {"issueId": ["iss-1"]}},
+                            }
+                        )
+                    }
+                ]
+            )
+        self.assertFalse(board_outreach.is_suppressed(self.table, "qa@example.com"))
 
     def test_second_send_is_noop_and_tags_issue(self) -> None:
         digest = board_outreach.suppress_digest("once@example.com")
@@ -247,7 +300,8 @@ class NewsletterTests(BoardTestCase):
         self.assertTrue(first.get("ok"))
         self.assertTrue(second.get("noop"))
         self.assertEqual(second.get("sent"), 0)
-        self.assertEqual(self.ses.bulk[0]["DefaultEmailTags"], [{"Name": "issueId", "Value": issue["issueId"]}])
+        tags = self.ses.calls[0].get("EmailTags") or []
+        self.assertEqual(tags, [{"Name": "issueId", "Value": issue["issueId"]}])
 
     def test_failed_bulk_entry_not_counted(self) -> None:
         digest = board_outreach.suppress_digest("fail@example.com")
@@ -266,10 +320,9 @@ class NewsletterTests(BoardTestCase):
         )
 
         def fail_one(**kwargs: Any) -> dict[str, Any]:
-            self.ses.bulk.append(kwargs)
-            return {"BulkEmailEntryResults": [{"Status": "FAILED"}]}
+            raise RuntimeError("ses down")
 
-        self.ses.send_bulk_email = fail_one  # type: ignore[method-assign]
+        self.ses.send_email = fail_one  # type: ignore[method-assign]
         issue = board_newsletter.draft_issue(self.table, self.settings, list_name="parents", markdown="# Fail")
         sent = board_newsletter.send_issue(self.table, self.settings, issue_id=issue["issueId"], list_name="parents")
         self.assertEqual(sent["sent"], 0)

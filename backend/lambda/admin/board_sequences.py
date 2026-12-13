@@ -11,21 +11,18 @@ from contract_constants import BOARD_STAFF_OUTREACH_SEQUENCE_DAYS, BOARD_STAFF_P
 
 FOOTER_EN = (
     "You are receiving this because {name} is publicly listed as a children's "
-    "activity provider in Hong Kong. Reply \"unsubscribe\" or use {unsubscribeUrl} "
+    'activity provider in Hong Kong. Reply "unsubscribe" or use {unsubscribeUrl} '
     "and we will not write again."
 )
 FOOTER_ZH = (
-    "你收到這封信，是因為 {name} 在香港公開列為兒童活動機構。"
-    "回覆「退訂」或使用 {unsubscribeUrl}，我們不會再寫信。"
+    "你收到這封信，是因為 {name} 在香港公開列為兒童活動機構。回覆「退訂」或使用 {unsubscribeUrl}，我們不會再寫信。"
 )
 
 _WHO_EN = (
     "Siu Tin Dei is a Hong Kong directory of child-friendly activities for parents "
     "of children aged 0–12. We list venues and providers so families can find a class nearby."
 )
-_WHO_ZH = (
-    "小天地是香港的兒童活動目錄，幫助 0 至 12 歲小朋友的家長找到附近的課堂和場地。"
-)
+_WHO_ZH = "小天地是香港的兒童活動目錄，幫助 0 至 12 歲小朋友的家長找到附近的課堂和場地。"
 _OFFER_EN = (
     "We are inviting selected organisations to a free listing at launch. There is no fee "
     "and we are not asking you to publish prices."
@@ -33,8 +30,8 @@ _OFFER_EN = (
 _OFFER_ZH = "我們正邀請合適的機構在推出時免費上架。沒有收費，也不需要公開價錢。"
 _ASK_EN = "If this sounds useful, reply to this email or open the provider sign-up page: {signupUrl}"
 _ASK_ZH = "若合適，請回覆這封電郵，或開啟機構登記頁：{signupUrl}"
-_SIGN_EN = "Thank you,\nPartnerships\nSiu Tin Dei"
-_SIGN_ZH = "謝謝\n合作夥伴\n小天地"
+_SIGN_EN = "The Siu Tin Dei team"
+_SIGN_ZH = "小天地團隊"
 
 
 def _step(day: int, subject_en: str, subject_zh: str, why_en: str, why_zh: str) -> dict[str, Any]:
@@ -143,7 +140,9 @@ def next_touch_at(started_iso: str, day_offset: int) -> str:
     return board_hk.to_iso(slot)
 
 
-def touch(table: Any, settings: dict[str, Any], prospect: dict[str, Any], *, personalisation: str = "") -> dict[str, Any]:
+def touch(
+    table: Any, settings: dict[str, Any], prospect: dict[str, Any], *, personalisation: str = ""
+) -> dict[str, Any]:
     """Build and send (or hold) the next sequence step via ``outreach_send``."""
     import board_outreach
 

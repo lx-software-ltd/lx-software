@@ -425,7 +425,7 @@ class PolicyTests(BoardTestCase):
         self.assertEqual(board_store.list_tasks(self.table, None), [])
 
     def test_template_render(self) -> None:
-        self.assertIn("siutindei", board_templates.render("ack_escalation", "en").lower())
+        self.assertIn("siu tin dei", board_templates.render("ack_escalation", "en").lower())
         self.assertIn("小天地", board_templates.render("ack_escalation", "zh-HK"))
         self.assertEqual(board_templates.pick_lang("受傷"), "zh-HK")
 

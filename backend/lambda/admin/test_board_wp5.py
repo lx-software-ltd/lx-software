@@ -218,7 +218,7 @@ class TestHeaderInjection(MailTestCase):
         self.assertIsNone(outbound.get("Bcc"))
         self.assertIsNone(outbound.get("X-Injected"))
         self.assertIsNone(outbound.get("X-Also"))
-        self.assertEqual(outbound["In-Reply-To"], "<abc123@mail.gmail.com> X-Also: bad")
+        self.assertEqual(outbound["In-Reply-To"], "<abc123@mail.gmail.com>")
         self.assertEqual(self.ses.sent[0]["Destination"]["ToAddresses"], ["wendy.chan@gmail.com"])
         # The outbound copy is threaded with the original via In-Reply-To/References.
         messages = board_store.list_mail_messages(self.table, thread_id)

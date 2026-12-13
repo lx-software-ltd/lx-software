@@ -1,0 +1,8 @@
+lx.newsletter.confirm
+lx.newsletter.issue
+lx.billing.invoice
+lx.billing.reminder
+lx.leads.parent-confirm
+lx.leads.provider-handoff
+lx.outreach.sequence
+lx.board.reply

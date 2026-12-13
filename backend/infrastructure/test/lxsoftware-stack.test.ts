@@ -833,15 +833,63 @@ describe("Admin Lambda IAM policies", () => {
     const rolePolicies = Object.values(resourcesOfType("AWS::IAM::Policy"));
     const outreachSends = rolePolicies
       .flatMap((p) => sendStatementsOf(p))
-      .filter((s) => JSON.stringify(s.Condition ?? {}).includes('"Ref":"SiutindeiBoardOutreachSendingDomain"'));
+      .filter(
+        (s) =>
+          s.Condition?.StringLike?.["ses:FromAddress"] &&
+          JSON.stringify(s.Condition).includes('"Ref":"SiutindeiBoardOutreachSendingDomain"'),
+      );
     expect(outreachSends).toHaveLength(1);
     expectSesSendScopedToDomain(outreachSends[0], "SiutindeiBoardOutreachSendingDomain");
 
     // Nothing anywhere grants SES sending without a FromAddress condition.
     const unconditional = rolePolicies
       .flatMap((p) => sendStatementsOf(p))
-      .filter((s) => !s.Condition?.StringLike?.["ses:FromAddress"]);
+      .filter(
+        (s) =>
+          !s.Condition?.StringLike?.["ses:FromAddress"] &&
+          !s.Condition?.StringEquals?.["ses:FromAddress"],
+      );
     expect(unconditional).toEqual([]);
+  });
+
+  test("mail preview may send only the customer catalogue to MailPreviewTo", () => {
+    const [policy, ...rest] = findPoliciesByConstructId("LxSoftwareMailPreviewSendPolicy");
+    expect(policy).toBeDefined();
+    expect(rest).toHaveLength(0);
+    const sends = sendStatementsOf(policy);
+    expect(sends).toHaveLength(1);
+    expect(asArray<string>(sends[0].Action).sort()).toEqual(["ses:SendEmail", "ses:SendRawEmail"]);
+    expect(asArray(sends[0].Resource)).toEqual(["*"]);
+    const from = asArray(sends[0].Condition?.StringEquals?.["ses:FromAddress"]);
+    expect(from).toHaveLength(5);
+    const serialized = JSON.stringify(from);
+    for (const local of ["news", "hello", "billing", "board"]) {
+      expect(serialized).toContain(local);
+      expect(serialized).toContain('"Ref":"SiutindeiBoardMailDomain"');
+    }
+    expect(serialized).toContain('"Ref":"SiutindeiBoardOutreachFromLocalPart"');
+    expect(serialized).toContain('"Ref":"SiutindeiBoardOutreachSendingDomain"');
+    expect(serialized).not.toContain("security@");
+    expect(sends[0].Condition?.["ForAllValues:StringEquals"]?.["ses:Recipients"]).toEqual([
+      { Ref: "MailPreviewTo" },
+    ]);
+    expect(sends[0].Condition?.Null?.["ses:Recipients"]).toBe("false");
+
+    const roles = Object.values(resourcesOfType("AWS::IAM::Role")).filter(
+      (role) => role.Properties?.RoleName === "LxSoftwareMailPreviewRole",
+    );
+    expect(roles).toHaveLength(1);
+    const trust = JSON.stringify(roles[0].Properties?.AssumeRolePolicyDocument);
+    expect(trust).toContain(
+      "repo:lx-software-ltd@321652495/lx-software@1147603768:environment:mail-preview",
+    );
+    expect(trust).toContain("token.actions.githubusercontent.com:sub");
+    expect(trust).not.toContain("StringLike");
+    expect(trust).toContain("oidc-provider/token.actions.githubusercontent.com");
+
+    const parameters = template.toJSON().Parameters as Record<string, { NoEcho?: boolean; Default?: string }>;
+    expect(parameters.MailPreviewTo?.NoEcho).toBe(true);
+    expect(parameters.MailPreviewTo?.Default).toBe("");
   });
 
   test.each([
@@ -1206,6 +1254,9 @@ describe("Siu Tin Dei parameter naming", () => {
     );
     expect(file["lxsoftware:StatementParseNotifyEmail"]).toBe(
       "<FROM_GITHUB_SECRET: CDK_PARAM_STATEMENT_PARSE_NOTIFY_EMAIL>",
+    );
+    expect(file["lxsoftware:MailPreviewTo"]).toBe(
+      "<FROM_GITHUB_SECRET: CDK_PARAM_MAIL_PREVIEW_TO>",
     );
 
     const env = { account: "123456789012", region: "ap-southeast-1" };

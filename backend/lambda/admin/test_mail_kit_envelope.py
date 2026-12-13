@@ -85,6 +85,10 @@ class TestHeaders(unittest.TestCase):
             self.assertEqual(parsed["Auto-Submitted"], "auto-generated")  # type: ignore[index]
             self.assertIsNone(parsed["List-Unsubscribe"])  # type: ignore[index]
 
+    def test_mail_from_the_security_mailbox_has_no_reply_to(self) -> None:
+        parsed = _parsed(Template.LETTER, from_address="security@lx-software.com", from_name="LX Software Security")
+        self.assertIsNone(parsed["Reply-To"])  # type: ignore[index]
+
     def test_mail_from_the_board_mailbox_has_no_reply_to(self) -> None:
         parsed = _parsed(Template.LETTER, from_address="board@siutindei.com", from_name="Siu Tin Dei Board")
         self.assertIsNone(parsed["Reply-To"])  # type: ignore[index]
