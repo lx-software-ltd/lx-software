@@ -186,7 +186,8 @@ def record_result(table: Any, bet_id: str, result: str, *, actor: str) -> dict[s
 
 def accept_deliverable(table: Any, task: dict[str, Any], deliverable: str) -> None:
     """A finished bet-read task stores its JSON result. The seat has no strategy tool."""
-    ref = task.get("eventRef") if isinstance(task.get("eventRef"), dict) else {}
+    raw_ref = task.get("eventRef")
+    ref = raw_ref if isinstance(raw_ref, dict) else {}
     if str(ref.get("kind") or "") != "bet-read":
         return
     result = _result_text(deliverable)
