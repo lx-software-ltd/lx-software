@@ -960,7 +960,7 @@ def _review_route(event: dict[str, Any], method: str, rest: list[str], user_sub:
         date_hkt = (qs.get("date") or [""])[0].strip() or today
         review = board_store.get_review_snapshot(table, date_hkt)
         if review is None and date_hkt == today:
-            review = board_review.compile(table, settings, date_hkt)
+            review = board_review.compile(table, {**settings, "_skipMemoModel": True}, date_hkt)
         elif review is None:
             return _json_response(200, {"review": {"date": date_hkt}})
         if date_hkt == today:

@@ -379,8 +379,52 @@ class RampTests(BoardTestCase):
         board_holds.record_ramp(self.table, settings, key, vetoed=True)
         saved = board_store.load_settings(self.table)
         self.assertNotIn(key, saved["boundaries"].get("holdOverrides") or {})
-        self.assertNotIn("spend", (saved.get("phase2") or {}).get("decisionRights") or {})
+        self.assertEqual((saved.get("phase2") or {}).get("decisionRights"), {"spend": "do"})
+        self.assertGreater(board_holds.hold_hours(self.table, saved, "spend", key), 0)
         self.assertGreater(board_holds.hold_hours(self.table, saved, "publish", "publish:facebook"), 0)
+
+    def test_do_waits_for_the_streak_and_hold_keeps_the_class_window(self) -> None:
+        import board_ramp
+
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"spend": "do", "catalog_import": "hold", "publish": "do"}}
+        settings["boundaries"]["holdOverrides"]["catalog_import"] = 0
+        settings = board_store.save_settings(self.table, settings)
+        self.assertEqual(
+            board_ramp.keep_rights(settings["phase2"]["decisionRights"]),
+            {
+                "spend": "do",
+                "catalog_import": "hold",
+            },
+        )
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "spend", "spend:meta"), 24)
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "catalog_import", "catalog_import"), 2)
+        for _ in range(BOARD_STAFF_RAMP_MIN_ACTIONS):
+            board_holds.record_ramp(self.table, settings, "spend:meta", vetoed=False)
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "spend", "spend:meta"), 0)
+        before = board_holds.ramp_state(self.table, "spend:meta")
+        board_holds.record_ramp(self.table, settings, "spend:meta", vetoed=False, edited=True)
+        after = board_holds.ramp_state(self.table, "spend:meta")
+        self.assertEqual(after["vetoes"], before["vetoes"])
+        self.assertFalse(after["eligibleForPromotion"])
+        self.assertGreater(board_holds.hold_hours(self.table, settings, "spend", "spend:meta"), 0)
+
+    def test_ask_becomes_an_approval_instead_of_a_hold(self) -> None:
+        os.environ["BOARD_STAFF_ENABLED"] = "true"
+        self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"spend": "ask"}}
+        settings["tools"]["spendCaps"] = {"metaAdsDailyUsd": 50, "metaAdsMonthlyUsd": 500}
+        settings = board_store.save_settings(self.table, settings)
+        ctx = _ctx(self.table, settings, "cmo")
+        with patch.object(board_tools, "_validate_world", return_value=""):
+            outcome = board_tools.execute_call(
+                ctx,
+                _op("meta_create_ad_set"),
+                {"name": "Saturday boost", "dailyBudgetUsd": 10, "reason": "Parents asked for Saturday."},
+            )
+        self.assertTrue(ctx.ask)
+        self.assertEqual(outcome.status, "pending_approval")
 
 
 class HoldRouteTests(ToolsTestCase):

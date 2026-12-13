@@ -1,21 +1,27 @@
-"""Six operators over the fifteen seats. Seat ids stay so stored tasks still resolve."""
+"""Six operators over the fifteen seats. Seat ids stay so stored tasks still resolve.
+
+An operator task uses one active member: the seat whose id matches the
+operator when that seat is active, otherwise the first active member.
+Tools and the brief come from that member. A colliding inactive seat does
+not block the other member.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from contract_constants import BOARD_STAFF_SEATS, BOARD_TOOL_LEVELS
-
-_RANK = {level: index for index, level in enumerate(BOARD_TOOL_LEVELS)}
+from contract_constants import BOARD_STAFF_OPERATORS, BOARD_STAFF_SEATS
 
 
 def operator_ids() -> tuple[str, ...]:
-    found: list[str] = []
-    for seat in BOARD_STAFF_SEATS:
-        operator = str(seat.get("operator") or "")
-        if operator and operator not in found:
-            found.append(operator)
-    return tuple(found)
+    return tuple(str(row["id"]) for row in BOARD_STAFF_OPERATORS)
+
+
+def operator_title(operator: str) -> str:
+    for row in BOARD_STAFF_OPERATORS:
+        if str(row.get("id") or "") == operator:
+            return str(row.get("title") or operator)
+    return operator[:1].upper() + operator[1:]
 
 
 def is_operator(value: Any) -> bool:
@@ -29,20 +35,16 @@ def operator_of(seat_id: str) -> str:
     return ""
 
 
-def _union_tools(members: list[dict[str, Any]]) -> dict[str, str]:
-    names: set[str] = set()
-    for seat in members:
-        names.update(str(name) for name in (seat.get("tools") or {}))
-    tools: dict[str, str] = {}
-    for name in sorted(names):
-        best = "off"
-        for seat in members:
-            level = str((seat.get("tools") or {}).get(name) or "off")
-            if _RANK.get(level, 0) > _RANK.get(best, 0):
-                best = level
-        if best != "off":
-            tools[name] = best
-    return tools
+def _copy(operator: str, member: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **member,
+        "id": operator,
+        "operator": operator,
+        "title": operator_title(operator),
+        "tools": dict(member.get("tools") or {}),
+        "brief": str(member.get("brief") or ""),
+        "isActive": True,
+    }
 
 
 def index(roster: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -54,16 +56,12 @@ def index(roster: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         if operator:
             grouped.setdefault(operator, []).append(seat)
     for operator, members in grouped.items():
-        if operator in by_id:
-            continue
         active = [seat for seat in members if seat.get("isActive")]
         if not active:
             continue
-        by_id[operator] = {
-            **active[0],
-            "id": operator,
-            "title": operator[:1].upper() + operator[1:],
-            "tools": _union_tools(active),
-            "isActive": True,
-        }
+        chosen = next((seat for seat in active if str(seat.get("id")) == operator), active[0])
+        existing = by_id.get(operator)
+        if existing is not None and existing.get("isActive") and str(existing.get("id")) == operator:
+            continue
+        by_id[operator] = _copy(operator, chosen)
     return by_id

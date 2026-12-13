@@ -273,8 +273,11 @@ next. The SPA polls the meeting row.
   (`…-board-standup-morning|evening`, payload
   `{internal: "board_meeting", trigger: "schedule", slot}`) no-op unless
   `settings.schedule` enables that slot. The Monday 06:00 slot is a deep
-  dive whose stored purpose is `strategy`. A meeting is refused when the
-  daily budget is exhausted or another meeting is running.
+  dive whose stored purpose is `strategy` and whose topic is "Weekly
+  strategy review". That review runs all eight positions on the deep-dive
+  model, so a tight `dailyBudgetUsd` can refuse the meeting and leave only
+  a skipped log. A meeting is refused when the daily budget is exhausted
+  or another meeting is running.
 
 ### 3.2 Chat
 
@@ -967,7 +970,14 @@ order only changes rotation order. Effects when a focus is set:
 
 ## 7. Staff (background tasks)
 
-`contracts/board-staff.json` defines fifteen seats, each with
+`contracts/board-staff.json` defines fifteen seats. Each seat names one
+of six operators (`growth`, `catalog`, `analyst`, `engineer`, `trust`,
+`support`). An active member makes that operator id a task assignee. The
+task copies one member: the seat whose id equals the operator when that
+seat is active, otherwise the first active member in contract order.
+Tools, brief, `reportsTo` and tier come from that member. Seat-override
+routes accept seat ids only, so `PUT …/staff/growth` is 404. Each seat
+also has
 `reportsTo` (a persona), `modelTier` (`desk` = stand-up model, `senior` =
 deep-dive model), per-tool levels, a brief, optional `duties[]` (HKT cron)
 and `isActiveDefault`. Default-on: `support`, `provider-success`,
@@ -983,7 +993,8 @@ inbound-mail Lambda) **and** `settings.staff.enabled`. With either off,
 
 ### 7.1 Task engine (`board_staff.py`)
 
-- A task (`tasks#{id}`) has `assignee` (persona or active seat),
+- A task (`tasks#{id}`) has `assignee` (persona, active seat, or the
+  operator id of an active member),
   `managerId`, `origin` (`event`, `duty`, `target`, `minutes`, `chat`,
   `owner`, `task`), optional `eventRef` / `actionId` / `parentTaskId`,
   `brief` (≤ 4 000 chars), `deliverableType`, `budgetUsd` (tier default,
@@ -1152,8 +1163,9 @@ proposals, draft invoice, record / match payment), `inbound_reply:{channel}`
 `code_close`, `catalog_import`, `never`.
 
 `settings.boundaries.holds` gives hours per class (defaults: internal /
-inbound_reply / outbound_known 0; cold_outreach / publish / spend 24;
-code_staging 12; catalog_import 2). A stored `holds.catalog_import` of 0
+inbound_reply / outbound_known 0; cold_outreach / publish / spend /
+code_close 24; code_staging 12; code_production 0; catalog_import 2).
+A stored `holds.catalog_import` of 0
 is treated as 2 unless `holdOverrides.catalog_import` is set (including
 an explicit 0). The default lives on `holds.catalog_import` so the trust
 ramp can still promote (`holdOverrides.catalog_import` 0) and demote
@@ -1222,12 +1234,29 @@ not part of the gate and keep their own rules.
 ### 8.2 Trust ramp
 
 `ramp#{classKey}` counts executed actions and vetoes over a rolling
-14-day window. A class is **eligible for promotion** (hold → 0) at ≥ 30
-actions and a veto rate ≤ 2 %; promotion is suggested on the daily review
-and confirmed by the owner (`POST …/ramp/{classKey}/promote`). Demotion
-(veto rate > 10 % over the trailing 20 actions, or a breaker) is automatic
-and restores the class default. Stand-up `boundarySuggestions` that would
-promote an ineligible class are dropped; tightening suggestions stay.
+14-day window. Recent entries are `action`, `edit`, or `veto`. A class
+key is **eligible for promotion** when its last 10 entries are clean
+unedited `action`s and the 14-day veto rate is ≤ 2 %. An `edit` breaks
+that streak and does not increment the veto rate. Promotion is suggested
+on the daily review and confirmed by the owner
+(`POST …/ramp/{classKey}/promote`). Demotion (veto rate > 10 % over the
+trailing 20 actions, or a breaker) is automatic and restores the class
+default. One veto of a promoted key clears that key's hold override and
+any decision right stored on that exact key. A right stored on the wider
+class stays, and it stops applying to the vetoed key until that key is
+eligible again. Stand-up `boundarySuggestions` that would promote an
+ineligible class are dropped; tightening suggestions stay.
+
+`settings.phase2.decisionRights` is optional. A blank class keeps today's
+hours. `ask` waits for founder approval and is never executed on its own.
+`hold` waits at least that class's own window (`holds[actionClass]`, so
+catalog import stays at 2 h rather than the global 24). `do` runs
+immediately only after that class key is eligible; until then the hours
+stay as they are. The founder can save `do` early and it takes effect
+when the streak is met. Publish has no `do`: the Facebook and Instagram
+gate still applies, and a saved publish `do` is dropped. Owner approvals
+stay off the ramp unless the founder edited the arguments, which records
+`edit`.
 
 ### 8.3 Breakers (`board_breakers.py`)
 
@@ -1316,8 +1345,13 @@ executed hold-0 actions, breakers, ramp suggestions, assisted content
 packs, market changes, engineering / staging state and boundary
 suggestions. `…-board-review-send` (07:30 HKT) emails it from
 `board@siutindei.com` to `settings.review.digestTo`, inlining every
-section; only `send_digest` calls GitHub for the staging section, so
-`compile` and `GET …/review` never make network calls. **Daily review** is
+section; only `send_digest` calls GitHub for the staging section.
+`GET …/review` does not call the network: when today's snapshot is
+missing it builds the deterministic memo and does not store that draft.
+The scheduled compile may call OpenRouter when `phase2.memoModel` is on
+(off by default). A draft that misses the stop line or exceeds 250 words
+is discarded, and a thinking call gets the usual token headroom.
+**Daily review** is
 the default board section once staff is on.
 
 Corrections become **lessons**: a veto, a manager `return`, or **This was
@@ -1870,7 +1904,7 @@ cap, 80-word challenge),
 partnership progress snapshot), `board_scoreboard.py` (target, actual
 and pace at the top of the pack and the fact sheet; the first reading of
 the day is kept; founder minutes are a cap; search clicks and sitemap
-URLs stay "needs D5" until `SiutindeiBoardSearchConsoleSite` is set), `board_strategy.py` (thesis and at most five bets; compact text in every pack; a due bet creates one read task), `board_memo.py` (a stored memo of at most 250 words; 07:30 mail stays the digest until `phase2.memoMail`), `board_catalog.py`,
+URLs stay "needs D5" until `SiutindeiBoardSearchConsoleSite` is set), `board_strategy.py` (thesis and at most five bets; compact text in every pack; a due bet creates one read task), `board_memo.py` (a stored memo of at most 250 words; the model draft runs only in the scheduled compile when `phase2.memoModel` is on; 07:30 mail stays the digest until `phase2.memoMail`), `board_catalog.py`,
 `board_catalog_import.py`. Content: `board_content.py`,
 `board_content_brief.py` (grounded brief, item checks, card fields),
 `board_content_render.py` (rendering, slides, picture checks),

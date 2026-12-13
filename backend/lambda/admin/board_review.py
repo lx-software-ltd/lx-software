@@ -284,7 +284,7 @@ def _config_gaps_section(table: Any) -> list[dict[str, Any]]:
 
 
 def _promotion_section() -> dict[str, Any]:
-    """Live GitHub compare; only called from ``send_digest`` so ``compile`` (GET /review) stays a table read."""
+    """Live GitHub compare. Only ``send_digest`` calls GitHub; compile may call the memo model."""
     try:
         import board_code
 
@@ -349,7 +349,7 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str, *, duties: bool
         _log_event("warning", tag="board_review_pack_failed", error=str(exc)[:200])
         doc.setdefault("scoreboard", "")
     doc["digestHtml"] = render_digest_html(doc)
-    board_store.put_review_snapshot(table, date_hkt, doc)
+    settings.get("_skipMemoModel") or board_store.put_review_snapshot(table, date_hkt, doc)
     return doc
 
 

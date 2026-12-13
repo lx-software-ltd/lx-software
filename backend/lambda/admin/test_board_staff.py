@@ -2628,6 +2628,8 @@ class StaffRouteTests(BoardTestCase):
         os.environ["BOARD_STAFF_ENABLED"] = "true"
         status, body = self.call("/v1/admin/siutindei/board/staff/not-a-seat", "PUT", {"isActive": True})
         self.assertEqual(status, 404)
+        status, body = self.call("/v1/admin/siutindei/board/staff/growth", "PUT", {"isActive": True})
+        self.assertEqual(status, 404)
         _enable_staff(self.table)
         status, body = self.call(
             "/v1/admin/siutindei/board/tasks", "POST", {"assignee": "cfo", "brief": "", "deliverableType": "markdown"}

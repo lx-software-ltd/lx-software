@@ -364,8 +364,20 @@
     "spend",
     "code_staging",
     "code_production",
+    "code_close",
     "catalog_import",
     "never"
+  ],
+  "decisionClasses": [
+    {"id": "cold_outreach", "title": "Cold outreach"},
+    {"id": "outbound_known", "title": "Known outbound"},
+    {"id": "inbound_reply", "title": "Inbound reply"},
+    {"id": "publish", "title": "Publish", "immediate": false},
+    {"id": "spend", "title": "Spend"},
+    {"id": "code_staging", "title": "Code, staging"},
+    {"id": "code_production", "title": "Code, production"},
+    {"id": "code_close", "title": "Code, close"},
+    {"id": "catalog_import", "title": "Listing import"}
   ],
   "prospectTypes": [
     "provider",

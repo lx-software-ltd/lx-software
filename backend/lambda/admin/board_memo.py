@@ -71,7 +71,8 @@ def attach(review: dict[str, Any], table: Any, settings: dict[str, Any] | None =
     import board_strategy
 
     stored = settings if isinstance(settings, dict) else board_store.load_settings(table)
-    text = board_cycle.model_memo(review, table, stored) or render(review, compact=board_strategy.for_pack(table))
+    drafted = "" if stored.get("_skipMemoModel") else board_cycle.model_memo(review, table, stored)
+    text = drafted or render(review, compact=board_strategy.for_pack(table))
     review["memo"] = text
     return text
 

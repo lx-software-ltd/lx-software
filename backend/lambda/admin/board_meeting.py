@@ -450,17 +450,22 @@ def _member_call(
         meeting_id=str(doc["meetingId"]),
         phase=phase,
     )
-    return board_tools.run_tool_loop(
-        ctx=ctx,
-        messages=messages,
-        model=_meeting_model(doc),
-        timeout=BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS,
-        max_tokens=max_tokens,
-        temperature=temperature,
-        json_mode=json_mode,
-        tag=tag,
-        max_seconds=BOARD_MEETING_TOOL_LOOP_MAX_SECONDS,
-    )
+    think = str(doc.get("purpose") or "") == "strategy" and phase in ("positions", "challenge")
+    token = board_budget.force_think.set(think)
+    try:
+        return board_tools.run_tool_loop(
+            ctx=ctx,
+            messages=messages,
+            model=_meeting_model(doc),
+            timeout=BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            json_mode=json_mode,
+            tag=tag,
+            max_seconds=BOARD_MEETING_TOOL_LOOP_MAX_SECONDS,
+        )
+    finally:
+        board_budget.force_think.reset(token)
 
 
 def _tool_turn(profile: dict[str, Any], phase: str, calls: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -590,13 +595,7 @@ def normalize_action_proposal(
     persona: str | None = None,
     active_seat_ids: set[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Clean one action proposal.
-
-    ``assignee`` is kept only for a persona id or an active staff seat; the founder
-    words in ``FOUNDER_ASSIGNEES`` (and anything unknown) leave it empty, which the
-    rest of the board reads as "the owner does this". Pass ``active_seat_ids`` to
-    avoid a roster read per action; without it the roster is loaded on demand.
-    """
+    """Keep a persona or active seat assignee. Anything else means the founder."""
     if not isinstance(raw, dict):
         return None
     title = _clean(raw.get("title"), 120)

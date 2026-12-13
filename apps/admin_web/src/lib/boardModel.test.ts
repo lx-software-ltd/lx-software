@@ -28,6 +28,7 @@ import {
   readBoardTaskIdFromSearch,
   shortTaskId,
   taskActorLabel,
+  taskAssigneeChoices,
   taskSlaLabel,
   taskLane,
   taskSlaState,
@@ -279,7 +280,15 @@ describe("task dashboard helpers", () => {
   it("resolves seat and persona labels", () => {
     expect(taskActorLabel("support", [{ id: "support", displayName: "Parent Support" }])).toBe("Parent Support");
     expect(taskActorLabel("cfo")).toBe("CFO");
+    expect(taskActorLabel("growth")).toBe("Growth");
     expect(taskActorLabel("unknown-seat")).toBe("unknown-seat");
+    const choices = taskAssigneeChoices([
+      { id: "support", displayName: "Parent Support", title: "Parent Support", isActive: true, operator: "support" },
+      { id: "prospector", displayName: "Prospector", title: "Prospector", isActive: true, operator: "growth" },
+    ]);
+    expect(choices.find((row) => row.id === "support")?.label).toBe("Parent Support");
+    expect(choices.find((row) => row.id === "growth")?.label).toBe("Growth");
+    expect(choices.filter((row) => row.id === "support")).toHaveLength(1);
   });
 
   it("filters by query, assignee, status, and finished visibility", () => {

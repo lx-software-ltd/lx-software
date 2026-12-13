@@ -16,6 +16,14 @@ from openrouter_client import ChatCompletion
 
 LEVEL_RANK: dict[str, int] = {lvl: i for i, lvl in enumerate(BOARD_TOOL_LEVELS)}
 
+
+def founder_must_approve(
+    ctx: Any, op: Any, arguments: dict[str, Any], level: str, guard_reason: str, should_propose: Any
+) -> bool:
+    proposed = bool(should_propose(op, ctx, arguments) and ctx.actor == "persona")
+    return bool(ctx.ask or level != "act" or guard_reason or proposed)
+
+
 GLOBAL_MODE_CAP: dict[str, str] = {"readOnly": "read", "propose": "propose", "act": "act"}
 
 TOOL_LABELS: dict[str, str] = {str(t["id"]): str(t["label"]) for t in BOARD_TOOL_DEFINITIONS}
@@ -53,6 +61,10 @@ class ToolContext:
     # ``time.monotonic()`` value after which no new op should start and running
     # ops are cut short; 0 means "no loop deadline" (owner approvals, jobs).
     deadline: float = 0.0
+    # A decision right of ``ask`` turns this write into a founder approval.
+    ask: bool = False
+    # The founder changed the arguments before approving.
+    edited: bool = False
     # Cached staff-task attempt metadata so each op does not re-read the row.
     task_attempt: int | None = None
     task_retried_at: str = ""

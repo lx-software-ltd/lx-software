@@ -202,6 +202,8 @@ def write_python(finance: dict, timeouts: dict, domains: dict, scopes: dict) -> 
         "BOARD_STAFF_DELIVERABLE_TYPES = tuple(BOARD_STAFF_CONTRACT[\"deliverableTypes\"])",
         "BOARD_STAFF_HOLD_STATUSES = tuple(BOARD_STAFF_CONTRACT[\"holdStatuses\"])",
         "BOARD_STAFF_ACTION_CLASSES = tuple(BOARD_STAFF_CONTRACT[\"actionClasses\"])",
+        "BOARD_STAFF_DECISION_CLASSES = tuple(BOARD_STAFF_CONTRACT[\"decisionClasses\"])",
+        "BOARD_STAFF_OPERATORS = tuple(BOARD_STAFF_CONTRACT[\"operators\"])",
         "BOARD_STAFF_PROSPECT_TYPES = tuple(BOARD_STAFF_CONTRACT[\"prospectTypes\"])",
         "BOARD_STAFF_PROSPECT_STAGES = tuple(BOARD_STAFF_CONTRACT[\"prospectStages\"])",
         "BOARD_STAFF_WATCH_KINDS = tuple(BOARD_STAFF_CONTRACT[\"watchKinds\"])",
@@ -498,6 +500,8 @@ export type BoardDeliverableType = (typeof BOARD_STAFF_DELIVERABLE_TYPES)[number
 export const BOARD_STAFF_HOLD_STATUSES = {json.dumps(board_staff["holdStatuses"])} as const;
 export type BoardHoldStatus = (typeof BOARD_STAFF_HOLD_STATUSES)[number];
 export const BOARD_STAFF_ACTION_CLASSES = {json.dumps(board_staff["actionClasses"])} as const;
+export const BOARD_STAFF_DECISION_CLASSES = {json.dumps(board_staff["decisionClasses"])} as const;
+export const BOARD_STAFF_OPERATORS = {json.dumps(board_staff["operators"])} as const;
 export type BoardActionClass = (typeof BOARD_STAFF_ACTION_CLASSES)[number];
 export const BOARD_STAFF_PROSPECT_TYPES = {json.dumps(board_staff["prospectTypes"])} as const;
 export type BoardProspectType = (typeof BOARD_STAFF_PROSPECT_TYPES)[number];

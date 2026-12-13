@@ -169,8 +169,7 @@ export type BoardHold = {
   readonly executeAt: string;
   readonly executedAt?: string | null;
   readonly vetoedAt?: string | null;
-  readonly vetoBy?: string;
-  readonly vetoReason?: string;
+  readonly vetoBy?: string; readonly vetoReason?: string;
   readonly result?: Readonly<Record<string, unknown>>;
   /** Set when the owner approved this write and it only waits for its time. */
   readonly approvedBy?: string;
@@ -213,7 +212,7 @@ export const DEFAULT_BOARD_BOUNDARIES: BoardBoundaries = {
     publish: 24,
     spend: 24,
     code_staging: 12,
-    code_production: 0,
+    code_production: 0, code_close: 24,
     catalog_import: 2,
   },
   holdOverrides: {},
@@ -221,6 +220,7 @@ export const DEFAULT_BOARD_BOUNDARIES: BoardBoundaries = {
 
 export type BoardSeat = {
   readonly id: string;
+  readonly operator?: string;
   readonly reportsTo: string;
   readonly title: string;
   readonly modelTier: BoardStaffModelTier;

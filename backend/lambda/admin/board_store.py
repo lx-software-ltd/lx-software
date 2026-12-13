@@ -86,7 +86,6 @@ from http_common import _utc_iso_z
 
 BOARD_PK_PREFIX = "BOARD#"
 
-
 def board_pk(suffix: str) -> str:
     return f"{BOARD_PK_PREFIX}{BOARD_KEY}#{suffix}"
 
@@ -490,6 +489,7 @@ def default_boundaries() -> dict[str, Any]:
             "spend": 24,
             "code_staging": BOARD_STAFF_HOLD_CODE_STAGING_HOURS,
             "code_production": 0,
+            "code_close": 24,
             "catalog_import": BOARD_CATALOG_IMPORT_HOLD_HOURS,
         },
         "holdOverrides": {},

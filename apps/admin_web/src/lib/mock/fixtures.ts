@@ -519,7 +519,7 @@ function fixtureSeat(id: string, isActive: boolean): BoardSeat {
   const d = BOARD_STAFF_SEAT_DEFAULTS.find((s) => s.id === id);
   if (!d) throw new Error(`unknown seat ${id}`);
   return {
-    id: d.id,
+    id: d.id, operator: d.operator,
     reportsTo: d.reportsTo,
     title: d.title,
     modelTier: d.modelTier === "senior" ? "senior" : "desk",

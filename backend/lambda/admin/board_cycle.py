@@ -118,7 +118,7 @@ def model_memo(review: dict[str, Any], table: Any, settings: dict[str, Any]) -> 
             model=board_budget.model_for("memo", settings),
             timeout=int(BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS),
             temperature=0.3,
-            max_tokens=900,
+            max_tokens=board_budget.completion_limit(True, 900),
             think=True,
             settings=settings,
             tag="board_memo",
@@ -127,7 +127,7 @@ def model_memo(review: dict[str, Any], table: Any, settings: dict[str, Any]) -> 
         _log_event("warning", tag="board_memo_model_failed", error=str(exc)[:200])
         return ""
     text = " ".join(str(completion.text or "").split())
-    words = text.split()
-    if len(words) > board_voice.MEMO_MAX_WORDS:
-        text = " ".join(words[: board_voice.MEMO_MAX_WORDS])
+    stop = str(review.get("stop") or "Stop carrying items with no owner.").strip() or "Stop."
+    if len(text.split()) > board_voice.MEMO_MAX_WORDS or not text.endswith(stop):
+        return ""
     return text

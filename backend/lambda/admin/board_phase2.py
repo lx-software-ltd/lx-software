@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import board_ramp
+
 MINUTES_DEFAULT = 600
 PAUSED_DEFAULT = ("target-qualify",)
 TOOLS_CAP_HKD = 2000.0
@@ -76,7 +78,7 @@ def normalize(raw: Any) -> dict[str, Any]:
     if "memoModel" in raw:
         out["memoModel"] = bool(raw.get("memoModel"))
     if "decisionRights" in raw:
-        out["decisionRights"] = __import__("board_ramp").keep_rights(raw.get("decisionRights"))
+        out["decisionRights"] = board_ramp.keep_rights(raw.get("decisionRights"))
     return out
 
 

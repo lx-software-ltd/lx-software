@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import time
@@ -18,6 +19,7 @@ from http_common import _log_event
 from openrouter_message import OpenRouterError, strip_code_fences
 
 _now = time.monotonic
+force_think: contextvars.ContextVar[bool] = contextvars.ContextVar("board_force_think", default=False)
 
 DEFAULT_CHAT_MODEL = "openai/gpt-4.1-mini"
 DEFAULT_STANDUP_MODEL = "openai/gpt-4.1-mini"
@@ -255,7 +257,8 @@ def board_completion(
     policy = linkedin_reasoning.policy_for(model)
     # A mandatory model already thinks at its lowest effort. Adding the headroom
     # again would stack it on the caller's allowance.
-    optional = bool(think) and not policy.mandatory
+    think = bool(think) or force_think.get()
+    optional = think and not policy.mandatory
     if think:
         reasoning = dict(_LOW_EFFORT if optional else policy.reasoning)
         tokens = max_tokens

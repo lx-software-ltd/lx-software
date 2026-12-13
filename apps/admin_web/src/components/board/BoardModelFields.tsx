@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { BOARD_STAFF_DECISION_CLASSES } from "../../lib/contracts/generated";
 import type { BoardOverview, BoardSettings } from "../../lib/boardModel";
 
 const MODEL_KINDS = ["chat", "standup", "deepDive", "strategy", "memo"] as const;
@@ -11,18 +12,6 @@ const MODEL_LABELS: Record<(typeof MODEL_KINDS)[number], string> = {
   memo: "Daily memo",
 };
 
-const DECISION_CLASSES = [
-  ["cold_outreach", "Cold outreach"],
-  ["outbound_known", "Known outbound"],
-  ["inbound_reply", "Inbound reply"],
-  ["publish", "Publish"],
-  ["spend", "Spend"],
-  ["code_staging", "Code, staging"],
-  ["code_production", "Code, production"],
-  ["code_close", "Code, close"],
-  ["catalog_import", "Listing import"],
-] as const;
-
 function phase2Of(settings: BoardSettings) {
   return {
     minutesPerWeek: settings.phase2?.minutesPerWeek ?? 600,
@@ -32,6 +21,10 @@ function phase2Of(settings: BoardSettings) {
     memoModel: settings.phase2?.memoModel ?? false,
     decisionRights: { ...(settings.phase2?.decisionRights ?? {}) },
   };
+}
+
+function allowsDo(row: (typeof BOARD_STAFF_DECISION_CLASSES)[number]): boolean {
+  return !("immediate" in row) || row.immediate !== false;
 }
 
 export function BoardModelFields({
@@ -61,23 +54,27 @@ export function BoardModelFields({
         </div>
       ))}
       <h3 className="h6 mt-4">Decision rights</h3>
-      <p className="form-text">Blank keeps today&apos;s hold. Do runs the class immediately. One veto sends a promoted class back.</p>
-      {DECISION_CLASSES.map(([key, label]) => (
-        <div className="row g-2 align-items-center mb-2" key={key}>
-          <label className="col-7 col-form-label col-form-label-sm" htmlFor={`board-right-${key}`}>
-            {label}
+      <p className="form-text">
+        Blank keeps today&apos;s hold. Ask waits for your approval. Hold keeps at least that class&apos;s own window. Do
+        runs it immediately after ten clean, unedited approvals. Publish stays on the approval gate, so it has no Do.
+        One veto sends that class key back.
+      </p>
+      {BOARD_STAFF_DECISION_CLASSES.map((row) => (
+        <div className="row g-2 align-items-center mb-2" key={row.id}>
+          <label className="col-7 col-form-label col-form-label-sm" htmlFor={`board-right-${row.id}`}>
+            {row.title}
           </label>
           <div className="col-5">
             <select
-              id={`board-right-${key}`}
+              id={`board-right-${row.id}`}
               className="form-select form-select-sm"
-              value={phase2Of(draft).decisionRights[key] ?? ""}
+              value={phase2Of(draft).decisionRights[row.id] ?? ""}
               onChange={(ev) =>
                 setDraft((current) => {
                   const decisionRights = { ...phase2Of(current).decisionRights };
                   const value = ev.target.value;
-                  if (value === "do" || value === "hold" || value === "ask") decisionRights[key] = value;
-                  else delete decisionRights[key];
+                  if (value === "ask" || value === "hold" || (value === "do" && allowsDo(row))) decisionRights[row.id] = value;
+                  else delete decisionRights[row.id];
                   return { ...current, phase2: { ...phase2Of(current), decisionRights } };
                 })
               }
@@ -85,7 +82,7 @@ export function BoardModelFields({
               <option value="">Today&apos;s rule</option>
               <option value="ask">Ask</option>
               <option value="hold">Hold</option>
-              <option value="do">Do</option>
+              {allowsDo(row) ? <option value="do">Do</option> : null}
             </select>
           </div>
         </div>

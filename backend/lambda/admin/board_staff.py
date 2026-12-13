@@ -296,9 +296,7 @@ def seat_default(seat_id: str) -> dict[str, Any] | None:
 
 
 def is_seat_id(value: Any) -> bool:
-    return isinstance(value, str) and (
-        value in BOARD_STAFF_SEAT_IDS or __import__("board_operators").is_operator(value)
-    )
+    return isinstance(value, str) and value in BOARD_STAFF_SEAT_IDS
 
 
 def _min_level(*levels: str) -> str:
@@ -381,7 +379,7 @@ def _resolve_assignee(table: Any, settings: dict[str, Any], assignee: str) -> tu
     """Return (assignee, assigneeKind, managerId, tier)."""
     if board_personas.is_persona_id(assignee):
         return assignee, "persona", assignee, "desk"
-    if not is_seat_id(assignee):
+    if not is_seat_id(assignee) and not __import__("board_operators").is_operator(assignee):
         raise StaffError(f"Unknown assignee '{assignee}'")
     roster = seats_by_id(table, settings)
     seat = roster.get(assignee)
