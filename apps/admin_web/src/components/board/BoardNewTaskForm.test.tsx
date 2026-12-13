@@ -56,6 +56,28 @@ describe("BoardNewTaskForm", () => {
     });
   });
 
+  it("offers an operator for an active seat", () => {
+    const onCreate = vi.fn();
+    render(
+      <BoardNewTaskForm
+        seats={[{ ...seats[0], operator: "engineer" }]}
+        disabled={false}
+        onCreate={onCreate}
+      />,
+    );
+
+    expect(screen.getByRole("option", { name: "Engineer" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Assignee"), { target: { value: "engineer" } });
+    fireEvent.change(screen.getByLabelText("Brief"), { target: { value: "Ship the Saturday filter." } });
+    fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+    expect(onCreate).toHaveBeenCalledWith({
+      assignee: "engineer",
+      brief: "Ship the Saturday filter.",
+      deliverableType: "markdown",
+      slaHours: 24,
+    });
+  });
+
   it("omits empty PR and issue fields", () => {
     const onCreate = vi.fn();
     render(<BoardNewTaskForm seats={seats} disabled={false} onCreate={onCreate} />);

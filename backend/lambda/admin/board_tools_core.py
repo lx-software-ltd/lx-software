@@ -17,10 +17,14 @@ from openrouter_client import ChatCompletion
 LEVEL_RANK: dict[str, int] = {lvl: i for i, lvl in enumerate(BOARD_TOOL_LEVELS)}
 
 
-def founder_must_approve(
-    ctx: Any, op: Any, arguments: dict[str, Any], level: str, guard_reason: str, should_propose: Any
-) -> bool:
-    proposed = bool(should_propose(op, ctx, arguments) and ctx.actor == "persona")
+def founder_must_approve(ctx: Any, op: Any, arguments: dict[str, Any], level: str, guard_reason: str) -> bool:
+    """True when this write waits for the founder."""
+    import board_ramp
+    import board_tools
+
+    proposed = bool(board_tools._should_always_propose(op, ctx, arguments) and ctx.actor == "persona")
+    if proposed and board_ramp.runs_now(ctx, op, arguments):
+        proposed = False
     return bool(ctx.ask or level != "act" or guard_reason or proposed)
 
 

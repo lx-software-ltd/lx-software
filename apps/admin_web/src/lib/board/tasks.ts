@@ -165,6 +165,14 @@ export function taskActorLabel(
   return id;
 }
 
+function withDistinctLabels(rows: readonly { id: string; label: string }[]): { id: string; label: string }[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.label, (counts.get(row.label) ?? 0) + 1);
+  return rows.map((row) =>
+    (counts.get(row.label) ?? 0) > 1 ? { ...row, label: `${row.label} · ${row.id}` } : row,
+  );
+}
+
 export function taskAssigneeChoices(
   seats: readonly Pick<BoardSeat, "id" | "displayName" | "title" | "isActive" | "operator">[],
 ): { id: string; label: string }[] {
@@ -183,7 +191,24 @@ export function taskAssigneeChoices(
     push(seat.operator, known?.title ?? seat.operator);
   }
   for (const persona of BOARD_PERSONA_DEFAULTS) push(persona.id, persona.shortName);
-  return rows;
+  return withDistinctLabels(rows);
+}
+
+export function taskCreateGroups(
+  seats: readonly Pick<BoardSeat, "id" | "displayName" | "title" | "isActive" | "operator">[],
+): { staff: { id: string; label: string }[]; operators: { id: string; label: string }[]; board: { id: string; label: string }[] } {
+  const active = seats.filter((seat) => seat.isActive);
+  const staff = withDistinctLabels(active.map((seat) => ({ id: seat.id, label: seat.displayName || seat.title })));
+  const operators: { id: string; label: string }[] = [];
+  const seen = new Set(staff.map((seat) => seat.id));
+  for (const seat of active) {
+    if (!seat.operator || seen.has(seat.operator)) continue;
+    seen.add(seat.operator);
+    const known = BOARD_STAFF_OPERATORS.find((row) => row.id === seat.operator);
+    operators.push({ id: seat.operator, label: known?.title ?? seat.operator });
+  }
+  const board = BOARD_PERSONA_DEFAULTS.map((persona) => ({ id: persona.id, label: `${persona.shortName} (${persona.title})` }));
+  return { staff, operators, board };
 }
 
 

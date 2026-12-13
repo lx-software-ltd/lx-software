@@ -72,7 +72,8 @@ def ops() -> list[ToolOp]:
             description=(
                 "Propose importing the accepted catalog-micro-batch deliverable through the "
                 "siutindei admin importer. Uses the stored sheet only (no sheet override). "
-                "Always an Approval. Refused while SiutindeiBoardCatalogImportEnabled is false "
+                "Hold waits the listing window. An eligible Do imports. Otherwise an Approval. "
+                "Refused while SiutindeiBoardCatalogImportEnabled is false "
                 "or the task is not waiting to import. Does not write Aurora from this stack."
             ),
             parameters=_obj(

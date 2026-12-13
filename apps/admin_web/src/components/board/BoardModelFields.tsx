@@ -55,9 +55,12 @@ export function BoardModelFields({
       ))}
       <h3 className="h6 mt-4">Decision rights</h3>
       <p className="form-text">
-        Blank keeps today&apos;s hold. Ask waits for your approval. Hold keeps at least that class&apos;s own window. Do
-        runs it immediately after ten clean, unedited approvals. Publish stays on the approval gate, so it has no Do.
-        One veto sends that class key back.
+        Blank keeps today&apos;s hold. Ask waits for your approval and does not build the run, because an unedited
+        approval stays off the ramp. Hold keeps at least that class&apos;s own window. Do runs it immediately after ten
+        trailing clean actions in 14 days, with a veto rate at or under 2%. A quiet fortnight drops Do until that run is
+        met again. One veto of a class that is already running clears that key. A wider right returns when the key is
+        eligible. Publish stays on the approval gate, so it has no Do. Code, production has a 0-hour window, so Hold
+        leaves it as an approval.
       </p>
       {BOARD_STAFF_DECISION_CLASSES.map((row) => (
         <div className="row g-2 align-items-center mb-2" key={row.id}>

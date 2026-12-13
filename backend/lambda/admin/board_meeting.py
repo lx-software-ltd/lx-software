@@ -458,7 +458,7 @@ def _member_call(
             messages=messages,
             model=_meeting_model(doc),
             timeout=BOARD_PHASE_OPENROUTER_TIMEOUT_SECONDS,
-            max_tokens=max_tokens,
+            max_tokens=board_budget.completion_limit(think, max_tokens),
             temperature=temperature,
             json_mode=json_mode,
             tag=tag,

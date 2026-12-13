@@ -289,6 +289,8 @@ describe("task dashboard helpers", () => {
     expect(choices.find((row) => row.id === "support")?.label).toBe("Parent Support");
     expect(choices.find((row) => row.id === "growth")?.label).toBe("Growth");
     expect(choices.filter((row) => row.id === "support")).toHaveLength(1);
+    const engineers = taskAssigneeChoices([]).filter((row) => row.id === "engineer-1" || row.id === "engineer-2");
+    expect(engineers.map((row) => row.label)).toEqual(["Senior Engineer · engineer-1", "Senior Engineer · engineer-2"]);
   });
 
   it("filters by query, assignee, status, and finished visibility", () => {

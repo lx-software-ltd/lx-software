@@ -93,9 +93,12 @@ class OperatorTests(BoardTestCase):
             "reportsTo": "coo",
         }
         indexed = board_operators.index([seat, helper])
-        self.assertEqual(indexed["support"]["brief"], "Helper brief")
-        self.assertEqual(indexed["support"]["tools"], {"web": "act"})
-        self.assertIsNot(indexed["support"], helper)
+        self.assertFalse(indexed["support"]["isActive"])
+        self.assertEqual(indexed["support"]["brief"], "Seat brief")
+        chosen = board_operators.lookup([seat, helper], "support")
+        self.assertEqual(chosen["brief"], "Helper brief")
+        self.assertEqual(chosen["tools"], {"web": "act"})
+        self.assertIsNot(chosen, helper)
         self.assertEqual(seat["tools"], {"mail": "act"})
         active = {**seat, "isActive": True}
         kept = board_operators.index([active, helper])
@@ -140,10 +143,11 @@ class OperatorTests(BoardTestCase):
         )
         self.assertNotEqual(seen.get("think"), True)
 
-        flagged: dict[str, bool] = {}
+        flagged: dict[str, object] = {}
 
-        def loop(**_kwargs: object) -> board_tools.ToolLoopResult:
+        def loop(**kwargs: object) -> board_tools.ToolLoopResult:
             flagged["think"] = bool(board_budget.force_think.get())
+            flagged["tokens"] = int(kwargs.get("max_tokens") or 0)
             return board_tools.ToolLoopResult(text="ok", usage={}, model="m")
 
         doc = {"meetingId": "m1", "mode": "deepDive", "purpose": "strategy"}
@@ -160,6 +164,7 @@ class OperatorTests(BoardTestCase):
                 tag="t",
             )
         self.assertTrue(flagged["think"])
+        self.assertEqual(flagged["tokens"], board_budget.completion_limit(True, 200))
         doc["purpose"] = ""
         with patch.object(board_meeting.board_tools, "run_tool_loop", side_effect=loop):
             board_meeting._member_call(
@@ -173,6 +178,7 @@ class OperatorTests(BoardTestCase):
                 tag="t",
             )
         self.assertFalse(flagged["think"])
+        self.assertEqual(flagged["tokens"], 200)
 
 
 class MemoModelTests(BoardTestCase):
@@ -205,6 +211,14 @@ class MemoModelTests(BoardTestCase):
         self.assertEqual(call.call_args.kwargs["max_tokens"], board_budget.completion_limit(True, 900))
         self.assertEqual(drafted, f"Parents found a Saturday activity. {stop}")
 
+        class _Punctuated:
+            text = f"Parents found a Saturday activity. {stop}."
+
+        with patch("board_budget.board_completion", return_value=_Punctuated()):
+            self.assertEqual(
+                board_cycle.model_memo(review, self.table, settings), f"Parents found a Saturday activity. {stop}."
+            )
+
         class _Bare:
             text = "Parents found a Saturday activity."
 
@@ -221,7 +235,7 @@ class MemoModelTests(BoardTestCase):
             fallback = board_memo.attach(dict(review), self.table, settings)
         self.assertIn("Web sessions", fallback)
 
-    def test_opening_review_skips_the_model_and_does_not_store_the_draft(self) -> None:
+    def test_opening_review_skips_the_model_and_stores_the_snapshot(self) -> None:
         from unittest.mock import patch
 
         import board_review
@@ -234,7 +248,7 @@ class MemoModelTests(BoardTestCase):
         ):
             board_review.compile(self.table, {**settings, "_skipMemoModel": True}, "2026-12-14")
         self.assertFalse(memo.called)
-        self.assertFalse(stored.called)
+        self.assertTrue(stored.called)
         with (
             patch("board_cycle.model_memo", return_value="Parents found a Saturday activity.") as memo,
             patch("board_store.put_review_snapshot") as stored,

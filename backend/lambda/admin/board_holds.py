@@ -231,7 +231,6 @@ def create_hold(
         "result": {},
         "threadLastMessageAt": thread_cursor,
         "internal": bool(ctx.internal),
-        "edited": bool(getattr(ctx, "edited", False)),
     }
     board_store.put_hold(ctx.table, doc)
     _log_event("info", tag="board_hold_created", holdId=hold_id, op=op.name, executeAt=execute_iso, classKey=class_key)
@@ -252,11 +251,12 @@ def maybe_hold(
         return None
     if not board_staff.enabled(ctx.settings):
         return None
-    if action_class_exempt(op):
-        return None
     action_class, class_key = classify(op, ctx, arguments, ctx.settings)
-    if board_ramp.asks(ctx.settings, class_key):
+    gate = board_ramp.hold_gate(ctx, op, action_class, class_key, ramp_state)
+    if gate == "ask":
         ctx.ask = True
+        return None
+    if gate == "approval":
         return None
     hours = hold_hours(ctx.table, ctx.settings, action_class, class_key)
     quiet_reply = False
@@ -386,7 +386,7 @@ def _execute_one(table: Any, settings: dict[str, Any], hold: dict[str, Any]) -> 
         result=_g if isinstance(_g := outcome.result, dict) else None,
     )
     if not hold.get("approvedBy"):  # a founder-approved post says nothing about trust
-        record_ramp(table, settings, str(hold.get("classKey") or ""), vetoed=False, edited=bool(hold.get("edited")))
+        record_ramp(table, settings, str(hold.get("classKey") or ""), vetoed=False)
     return True
 
 
@@ -549,12 +549,10 @@ def record_ramp(
         "days": days,
         "recent": recent,
     }
+    was_eligible = bool(ramp_state(table, class_key).get("eligibleForPromotion"))
     board_store.save_ramp(table, class_key, doc)
     board_store.add_ramp_index(table, class_key)
-    state = ramp_state(table, class_key)
-    if state.get("shouldDemote") or (vetoed and board_ramp.promoted(settings, class_key)):
-        _demote(table, settings, class_key)
-    return state
+    return board_ramp.finish_ramp(table, settings, class_key, was_eligible, vetoed, _demote)
 
 
 def ramp_state(table: Any, class_key: str) -> dict[str, Any]:

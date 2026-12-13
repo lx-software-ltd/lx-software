@@ -95,6 +95,15 @@ def _memo_prompt(review: dict[str, Any], compact: str) -> str:
     )
 
 
+def _keeps_stop(text: str, stop: str) -> bool:
+    """The stop line may pick up one trailing period or quote."""
+
+    def bare(value: str) -> str:
+        return value.strip().rstrip(" .\"'”’。")
+
+    return bool(bare(stop)) and bare(text).endswith(bare(stop))
+
+
 def model_memo(review: dict[str, Any], table: Any, settings: dict[str, Any]) -> str:
     """One thinking draft. Empty means the caller keeps the deterministic memo."""
     if not board_phase2.memo_model(settings):
@@ -128,6 +137,6 @@ def model_memo(review: dict[str, Any], table: Any, settings: dict[str, Any]) -> 
         return ""
     text = " ".join(str(completion.text or "").split())
     stop = str(review.get("stop") or "Stop carrying items with no owner.").strip() or "Stop."
-    if len(text.split()) > board_voice.MEMO_MAX_WORDS or not text.endswith(stop):
+    if len(text.split()) > board_voice.MEMO_MAX_WORDS or not _keeps_stop(text, stop):
         return ""
     return text

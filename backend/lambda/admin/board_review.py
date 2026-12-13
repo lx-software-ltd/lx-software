@@ -332,6 +332,7 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str, *, duties: bool
         "promotion": _cached_promotion(table),
     }
     import board_headline
+
     board_headline.attach(table, doc, settings)
     doc.update(board_review_gate.gate_fields(table))
     try:
@@ -348,8 +349,7 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str, *, duties: bool
         _log_event("warning", tag="board_review_pack_failed", error=str(exc)[:200])
         doc.setdefault("scoreboard", "")
     doc["digestHtml"] = render_digest_html(doc)
-    if not settings.get("_skipMemoModel"):
-        board_store.put_review_snapshot(table, date_hkt, doc)
+    board_store.put_review_snapshot(table, date_hkt, doc)
     return doc
 
 

@@ -1897,41 +1897,9 @@ def _open_catalog_hold(table: Any, task_id: str) -> dict[str, Any] | None:
 
 
 def _schedule_or_run(table: Any, settings: dict[str, Any], task: dict[str, Any]) -> str:
-    import board_holds
-    import board_tools
+    import board_ramp
 
-    task_id = str(task.get("taskId") or "")
-    if not task_id:
-        return "skip"
-    if _open_catalog_hold(table, task_id):
-        return "held"
-    hours = board_holds.hold_hours(table, settings, "catalog_import", "catalog_import")
-    if hours <= 0:
-        hours = 24
-    op = board_tools.REGISTRY.get("catalog_import")
-    if op is None:
-        return "skip"
-    ctx = board_tools.ToolContext(
-        table=table,
-        settings=settings,
-        persona_id="",
-        display_name="catalog sweep",
-        kind="internal",
-        actor="internal",
-        task_id=task_id,
-        internal=True,
-    )
-    district = str((task.get("eventRef") or {}).get("district") or "")
-    board_holds.create_hold(
-        ctx,
-        op,
-        {"taskId": task_id, "reason": "auto-import sweep"},
-        action_class="catalog_import",
-        class_key="catalog_import",
-        hours=hours,
-        summary=f"Import catalog sheet{f' ({district})' if district else ''}",
-    )
-    return "scheduled"
+    return board_ramp.schedule_sheet(table, settings, task, _open_catalog_hold)
 
 
 def _parse_iso(value: str) -> datetime:
@@ -2114,7 +2082,7 @@ def handle_tick(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
             except CatalogImportError as exc:
                 _log_event("warning", tag="board_catalog_import_sweep_failed", error=str(exc)[:200])
                 continue
-            if action == "scheduled":
+            if action in ("scheduled", "ask"):
                 scheduled += 1
             elif action == "imported":
                 imported += 1

@@ -86,6 +86,7 @@ from http_common import _utc_iso_z
 
 BOARD_PK_PREFIX = "BOARD#"
 
+
 def board_pk(suffix: str) -> str:
     return f"{BOARD_PK_PREFIX}{BOARD_KEY}#{suffix}"
 

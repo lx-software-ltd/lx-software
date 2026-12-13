@@ -1,4 +1,4 @@
-"""Promotion after ten clean approvals, and the decision-rights table.
+"""Promotion after ten clean actions, and the decision-rights table.
 
 An empty table matches today's holds. ``ask`` waits for the founder.
 ``hold`` keeps at least that class's own window. ``do`` runs immediately
@@ -18,6 +18,8 @@ from contract_constants import (
 RIGHTS = ("do", "hold", "ask")
 _SPECS = {str(row["id"]): row for row in BOARD_STAFF_DECISION_CLASSES}
 CLASSES = tuple(_SPECS)
+# These stay founder approvals until Hold (when the window is above 0) or an eligible Do.
+EXEMPT_CLASSES = ("code_production", "code_close", "catalog_import")
 
 
 def keep_rights(raw: Any) -> dict[str, str]:
@@ -85,7 +87,12 @@ def hold_hours(
         or board_store.get_breaker(table, action_class)
         or board_store.get_breaker(table, class_key)
     )
-    if breaker and breaker.get("tripped"):
+    chosen = level(settings, class_key)
+    tripped = bool(breaker and breaker.get("tripped"))
+    ready = False
+    if chosen == "do" or tripped:
+        ready = bool(ramp_state(table, class_key).get("eligibleForPromotion"))
+    if tripped and not (chosen == "do" and ready):
         return default
     current = default
     if class_key in overrides:
@@ -93,12 +100,11 @@ def hold_hours(
             current = max(0, min(168, int(overrides[class_key])))
         except (TypeError, ValueError):
             return default
-    ready = bool(ramp_state(table, class_key).get("eligibleForPromotion"))
     return hours(current, settings, class_key, class_default=default, eligible=ready)
 
 
 def eligible(window_actions: int, rate: float, recent: list[Any]) -> bool:
-    """Ten trailing unedited approvals and a veto rate at or under 2%."""
+    """Ten trailing clean actions and a 14-day veto rate at or under 2%."""
     from contract_constants import BOARD_STAFF_RAMP_MIN_ACTIONS, BOARD_STAFF_RAMP_PROMOTE_MAX_VETO_RATE
 
     tail = list(recent or [])[-BOARD_STAFF_RAMP_MIN_ACTIONS:]
@@ -108,7 +114,8 @@ def eligible(window_actions: int, rate: float, recent: list[Any]) -> bool:
     )
 
 
-def promoted(settings: dict[str, Any], class_key: str) -> bool:
+def promoted(settings: dict[str, Any], class_key: str, *, was_eligible: bool) -> bool:
+    """True when this key was already running with no wait."""
     overrides = (settings.get("boundaries") or {}).get("holdOverrides") or {}
     if class_key in overrides:
         try:
@@ -116,7 +123,7 @@ def promoted(settings: dict[str, Any], class_key: str) -> bool:
                 return True
         except (TypeError, ValueError):
             pass
-    return level(settings, class_key) == "do"
+    return level(settings, class_key) == "do" and was_eligible
 
 
 def clear_right(phase2: Any, class_key: str) -> dict[str, Any]:
@@ -140,3 +147,181 @@ def apply_demotion(current: dict[str, Any], class_key: str) -> dict[str, Any]:
     if phase2.get("decisionRights") != (before or {}).get("decisionRights"):
         current["phase2"] = phase2
     return current
+
+
+def hold_gate(ctx: Any, op: Any, action_class: str, class_key: str, ramp_state: Any) -> str:
+    """``ask``, ``approval`` (leave the write for the founder), or ``continue``."""
+    import board_publish_gate
+
+    if op.name in board_publish_gate.SOCIAL_PUBLISH_OPS:
+        return "approval"
+    chosen = level(ctx.settings, class_key)
+    if chosen == "ask":
+        return "ask"
+    if action_class not in EXEMPT_CLASSES:
+        return "continue"
+    if chosen == "hold":
+        return "continue"
+    if chosen == "do" and bool(ramp_state(ctx.table, class_key).get("eligibleForPromotion")):
+        return "continue"
+    return "approval"
+
+
+def runs_now(ctx: Any, op: Any, arguments: dict[str, Any]) -> bool:
+    """An eligible Do on an otherwise always-approval class may execute."""
+    import board_holds
+    import board_publish_gate
+
+    if op.name in board_publish_gate.SOCIAL_PUBLISH_OPS:
+        return False
+    action_class, class_key = board_holds.classify(op, ctx, arguments, ctx.settings)
+    if action_class not in EXEMPT_CLASSES or level(ctx.settings, class_key) != "do":
+        return False
+    return bool(board_holds.ramp_state(ctx.table, class_key).get("eligibleForPromotion"))
+
+
+def finish_ramp(
+    table: Any,
+    settings: dict[str, Any],
+    class_key: str,
+    was_eligible: bool,
+    vetoed: bool,
+    demote: Any,
+) -> dict[str, Any]:
+    """Demote a key that was already immediate. Release a class breaker once Do is eligible again."""
+    import board_holds
+
+    state = board_holds.ramp_state(table, class_key)
+    if state.get("shouldDemote") or (vetoed and promoted(settings, class_key, was_eligible=was_eligible)):
+        demote(table, settings, class_key)
+        return state
+    if state.get("eligibleForPromotion") and level(settings, class_key) == "do":
+        _release_class_breaker(table, class_key)
+    return state
+
+
+def _release_class_breaker(table: Any, class_key: str) -> None:
+    import board_breakers
+
+    name = f"class:{class_key}"
+    if board_breakers.is_tripped(table, name):
+        board_breakers.reset(table, name, "ramp")
+
+
+def _sweep_context(table: Any, settings: dict[str, Any], task_id: str = "") -> Any:
+    import board_tools
+
+    return board_tools.ToolContext(
+        table=table,
+        settings=settings,
+        persona_id="",
+        display_name="catalog sweep",
+        kind="internal",
+        actor="internal",
+        task_id=task_id,
+        internal=True,
+    )
+
+
+def schedule_sheet(table: Any, settings: dict[str, Any], task: dict[str, Any], open_hold: Any) -> str:
+    """Schedule one sheet import, or open an approval when the class is Ask."""
+    import board_holds
+    import board_tools
+
+    task_id = str(task.get("taskId") or "")
+    if not task_id:
+        return "skip"
+    if open_hold(table, task_id):
+        return "held"
+    op = board_tools.REGISTRY.get("catalog_import")
+    if op is None:
+        return "skip"
+    if asks(settings, "catalog_import"):
+        return _open_sheet_ask(table, settings, task, op)
+    hours = board_holds.hold_hours(table, settings, "catalog_import", "catalog_import")
+    district = str((task.get("eventRef") or {}).get("district") or "")
+    board_holds.create_hold(
+        _sweep_context(table, settings, task_id),
+        op,
+        {"taskId": task_id, "reason": "auto-import sweep"},
+        action_class="catalog_import",
+        class_key="catalog_import",
+        hours=max(0, int(hours)),
+        summary=f"Import catalog sheet{f' ({district})' if district else ''}",
+    )
+    return "scheduled"
+
+
+def _open_sheet_ask(table: Any, settings: dict[str, Any], task: dict[str, Any], op: Any) -> str:
+    import board_tools
+
+    task_id = str(task.get("taskId") or "")
+    district = str((task.get("eventRef") or {}).get("district") or "")
+    board_tools.create_approval(
+        _sweep_context(table, settings, task_id),
+        op,
+        {"taskId": task_id, "reason": "auto-import sweep"},
+        summary=f"Import catalog sheet{f' ({district})' if district else ''}",
+    )
+    return "ask"
+
+
+def schedule_bulk(
+    table: Any,
+    settings: dict[str, Any],
+    source: str,
+    *,
+    approved: int,
+    limit: int | None,
+    queue_action: Any,
+) -> dict[str, Any]:
+    """Run, hold, or ask for one bulk catalog import."""
+    import board_holds
+    import board_tools
+    from http_common import _log_event
+
+    if asks(settings, "catalog_import"):
+        return _open_bulk_ask(table, settings, source, approved=approved, limit=limit)
+    hours = board_holds.hold_hours(table, settings, "catalog_import", "catalog_import")
+    if hours <= 0:
+        job = queue_action(table, "import", source, requested_by="auto", limit=limit)
+        _log_event("info", tag="board_catalog_auto_bulk_queued", source=source, approved=approved, limit=limit)
+        return {"job": job, "held": False}
+    op = board_tools.REGISTRY.get("catalog_bulk_import")
+    if op is None:
+        return {"held": False}
+    hold = board_holds.create_hold(
+        _sweep_context(table, settings),
+        op,
+        {"source": source, "reason": "auto bulk-import", "limit": int(limit or approved)},
+        action_class="catalog_import",
+        class_key="catalog_import",
+        hours=hours,
+        summary=f"Import catalog source {source} ({approved} approved)",
+    )
+    _log_event(
+        "info",
+        tag="board_catalog_auto_bulk_held",
+        source=source,
+        approved=approved,
+        holdId=hold.get("holdId"),
+        executeAt=hold.get("executeAt"),
+    )
+    return {"hold": hold, "held": True}
+
+
+def _open_bulk_ask(
+    table: Any, settings: dict[str, Any], source: str, *, approved: int, limit: int | None
+) -> dict[str, Any]:
+    import board_tools
+
+    op = board_tools.REGISTRY.get("catalog_bulk_import")
+    if op is None:
+        return {"held": False, "ask": True}
+    approval = board_tools.create_approval(
+        _sweep_context(table, settings),
+        op,
+        {"source": source, "reason": "auto bulk-import", "limit": int(limit or approved)},
+        summary=f"Import catalog source {source} ({approved} approved)",
+    )
+    return {"held": False, "ask": True, "approvalId": approval.get("approvalId")}

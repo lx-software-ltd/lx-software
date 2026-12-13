@@ -275,8 +275,9 @@ next. The SPA polls the meeting row.
   `settings.schedule` enables that slot. The Monday 06:00 slot is a deep
   dive whose stored purpose is `strategy` and whose topic is "Weekly
   strategy review". That review runs all eight positions on the deep-dive
-  model, so a tight `dailyBudgetUsd` can refuse the meeting and leave only
-  a skipped log. A meeting is refused when the daily budget is exhausted
+  model. Position and challenge turns think, and their token budget includes
+  the usual reasoning headroom. A tight `dailyBudgetUsd` can refuse the
+  meeting and leave only a skipped log. A meeting is refused when the daily budget is exhausted
   or another meeting is running.
 
 ### 3.2 Chat
@@ -975,8 +976,10 @@ of six operators (`growth`, `catalog`, `analyst`, `engineer`, `trust`,
 `support`). An active member makes that operator id a task assignee. The
 task copies one member: the seat whose id equals the operator when that
 seat is active, otherwise the first active member in contract order.
-Tools, brief, `reportsTo` and tier come from that member. Seat-override
-routes accept seat ids only, so `PUT …/staff/growth` is 404. Each seat
+Tools, brief, `reportsTo` and tier come from that member. The roster
+keeps the seat row, so an inactive seat that shares an operator id stays
+inactive for duties while a task can still use another active member.
+Seat-override routes accept seat ids only, so `PUT …/staff/growth` is 404. Each seat
 also has
 `reportsTo` (a persona), `modelTier` (`desk` = stand-up model, `senior` =
 deep-dive model), per-tool levels, a brief, optional `duties[]` (HKT cron)
@@ -1193,8 +1196,11 @@ An **Approval** is "the founder must say yes"; a **hold** is "the founder
 may say no". They stay separate lists (**Approvals** and **Approvals →
 Scheduled (veto to stop)**). When staff is on, `always_propose` publish
 ops become 24 h holds, except the three that post to Facebook or
-Instagram. `code_production`, `code_close`, `catalog_import` and those
-three stay Approvals (`action_class_exempt`).
+Instagram. `code_production`, `code_close` and `catalog_import` stay
+Approvals until the founder saves Hold or an eligible Do. Hold uses that
+class's window when it is above 0. Code, production's window is 0, so
+Hold leaves it as an Approval. An eligible Do runs the write. The three
+Facebook and Instagram posts stay Approvals at every right.
 
 **Founder gate for Facebook and Instagram (`board_publish_gate.py`).**
 `content_publish`, `meta_propose_post` and `meta_propose_story` are
@@ -1249,14 +1255,22 @@ ineligible class are dropped; tightening suggestions stay.
 
 `settings.phase2.decisionRights` is optional. A blank class keeps today's
 hours. `ask` waits for founder approval and is never executed on its own.
-`hold` waits at least that class's own window (`holds[actionClass]`, so
-catalog import stays at 2 h rather than the global 24). `do` runs
-immediately only after that class key is eligible; until then the hours
-stay as they are. The founder can save `do` early and it takes effect
-when the streak is met. Publish has no `do`: the Facebook and Instagram
-gate still applies, and a saved publish `do` is dropped. Owner approvals
-stay off the ramp unless the founder edited the arguments, which records
-`edit`.
+An unedited approval stays off the ramp, so a class left on Ask does not
+build the streak; Hold or today's rule does. `hold` waits at least that
+class's own window (`holds[actionClass]`, so catalog import stays at 2 h
+rather than the global 24). `do` runs immediately only after that class
+key is eligible; until then the hours stay as they are. Eligibility needs
+ten trailing clean actions inside the 14-day window and a veto rate at or
+under 2%, so a quiet fortnight drops Do until the window fills again.
+The founder can save `do` early. A veto before it takes effect does not
+clear it and does not trip the class breaker. One veto once Do is in
+effect, or once a hold override is already 0, clears that key's override
+and a right stored on that exact key, and trips the class breaker. A
+right stored on the wider class stays. It applies again when the key is
+eligible, and that eligibility clears the class breaker. Publish has no
+`do`: the Facebook and Instagram gate still applies, and a saved publish
+`do` is dropped. Owner approvals stay off the ramp unless the founder
+edited the arguments, which records `edit`.
 
 ### 8.3 Breakers (`board_breakers.py`)
 
@@ -1346,11 +1360,12 @@ packs, market changes, engineering / staging state and boundary
 suggestions. `…-board-review-send` (07:30 HKT) emails it from
 `board@siutindei.com` to `settings.review.digestTo`, inlining every
 section; only `send_digest` calls GitHub for the staging section.
-`GET …/review` does not call the network: when today's snapshot is
-missing it builds the deterministic memo and does not store that draft.
-The scheduled compile may call OpenRouter when `phase2.memoModel` is on
-(off by default). A draft that misses the stop line or exceeds 250 words
-is discarded, and a thinking call gets the usual token headroom.
+`GET …/review` does not call the model. When today's snapshot is missing
+it builds the deterministic memo and stores it, so the next open does not
+rebuild it. The 07:15 compile overwrites that snapshot and may call
+OpenRouter when `phase2.memoModel` is on (off by default). A draft that
+misses the stop line, aside from a trailing period or quote, or exceeds
+250 words is discarded, and a thinking call gets the usual token headroom.
 **Daily review** is
 the default board section once staff is on.
 

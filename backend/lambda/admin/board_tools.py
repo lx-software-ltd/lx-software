@@ -813,11 +813,7 @@ def execute_call(ctx: ToolContext, op: ToolOp, arguments: dict[str, Any]) -> Too
         outcome = ToolOutcome(status="ok", result=reused_assign, summary="Attached to an open task")
     elif guard_reason and op.name == "code_merge_staging" and _is_terminal_merge_guard(guard_reason):
         outcome = ToolOutcome(status="refused", result={"error": guard_reason}, summary=summary)
-    elif (
-        op.is_write
-        and ctx.actor != "hold"
-        and founder_must_approve(ctx, op, arguments, level, guard_reason, _should_always_propose)
-    ):
+    elif op.is_write and ctx.actor != "hold" and founder_must_approve(ctx, op, arguments, level, guard_reason):
         approval = create_approval(ctx, op, arguments, summary=summary, downgrade_reason=guard_reason)
         approval_id = str(approval["approvalId"])
         blocks_task = not _architect_comment_stays_proposal(ctx, op)
