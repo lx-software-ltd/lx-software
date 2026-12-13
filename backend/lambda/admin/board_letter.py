@@ -11,11 +11,12 @@ _OLD_SIGNOFF = ("the siutindei team", "the siu tin dei team", "小天地團隊")
 
 
 def from_name(address: str) -> tuple[str, str | None]:
-    import board_mail
+    from contract_constants import PARTNER_KEY_FROM
+    from mail_addresses import mail_domain
 
     local = address.split("@", 1)[0].lower()
-    domain = board_mail.mail_domain()
-    if address.lower() == board_mail.PARTNER_KEY_FROM.lower():
+    domain = mail_domain()
+    if address.lower() == PARTNER_KEY_FROM.lower():
         return "LX Software Security", None
     if local == "board":
         return "Siu Tin Dei Board", None
@@ -45,17 +46,22 @@ def _split_body(text: str) -> tuple[str, str]:
 
 
 def letter_for(plan: dict[str, Any], *, sent_by: str) -> tuple[Message, Delivery]:
-    import board_mail
-    import board_pii
+    from contract_constants import PARTNER_KEY_FROM
+    from mail_addresses import normalize_email, resolve_mailbox
 
-    address = board_mail.resolve_mailbox(plan.get("fromMailbox"), partner=sent_by == "partner-key")
-    to = tuple(board_pii.normalize_email(a) for a in (plan.get("to") or []) if a)
-    cc = tuple(board_pii.normalize_email(a) for a in (plan.get("cc") or []) if a)
+    try:
+        address = resolve_mailbox(plan.get("fromMailbox"), partner=sent_by == "partner-key")
+    except ValueError as exc:
+        import board_mail
+
+        raise board_mail.MailError(str(exc)) from exc
+    to = tuple(normalize_email(a) for a in (plan.get("to") or []) if a)
+    cc = tuple(normalize_email(a) for a in (plan.get("cc") or []) if a)
     body, sign = _split_body(str(plan.get("text") or plan.get("body") or ""))
     name, reply_to = from_name(address)
     in_reply_to = _msgid(plan.get("inReplyTo"))
     refs = tuple(mid for mid in (_msgid(x) for x in (plan.get("references") or [])) if mid)
-    partner = address.lower() == board_mail.PARTNER_KEY_FROM.lower()
+    partner = address.lower() == PARTNER_KEY_FROM.lower()
     why = "because you wrote to the board" if in_reply_to else "because the board sent you this message"
     attachments: list[Attachment] = []
     for att in plan.get("attachments") or []:
@@ -146,9 +152,9 @@ def preview_card(
 
 
 def _msgid(value: Any) -> str | None:
-    import board_mail
+    from mail_addresses import clean_msgid
 
-    text = board_mail._clean_msgid(value)
+    text = clean_msgid(value)
     if text.startswith("<") and ">" in text:
         return text[: text.index(">") + 1]
     return None

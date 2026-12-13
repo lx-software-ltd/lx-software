@@ -19,13 +19,13 @@ import board_prospects
 import board_sequences
 import board_store
 import boto3
+import mail_addresses
 from contract_constants import (
     BOARD_STAFF_OUTREACH_MAX_TOUCHES,
 )
 from http_common import _log_event, html_headers, plain_headers
 
 CONFIG_SET = "lxsoftware-admin-siutindei-outreach"
-REPLY_TO_LOCAL = "partnerships"
 UNSUB_WORDS = re.compile(r"unsubscribe|取消|不要再|退訂", re.I)
 IDENTITY_CACHE_TTL = 3600
 HEALTH_CACHE_TTL = 600
@@ -42,19 +42,19 @@ class OutreachError(ValueError):
 
 
 def sending_domain() -> str:
-    return (os.environ.get("OUTREACH_SENDING_DOMAIN") or "partners.siutindei.com").strip()
+    return mail_addresses.outreach_sending_domain()
 
 
 def from_local_part() -> str:
-    return (os.environ.get("OUTREACH_FROM_LOCAL_PART") or "partnerships").strip()
+    return mail_addresses.outreach_local_part()
 
 
 def from_address() -> str:
-    return f"{from_local_part()}@{sending_domain()}"
+    return mail_addresses.outreach_from()
 
 
 def reply_to_address() -> str:
-    return f"{REPLY_TO_LOCAL}@{board_mail.mail_domain()}"
+    return mail_addresses.outreach_reply()
 
 
 def public_api_base() -> str:

@@ -17,8 +17,8 @@ import re
 from typing import Any
 
 import board_store
+from mail_addresses import EMAIL_RE, normalize_email
 
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # International numbers with a leading +, or Hong Kong 8-digit local numbers
 # (first digit 2-9, optional space or dash in the middle).
 PHONE_RE = re.compile(r"(?<![\w+])(?:\+\d[\d\s\-()]{6,16}\d|[2-9]\d{3}[ \-]?\d{4})(?![\w])")
@@ -34,10 +34,6 @@ def _digest(kind: str, value: str) -> str:
     and the algorithm stays SHA-256 so existing aliases keep resolving.
     """
     return hashlib.sha256(f"{kind}:{value}".encode("utf-8")).hexdigest()[:24]
-
-
-def normalize_email(value: str) -> str:
-    return " ".join(str(value or "").split()).strip().strip("<>").lower()
 
 
 def normalize_phone(value: str) -> str:

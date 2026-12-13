@@ -46,7 +46,6 @@ from contract_constants import (
     BOARD_MAIL_LIST_MAX_THREADS,
     BOARD_MAIL_MAX_RECIPIENTS,
     BOARD_MAIL_SUBJECT_MAX_LEN,
-    PARTNER_KEY_FROM,
 )
 from http_common import _log_event, _utc_iso_z
 
@@ -75,7 +74,9 @@ class MailError(RuntimeError):
 
 
 def mail_domain() -> str:
-    return (os.environ.get("BOARD_MAIL_DOMAIN") or "siutindei.com").strip().lower()
+    from mail_addresses import mail_domain as domain
+
+    return domain()
 
 
 def raw_segment() -> str:
@@ -185,7 +186,9 @@ def _addresses_capped(msg: EmailMessage, header: str) -> tuple[list[str], bool]:
 
 
 def _clean_msgid(value: Any) -> str:
-    return " ".join(str(value or "").split()).strip()
+    from mail_addresses import clean_msgid
+
+    return clean_msgid(value)
 
 
 def msgid_digest(rfc_message_id: str) -> str:
@@ -929,18 +932,12 @@ def resolve_recipients(pseud: board_pii.Pseudonymizer, values: Any) -> list[str]
 
 
 def resolve_mailbox(value: Any, *, partner: bool = False) -> str:
-    text = board_pii.normalize_email(str(value or ""))
-    if not text:
-        raise MailError("fromMailbox is required (e.g. hello@" + mail_domain() + ").")
-    if "@" not in text:
-        text = f"{text}@{mail_domain()}"
-    if text == PARTNER_KEY_FROM and not partner:
-        raise MailError("Only partner-key mail may use this mailbox.")
-    if text != PARTNER_KEY_FROM and (not text.endswith("@" + mail_domain()) or text.startswith("unknown@")):
-        raise MailError(f"Mail can only be sent from a {mail_domain()} mailbox.")
-    if not board_pii.EMAIL_RE.fullmatch(text):
-        raise MailError(f"'{value}' is not a valid mailbox.")
-    return text
+    from mail_addresses import resolve_mailbox as resolve
+
+    try:
+        return resolve(value, partner=partner)
+    except ValueError as exc:
+        raise MailError(str(exc)) from exc
 
 
 def _last_inbound(messages: list[dict[str, Any]]) -> dict[str, Any] | None:

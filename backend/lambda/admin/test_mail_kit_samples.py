@@ -141,6 +141,7 @@ class TestSamples(unittest.TestCase):
             "newsletter_mail.py",
             "outreach_mail.py",
             "board_letter.py",
+            "mail_previews.py",
         }
         root = Path(__file__).resolve().parent
         offenders: list[str] = []

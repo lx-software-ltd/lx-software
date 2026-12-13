@@ -9,9 +9,9 @@ from mail_outbound import deliver, environment_name
 
 
 def _hello() -> str:
-    import board_mail
+    from mail_addresses import hello_address
 
-    return f"hello@{board_mail.mail_domain()}"
+    return hello_address()
 
 
 def parent_message(to: str, provider_name: str = "") -> tuple[Message, Delivery]:

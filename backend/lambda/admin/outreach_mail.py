@@ -53,8 +53,7 @@ def sequence_message(
     to: str,
     unsubscribe_url: str,
 ) -> tuple[Message, Delivery]:
-    import board_mail
-    import board_outreach
+    from mail_addresses import outreach_from, outreach_reply
 
     greeting, rest = _letter_body(body)
     message = Message(
@@ -69,11 +68,11 @@ def sequence_message(
         blocks=(Greeting(greeting), Paragraph(rest), SignOff("The Siu Tin Dei team\n小天地團隊")),
     )
     delivery = Delivery(
-        from_address=board_outreach.from_address(),
+        from_address=outreach_from(),
         from_name="Siu Tin Dei Partnerships",
         to=(to,),
-        reply_to=board_outreach.reply_to_address(),
-        questions=f"partnerships@{board_mail.mail_domain()}",
+        reply_to=outreach_reply(),
+        questions=outreach_reply(),
         environment=environment_name(),
         automatic=True,
         html=False,
