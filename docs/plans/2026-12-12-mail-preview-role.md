@@ -3,7 +3,7 @@
 **Status**: In progress
 **Zone**: red
 
-The owner approved this phase on 12 Dec 2026. It is phase 4 of `docs/plans/mail-preview.md` in the actions repository.
+The owner approved this phase on 12 Dec 2026. It adds the send-only role for the customer mail preview.
 
 ## Goal
 
@@ -11,7 +11,7 @@ A role the mail-preview workflow can assume, and a parameter for the test inbox.
 
 ## Non-goals
 
-Creating the GitHub environment, the repository secret, or `MAIL_PREVIEW_ROLE_NAME`. Those stay with the owner. No configuration set. The first send is phase 5.
+Creating the GitHub environment, the repository secret, or `MAIL_PREVIEW_ROLE_NAME`. Those stay with the owner. No configuration set. The first send waits for the environment, the secret, and the role variable.
 
 ## Files
 
