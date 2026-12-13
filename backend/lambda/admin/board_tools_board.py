@@ -339,10 +339,12 @@ def ops() -> list[ToolOp]:
             name="board_update_strategy",
             tool_id="board",
             kind="write",
-            description="Rewrite the strategy. Chair only, in the weekly review.",
+            description=(
+                "Rewrite the strategy. Only the chair, and only during a meeting whose "
+                "stored purpose is strategy. A caller cannot grant this by passing an argument."
+            ),
             parameters=_obj(
                 {
-                    "source": _str_param("Must be weekly-review.", max_len=32),
                     "thesis": _str_param("One paragraph on how we win.", max_len=800),
                     "bets": {
                         "type": "array",
@@ -353,7 +355,7 @@ def ops() -> list[ToolOp]:
                     "learned": {"type": "array", "items": {"type": "string"}},
                     "reason": REASON_PARAM,
                 },
-                ["source", "thesis", "reason"],
+                ["thesis", "reason"],
             ),
             run=_board_update_strategy,
             summarize=_summ("Update strategy"),

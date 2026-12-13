@@ -895,7 +895,7 @@ export type BoardOverview = {
   readonly mail: BoardMailStatus;
   readonly outreachIdentity?: BoardOutreachIdentity;
   readonly receivables?: { readonly outstandingHkd?: number; readonly overdue?: number };
-  readonly strategy?: { readonly thesis: string; readonly bets: readonly { readonly id: string; readonly hypothesis: string; readonly metric: string; readonly target: string; readonly readOn: string; readonly kill: string; readonly owner: string; readonly next: string; readonly result?: string }[]; readonly stopped: readonly string[]; readonly learned: readonly string[]; readonly compact: string };
+  readonly strategy?: { readonly thesis: string; readonly bets: readonly { readonly id: string; readonly hypothesis: string; readonly metric: string; readonly target: string; readonly readOn: string; readonly kill: string; readonly owner: string; readonly next: string; readonly result?: string }[]; readonly stopped: readonly string[]; readonly learned: readonly string[]; readonly compact: string; readonly version?: number };
 };
 
 export type BoardReceivablesInvoice = {

@@ -446,7 +446,7 @@ export const boardOverviewFixture: BoardOverview = {
     isOverridden: { vision: false, mission: false, mandate: false, displayName: false },
     profileHash: `hash-${p.id}`,
   })),
-  chairDefault: "ceo", strategy: { thesis: "Parents find a Saturday activity in one search.", bets: [{ id: "bet-search", hypothesis: "Search clicks move listing views.", metric: "searchClicks", target: "unread until D5", readOn: "2026-12-18", kill: "No click growth in four weeks", owner: "cmo", next: "Connect Search Console" }], stopped: [], learned: [], compact: "Parents find a Saturday activity in one search. Search clicks move listing views. [searchClicks]" },
+  chairDefault: "ceo", strategy: { thesis: "Parents find a Saturday activity in one search.", bets: [{ id: "bet-search", hypothesis: "Search clicks move listing views.", metric: "searchClicks", target: "unread until D5", readOn: "2026-12-18", kill: "No click growth in four weeks", owner: "cmo", next: "Connect Search Console" }], stopped: [], learned: [], compact: "Parents find a Saturday activity in one search. Search clicks move listing views. [searchClicks]", version: 1 },
   openActionCount: 2,
   runningMeeting: null,
   latestMeeting: boardMeetingsFixture[0],

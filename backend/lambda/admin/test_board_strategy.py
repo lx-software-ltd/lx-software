@@ -46,10 +46,14 @@ class StrategyMemoryTests(BoardTestCase):
                 }
             ],
         }
-        status, body = self.call("/v1/admin/siutindei/board/settings", "PUT", {"strategy": payload})
+        before = board_store.load_settings(self.table)["version"]
+        status, body = self.call("/v1/admin/siutindei/board/settings", "PUT", {"strategy": {**payload, "version": 0}})
         self.assertEqual(status, 200)
         self.assertEqual(body["strategy"]["thesis"], payload["thesis"])
         self.assertEqual(len(body["strategy"]["bets"]), 1)
+        self.assertEqual(body["strategy"]["version"], 1)
+        self.assertEqual(body["strategy"]["updatedBy"], "owner")
+        self.assertEqual(board_store.load_settings(self.table)["version"], before)
         self.assertLessEqual(len(body["strategy"]["compact"]), board_strategy.COMPACT_MAX)
         _, overview = self.call("/v1/admin/siutindei/board")
         self.assertEqual(overview["strategy"]["bets"][0]["id"], "bet-search")
@@ -78,16 +82,99 @@ class StrategyMemoryTests(BoardTestCase):
         with self.assertRaises(ValueError):
             board_strategy.save(self.table, {"thesis": "x", "bets": bets})
 
-    def test_only_the_chair_in_a_weekly_review_updates_via_the_tool(self) -> None:
+    def test_only_the_chair_in_a_stored_strategy_meeting_updates_via_the_tool(self) -> None:
         settings = board_store.load_settings(self.table)
-        chair = ToolContext(table=self.table, settings=settings, persona_id="ceo", kind="meeting")
-        growth = ToolContext(table=self.table, settings=settings, persona_id="cmo", kind="meeting")
+        board_store.put_meeting(
+            self.table,
+            {"meetingId": "weekly", "status": "running", "purpose": "strategy", "mode": "deepDive"},
+        )
+        board_store.put_meeting(
+            self.table, {"meetingId": "standup", "status": "running", "purpose": "", "mode": "standup"}
+        )
+        chair = ToolContext(table=self.table, settings=settings, persona_id="ceo", kind="meeting", meeting_id="weekly")
+        growth = ToolContext(table=self.table, settings=settings, persona_id="cmo", kind="meeting", meeting_id="weekly")
+        chat = ToolContext(table=self.table, settings=settings, persona_id="ceo", kind="chat")
+        other = ToolContext(table=self.table, settings=settings, persona_id="ceo", kind="meeting", meeting_id="standup")
         board_strategy.update_from_tool(chair, {"source": "weekly-review", "thesis": "Directory first.", "bets": []})
         self.assertEqual(board_strategy.load(self.table)["thesis"], "Directory first.")
         with self.assertRaises(ToolPermissionError):
             board_strategy.update_from_tool(growth, {"source": "weekly-review", "thesis": "Ads.", "bets": []})
         with self.assertRaises(ToolPermissionError):
-            board_strategy.update_from_tool(chair, {"thesis": "Chat rewrite.", "bets": []})
+            board_strategy.update_from_tool(chat, {"source": "weekly-review", "thesis": "Chat rewrite.", "bets": []})
+        with self.assertRaises(ToolPermissionError):
+            board_strategy.update_from_tool(other, {"thesis": "Standup rewrite.", "bets": []})
+
+    def test_a_thesis_save_keeps_bets_and_a_stale_version_is_refused(self) -> None:
+        board_strategy.save(
+            self.table,
+            {
+                "thesis": "Directory first.",
+                "bets": [{"id": "bet-1", "hypothesis": "Clicks move views.", "readOn": "2026-12-18"}],
+            },
+        )
+        stored = board_strategy.load(self.table)
+        status, body = self.call(
+            "/v1/admin/siutindei/board/settings",
+            "PUT",
+            {"strategy": {"thesis": "Directory first. One search.", "version": stored["version"]}},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["strategy"]["bets"][0]["id"], "bet-1")
+        self.assertEqual(body["strategy"]["thesis"], "Directory first. One search.")
+        stale, _stale_body = self.call(
+            "/v1/admin/siutindei/board/settings",
+            "PUT",
+            {"strategy": {"thesis": "Replaced.", "version": stored["version"]}},
+        )
+        self.assertEqual(stale, 409)
+        self.assertEqual(board_strategy.load(self.table)["thesis"], "Directory first. One search.")
+        added, added_body = self.call(
+            "/v1/admin/siutindei/board/settings",
+            "PUT",
+            {
+                "strategy": {
+                    "addBet": {"hypothesis": "A second bet.", "readOn": "2026-12-20"},
+                    "version": body["strategy"]["version"],
+                }
+            },
+        )
+        self.assertEqual(added, 200)
+        self.assertEqual(
+            [bet["id"] for bet in added_body["strategy"]["bets"]], ["bet-1", added_body["strategy"]["bets"][1]["id"]]
+        )
+        self.assertEqual(added_body["strategy"]["bets"][0]["hypothesis"], "Clicks move views.")
+
+    def test_a_bet_needs_a_real_date_and_a_unique_id(self) -> None:
+        with self.assertRaises(ValueError):
+            board_strategy.save(self.table, {"thesis": "x", "bets": [{"hypothesis": "H", "readOn": "next week"}]})
+        with self.assertRaises(ValueError):
+            board_strategy.save(
+                self.table,
+                {"thesis": "x", "bets": [{"id": "same", "hypothesis": "A"}, {"id": "same", "hypothesis": "B"}]},
+            )
+
+    def test_a_finished_bet_read_writes_only_the_result(self) -> None:
+        board_strategy.save(
+            self.table,
+            {
+                "thesis": "Search.",
+                "bets": [{"id": "bet-due", "hypothesis": "Clicks move views.", "readOn": "2026-12-18"}],
+            },
+        )
+        board_strategy.accept_deliverable(
+            self.table,
+            {"assignee": "data-analyst", "eventRef": {"kind": "bet-read", "id": "bet-due"}},
+            'Notes before. {"result": "Clicks were 14."}',
+        )
+        stored = board_strategy.load(self.table)
+        self.assertEqual(stored["thesis"], "Search.")
+        self.assertEqual(stored["bets"][0]["result"], "Clicks were 14.")
+        board_strategy.accept_deliverable(
+            self.table,
+            {"assignee": "data-analyst", "eventRef": {"kind": "bet-read", "id": "bet-due"}},
+            "No JSON result here.",
+        )
+        self.assertEqual(board_strategy.load(self.table)["bets"][0]["result"], "Clicks were 14.")
 
 
 class BetReadTests(BoardTestCase):
@@ -148,8 +235,44 @@ class BetReadTests(BoardTestCase):
             patch.object(board_review, "_narrative", return_value=""),
             patch("board_github._request", side_effect=AssertionError("compile must not call GitHub")),
         ):
-            board_review.compile(self.table, settings, today)
+            board_review.compile(self.table, settings, today, duties=True)
         self.assertTrue(any("bet-compile" in str(row.get("brief") or "") for row in board_store.list_tasks(self.table)))
+        self.assertTrue(
+            any(
+                "Do not call a strategy tool" in str(row.get("brief") or "")
+                for row in board_store.list_tasks(self.table)
+            )
+        )
+
+    def test_opening_another_days_review_does_not_create_a_task(self) -> None:
+        self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
+        settings = _enable_staff(self.table)
+        board_store.save_staff_override(self.table, "data-analyst", {"isActive": True})
+        board_strategy.save(
+            self.table,
+            {
+                "thesis": "Search.",
+                "bets": [
+                    {
+                        "id": "bet-old",
+                        "hypothesis": "Clicks move views.",
+                        "readOn": "2020-01-01",
+                        "metric": "searchClicks",
+                        "target": "1",
+                    }
+                ],
+            },
+        )
+        status, body = self.call("/v1/admin/siutindei/board/review", query="date=2020-01-01")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["review"]["date"], "2020-01-01")
+        self.assertFalse(any("bet-old" in str(row.get("brief") or "") for row in board_store.list_tasks(self.table)))
+        with (
+            patch.object(board_review, "_narrative", return_value=""),
+            patch("board_github._request", side_effect=AssertionError("compile must not call GitHub")),
+        ):
+            board_review.compile(self.table, settings, board_hk.today_hkt())
+        self.assertFalse(any("bet-old" in str(row.get("brief") or "") for row in board_store.list_tasks(self.table)))
 
 
 class StrategyToolRegistryTests(unittest.TestCase):

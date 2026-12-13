@@ -45,21 +45,36 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
 
 export function handleSettingsStrategy(ctx: MockCtx): Response | null {
   if (ctx.method !== "PUT" || ctx.path !== "/v1/admin/siutindei/board/settings") return null;
-  const body = parseBody(ctx.init) as { strategy?: { thesis?: string } };
-  if (body.strategy && typeof body.strategy === "object") {
-    const current = boardOverviewFixture.strategy;
-    const thesis = String(body.strategy.thesis ?? current?.thesis ?? "");
-    Object.assign(boardOverviewFixture, {
-      strategy: {
-        thesis,
-        bets: current?.bets ?? [],
-        stopped: current?.stopped ?? [],
-        learned: current?.learned ?? [],
-        compact: thesis || current?.compact || "",
-      },
+  const body = parseBody(ctx.init) as {
+    strategy?: { thesis?: string; version?: number; addBet?: { hypothesis?: string; readOn?: string } };
+  };
+  if (!body.strategy || typeof body.strategy !== "object") return null;
+  const current = boardOverviewFixture.strategy;
+  const thesis = "thesis" in body.strategy ? String(body.strategy.thesis ?? "") : (current?.thesis ?? "");
+  const bets = [...(current?.bets ?? [])];
+  const added = body.strategy.addBet;
+  if (added && typeof added === "object" && String(added.hypothesis ?? "").trim()) {
+    bets.push({
+      id: `bet-${bets.length + 1}`,
+      hypothesis: String(added.hypothesis),
+      metric: "",
+      target: "",
+      readOn: String(added.readOn ?? ""),
+      kill: "",
+      owner: "",
+      next: "",
     });
   }
-  return null;
+  const strategy = {
+    thesis,
+    bets,
+    stopped: [...(current?.stopped ?? [])],
+    learned: [...(current?.learned ?? [])],
+    compact: [thesis, ...bets.map((bet) => bet.hypothesis)].filter(Boolean).join(" "),
+    version: (current?.version ?? 0) + 1,
+  };
+  Object.assign(boardOverviewFixture, { strategy });
+  return json({ settings: boardOverviewFixture.settings, strategy });
 }
 
 export function handleAskAnswer(ctx: MockCtx): Response | null {

@@ -60,6 +60,56 @@ describe("BoardTodaySection", () => {
     await waitFor(() => {
       expect(client.getQueryData<BoardOverview>(BOARD_QUERY_KEY)?.strategy?.thesis).toContain("Directory first");
     });
-    expect(fetchJson).toHaveBeenCalled();
+    expect(JSON.parse(String(fetchJson.mock.calls[0][1]?.body)).strategy).toMatchObject({
+      thesis: expect.stringContaining("Directory first"),
+      version: 1,
+    });
+    expect(JSON.parse(String(fetchJson.mock.calls[0][1]?.body)).strategy.bets).toBeUndefined();
+  });
+
+  it("says the digest still goes out only while memo mail is off", () => {
+    const previous = reviewState.review;
+    reviewState.review = { ...previous, memo: "" };
+    try {
+      render(<BoardTodaySection overview={boardOverviewFixture} onOpenReview={vi.fn()} />);
+      expect(screen.getByText(/digest still goes out at 07:30/)).toBeTruthy();
+      const memoOn = {
+        ...boardOverviewFixture,
+        settings: {
+          ...boardOverviewFixture.settings,
+          phase2: { minutesPerWeek: 600, headlineFromTemplate: false, pausedDuties: [], memoMail: true },
+        },
+      };
+      render(<BoardTodaySection overview={memoOn} onOpenReview={vi.fn()} />);
+      expect(screen.getAllByText("No memo yet.").length).toBeGreaterThan(0);
+    } finally {
+      reviewState.review = previous;
+    }
+  });
+
+  it("adds a bet without sending the cached bets", async () => {
+    fetchJson.mockResolvedValueOnce({
+      strategy: {
+        ...boardOverviewFixture.strategy,
+        bets: [
+          ...(boardOverviewFixture.strategy?.bets ?? []),
+          { id: "bet-2", hypothesis: "A Saturday filter lifts return visits.", metric: "", target: "", readOn: "2026-12-20", kill: "", owner: "", next: "" },
+        ],
+        version: 2,
+      },
+    });
+    const { client } = render(<BoardTodaySection overview={boardOverviewFixture} onOpenReview={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Add a bet"), { target: { value: "A Saturday filter lifts return visits." } });
+    fireEvent.change(screen.getByLabelText("Read on"), { target: { value: "2026-12-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add bet" }));
+    await waitFor(() => {
+      const bets = client.getQueryData<BoardOverview>(BOARD_QUERY_KEY)?.strategy?.bets ?? [];
+      expect(bets.map((bet) => bet.hypothesis)).toContain("A Saturday filter lifts return visits.");
+    });
+    expect(screen.getByLabelText("Add a bet")).toHaveValue("");
+    const sent = JSON.parse(String(fetchJson.mock.calls.at(-1)?.[1]?.body)).strategy;
+    expect(sent.addBet).toEqual({ hypothesis: "A Saturday filter lifts return visits.", readOn: "2026-12-20" });
+    expect(sent.bets).toBeUndefined();
+    expect(sent.version).toBe(1);
   });
 });

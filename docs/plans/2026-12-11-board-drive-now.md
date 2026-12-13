@@ -38,8 +38,14 @@ and E3.
 - 07:30 mail is the digest until the founder turns `memoMail` on.
 - A missing strategy is empty, not invented from the brief.
 - At most five bets. Compact text is at most 1,500 characters.
-- Only the chair in a weekly review, or the founder on settings PUT, rewrites
-  strategy. The daily cycle may append a bet result.
+- Only the chair rewrites strategy, and only in a meeting whose stored
+  purpose is `strategy`. A tool argument cannot grant that. The founder
+  saves a thesis or adds a bet from Today, and a stale version is refused.
+  A strategy-only save does not rewrite settings. A bet-read task stores
+  its JSON result; the analyst has no strategy tool. Opening the console
+  does not create those tasks. `readOn` is a real date, and bet ids are unique.
+- A memo keeps the stop line and the asks as whole sentences. The memo mail
+  uses job id `memo-{date}`.
 - Owner-only writes stay owner-only. No new HTTP path.
 - Capped files do not grow.
 

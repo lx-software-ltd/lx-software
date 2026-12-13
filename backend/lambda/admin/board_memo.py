@@ -11,6 +11,34 @@ import board_voice
 from http_common import _log_event
 
 
+def _asks(review: dict[str, Any]) -> list[str]:
+    asks: list[str] = []
+    for row in review.get("openAsks") or []:
+        if isinstance(row, dict):
+            line = str(row.get("ask") or row.get("line") or "").strip()
+        else:
+            line = str(row).strip()
+        if line:
+            asks.append(line)
+    return asks
+
+
+def _lines(text: str) -> list[str]:
+    return [line.strip() for line in str(text or "").splitlines() if line.strip()]
+
+
+def _sentences(text: str) -> list[str]:
+    out: list[str] = []
+    for line in _lines(text):
+        pieces = [piece.strip() for piece in line.split(". ") if piece.strip()]
+        if len(pieces) <= 1:
+            out.append(line)
+            continue
+        for piece in pieces:
+            out.append(piece if piece.endswith(".") else f"{piece}.")
+    return out
+
+
 def _clip_words(text: str, limit: int) -> str:
     words = str(text or "").split()
     if len(words) <= limit:
@@ -19,21 +47,23 @@ def _clip_words(text: str, limit: int) -> str:
 
 
 def render(review: dict[str, Any], compact: str = "", stop: str = "") -> str:
-    scoreboard = str(review.get("scoreboard") or "").strip()
-    asks: list[str] = []
-    for row in review.get("openAsks") or []:
-        if isinstance(row, dict):
-            line = str(row.get("ask") or row.get("line") or "").strip()
-            if line:
-                asks.append(line)
-        elif str(row).strip():
-            asks.append(str(row).strip())
-    stop_line = str(stop or "Stop carrying items with no owner.").strip()
-    parts = [scoreboard, str(compact or "").strip()]
-    if asks:
-        parts.append("Asks: " + " ".join(asks[:3]))
-    parts.append(stop_line)
-    return _clip_words(" ".join(part for part in parts if part), board_voice.MEMO_MAX_WORDS)
+    """Keep whole lines. The stop line and the asks are kept ahead of the scoreboard."""
+    stop_line = str(stop or "Stop carrying items with no owner.").strip() or "Stop."
+    asks = _asks(review)[:3]
+    kept_asks: list[str] = []
+    for ask in asks:
+        if board_voice.word_count(" ".join([*kept_asks, ask, stop_line])) <= board_voice.MEMO_MAX_WORDS:
+            kept_asks.append(ask)
+    if board_voice.word_count(stop_line) > board_voice.MEMO_MAX_WORDS:
+        return _clip_words(stop_line, board_voice.MEMO_MAX_WORDS)
+    budget = board_voice.MEMO_MAX_WORDS - board_voice.word_count(" ".join([*kept_asks, stop_line]))
+    body: list[str] = []
+    for line in _lines(str(review.get("scoreboard") or "")) + _sentences(compact):
+        cost = board_voice.word_count(line)
+        if cost <= budget:
+            body.append(line)
+            budget -= cost
+    return " ".join([*body, *kept_asks, stop_line])
 
 
 def attach(review: dict[str, Any], table: Any) -> str:

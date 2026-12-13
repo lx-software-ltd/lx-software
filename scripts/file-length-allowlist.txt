@@ -31,9 +31,9 @@ backend/lambda/admin/board_progress.py 545
 backend/lambda/admin/board_prospects.py 601
 backend/lambda/admin/board_receivables.py 946
 backend/lambda/admin/board_research.py 517
-backend/lambda/admin/board_review.py 717
-backend/lambda/admin/board_routes.py 1497
-backend/lambda/admin/board_staff.py 2467
+backend/lambda/admin/board_review.py 719
+backend/lambda/admin/board_routes.py 1501
+backend/lambda/admin/board_staff.py 2473
 backend/lambda/admin/board_staff_help.py 571
 backend/lambda/admin/board_store.py 2620
 backend/lambda/admin/board_stores.py 1002

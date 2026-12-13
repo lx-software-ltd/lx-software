@@ -296,7 +296,7 @@ def _promotion_section() -> dict[str, Any]:
     return {"error": "staging check returned no data", "fetchedAt": board_store.now_iso()}
 
 
-def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, Any]:
+def compile(table: Any, settings: dict[str, Any], date_hkt: str, *, duties: bool = False) -> dict[str, Any]:
     narrative = _narrative(table, date_hkt)
     try:
         import board_holds
@@ -343,8 +343,10 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str) -> dict[str, An
         doc["scoreboard"] = board_scoreboard.for_pack(table, settings)
         doc["strategy"] = board_strategy.for_pack(table)
         board_memo.attach(doc, table)
-        board_strategy.maybe_schedule_reads(table, settings)
-    except Exception:
+        if duties:
+            board_strategy.maybe_schedule_reads(table, settings)
+    except Exception as exc:
+        _log_event("warning", tag="board_review_pack_failed", error=str(exc)[:200])
         doc.setdefault("scoreboard", "")
     doc["digestHtml"] = render_digest_html(doc)
     board_store.put_review_snapshot(table, date_hkt, doc)
@@ -690,7 +692,7 @@ def handle_compile(event: dict[str, Any]) -> dict[str, Any]:
     if not board_staff.enabled(settings):
         return {"ok": True, "skipped": "disabled"}
     date_hkt = str(event.get("date") or board_hk.today_hkt())
-    review = compile(table, settings, date_hkt)
+    review = compile(table, settings, date_hkt, duties=True)
     try:
         maybe_create_headline_duty(table, settings)
     except Exception as exc:

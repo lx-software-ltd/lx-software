@@ -30,11 +30,17 @@ class MemoRenderTests(unittest.TestCase):
         self.assertIn("Draft the pricing note", text)
         self.assertIn("Stop carrying", text)
         padded = board_memo.render(
-            {"scoreboard": " ".join(["unread"] * 400), "openAsks": []},
-            compact="",
-            stop="Stop.",
+            {
+                "scoreboard": " ".join(["unread"] * 400),
+                "openAsks": [{"ask": "Draft the pricing note"}],
+            },
+            compact="Strategy sentence one. Strategy sentence two.",
+            stop="Stop carrying items with no owner.",
         )
         self.assertLessEqual(board_voice.word_count(padded), board_voice.MEMO_MAX_WORDS)
+        self.assertIn("Draft the pricing note", padded)
+        self.assertTrue(padded.endswith("Stop carrying items with no owner."))
+        self.assertNotIn("unread unread", padded)
 
 
 class MemoMailSettingTests(unittest.TestCase):

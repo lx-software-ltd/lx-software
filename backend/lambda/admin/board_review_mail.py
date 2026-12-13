@@ -86,6 +86,6 @@ def _memo_pair(review: dict[str, Any], digest_to: str) -> tuple[Message, Deliver
         brand="siutindei",
         blocks=(Headline(f"Siu Tin Dei board memo {date}".strip()), Section("Memo", (memo,))),
         subject=internal_subject("Siu Tin Dei", "Board", f"memo {date}".strip()),
-        job_id=date,
+        job_id=f"memo-{date}" if date else "memo",
     )
     return message, _delivery(digest_to)

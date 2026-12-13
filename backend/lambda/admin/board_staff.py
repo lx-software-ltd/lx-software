@@ -2139,6 +2139,12 @@ def op_task_finish(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     dtype = str(args.get("deliverableType") or task.get("deliverableType") or "markdown")
     if _deliverable_requires_json(task, dtype):
         _require_json_deliverable(deliverable)
+    try:
+        import board_strategy
+
+        board_strategy.accept_deliverable(ctx.table, task, deliverable)
+    except Exception as exc:
+        _log_event("warning", tag="board_bet_result_failed", error=str(exc)[:200])
     if _help_finish_blocked(ctx.table, task, deliverable):
         raise StaffError("finish the work with what you have, or wait for the help task")
     _maybe_archive_mail_from_finish(ctx.table, task, deliverable)

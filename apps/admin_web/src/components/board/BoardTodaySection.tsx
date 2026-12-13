@@ -19,24 +19,30 @@ export function BoardTodaySection({
   const strategy = overview.strategy;
   const storedThesis = strategy?.thesis ?? "";
   const [draft, setDraft] = useState<string | null>(null);
+  const [betDraft, setBetDraft] = useState("");
+  const [readOn, setReadOn] = useState("");
   const thesis = draft ?? storedThesis;
+  const memoMail = overview.settings.phase2?.memoMail === true;
   const save = useMutation({
-    mutationFn: async () => {
-      const payload = {
-        thesis,
-        bets: [...(strategy?.bets ?? [])],
-        stopped: [...(strategy?.stopped ?? [])],
-        learned: [...(strategy?.learned ?? [])],
-      };
+    mutationFn: async (body: { thesis?: string; addBet?: { hypothesis: string; readOn: string } }) => {
       const res = await adminFetchJson<{ strategy?: BoardOverview["strategy"] }>(`${BOARD_API_BASE}/settings`, {
         method: "PUT",
-        body: JSON.stringify({ strategy: payload }),
+        body: JSON.stringify({ strategy: { ...body, version: strategy?.version ?? 0 } }),
       });
-      return res.strategy ?? { ...payload, compact: thesis };
+      return (
+        res.strategy ?? {
+          thesis: body.thesis ?? storedThesis,
+          bets: strategy?.bets ?? [],
+          stopped: [],
+          learned: [],
+          compact: body.thesis ?? storedThesis,
+          version: (strategy?.version ?? 0) + 1,
+        }
+      );
     },
-    onSuccess: (next) => {
+    onSuccess: (next, variables) => {
       qc.setQueryData<BoardOverview>(BOARD_QUERY_KEY, (prev) => (prev ? { ...prev, strategy: next } : prev));
-      setDraft(null);
+      if (variables.thesis !== undefined) setDraft(null);
     },
   });
   const review = data.review;
@@ -46,7 +52,13 @@ export function BoardTodaySection({
       <section className="card" aria-label="Today">
         <div className="card-body">
           <h2 className="h6">Today</h2>
-          {memo ? <p className="mb-2">{memo}</p> : <p className="text-muted small mb-2">No memo yet. The digest still goes out at 07:30.</p>}
+          {memo ? (
+            <p className="mb-2">{memo}</p>
+          ) : (
+            <p className="text-muted small mb-2">
+              {memoMail ? "No memo yet." : "No memo yet. The digest still goes out at 07:30."}
+            </p>
+          )}
           <p className="small mb-0">
             <button type="button" className="btn btn-link btn-sm p-0" onClick={onOpenReview}>
               Open the daily review
@@ -58,7 +70,7 @@ export function BoardTodaySection({
       <section className="card" aria-label="Strategy">
         <div className="card-body">
           <h2 className="h6">Strategy</h2>
-          {strategy?.compact ? <p className="small mb-2">{strategy.compact}</p> : <p className="text-muted small mb-2">No thesis yet. The weekly review writes the first one.</p>}
+          {strategy?.compact ? <p className="small mb-2">{strategy.compact}</p> : <p className="text-muted small mb-2">No thesis yet.</p>}
           <label className="form-label small" htmlFor="board-strategy-thesis">Thesis</label>
           <textarea
             id="board-strategy-thesis"
@@ -71,11 +83,40 @@ export function BoardTodaySection({
             type="button"
             className="btn btn-sm btn-primary mt-2"
             disabled={save.isPending || thesis === storedThesis}
-            onClick={() => save.mutate()}
+            onClick={() => save.mutate({ thesis })}
           >
             {save.isPending ? "Saving…" : "Save thesis"}
           </button>
           {save.isError ? <span className="small text-danger ms-2">{getAdminApiErrorMessage(save.error) ?? "Save failed."}</span> : null}
+          <label className="form-label small d-block mt-3" htmlFor="board-strategy-bet">Add a bet</label>
+          <input
+            id="board-strategy-bet"
+            className="form-control form-control-sm"
+            value={betDraft}
+            placeholder="Hypothesis"
+            onChange={(ev) => setBetDraft(ev.target.value)}
+          />
+          <label className="form-label small mt-2" htmlFor="board-strategy-read-on">Read on</label>
+          <input
+            id="board-strategy-read-on"
+            className="form-control form-control-sm"
+            type="date"
+            value={readOn}
+            onChange={(ev) => setReadOn(ev.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-primary mt-2"
+            disabled={save.isPending || betDraft.trim() === ""}
+            onClick={() =>
+              save.mutate(
+                { addBet: { hypothesis: betDraft.trim(), readOn } },
+                { onSuccess: () => { setBetDraft(""); setReadOn(""); } },
+              )
+            }
+          >
+            Add bet
+          </button>
           {(strategy?.bets ?? []).length > 0 ? (
             <ul className="small mt-3 mb-0">
               {(strategy?.bets ?? []).map((bet) => (
