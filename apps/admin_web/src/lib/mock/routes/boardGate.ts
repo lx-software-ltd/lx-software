@@ -1,4 +1,4 @@
-import { boardReviewFixture } from "../fixtures";
+import { boardOverviewFixture, boardReviewFixture } from "../fixtures";
 import { json, parseBody } from "./context";
 import type { MockCtx } from "./types";
 
@@ -28,6 +28,7 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
   return json({
     review: {
       ...boardReviewFixture,
+      memo: boardReviewFixture.memo,
       scoreboard: [
         "Web sessions, last 7 days: 32. Target: none. Pace: no target.",
         "Founder minutes used this week: 40. Cap: 600. Room: 560.",
@@ -40,6 +41,44 @@ export function handleReviewFront(ctx: MockCtx): Response | null {
       dutyYield: { "weekly-kpi-pack": { delivered: 1, returned: 3, blocked: 0, spendUsd: 0.12 } },
     },
   });
+}
+
+export function handleSettingsStrategy(ctx: MockCtx): Response | null {
+  if (ctx.method !== "PUT" || ctx.path !== "/v1/admin/siutindei/board/settings") return null;
+  const body = parseBody(ctx.init) as {
+    strategy?: {
+      thesis?: string;
+      version?: number;
+      addBet?: { hypothesis?: string; metric?: string; target?: string; readOn?: string };
+    };
+  };
+  if (!body.strategy || typeof body.strategy !== "object") return null;
+  const current = boardOverviewFixture.strategy;
+  const thesis = "thesis" in body.strategy ? String(body.strategy.thesis ?? "") : (current?.thesis ?? "");
+  const bets = [...(current?.bets ?? [])];
+  const added = body.strategy.addBet;
+  if (added && typeof added === "object" && String(added.hypothesis ?? "").trim()) {
+    bets.push({
+      id: `bet-${bets.length + 1}`,
+      hypothesis: String(added.hypothesis),
+      metric: String(added.metric ?? ""),
+      target: String(added.target ?? ""),
+      readOn: String(added.readOn ?? ""),
+      kill: "",
+      owner: "",
+      next: "",
+    });
+  }
+  const strategy = {
+    thesis,
+    bets,
+    stopped: [...(current?.stopped ?? [])],
+    learned: [...(current?.learned ?? [])],
+    compact: [thesis, ...bets.map((bet) => bet.hypothesis)].filter(Boolean).join(" "),
+    version: (current?.version ?? 0) + 1,
+  };
+  Object.assign(boardOverviewFixture, { strategy });
+  return json({ settings: boardOverviewFixture.settings, strategy });
 }
 
 export function handleAskAnswer(ctx: MockCtx): Response | null {

@@ -287,7 +287,13 @@ test.describe("admin viewport smoke", () => {
       "true",
     );
     await expect(page.getByRole("heading", { name: "Daily review" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
     await expect(page.getByText(/Three parent threads closed/i)).toBeVisible();
+    if (testInfo.project.name === "phone") {
+      await selectBoardSection(page, "review");
+    } else {
+      await page.getByRole("tab", { name: /Daily review/ }).click();
+    }
     await expect(page.getByRole("button", { name: "Sync from main" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Promote" })).toBeVisible();
     await expect(page.getByText(/board: #42 add booking/i)).toBeVisible();

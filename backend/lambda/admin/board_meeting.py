@@ -23,6 +23,7 @@ import board_meeting_positions
 import board_personas
 import board_store
 import board_tools
+import board_voice
 from board_tools_core import ToolContext, ToolLoopResult
 from contract_constants import (
     BOARD_ACTION_EFFORTS,
@@ -49,18 +50,8 @@ MAX_AGENDA_ITEMS = 5
 MAX_TEXT = 4000
 MAX_LIST = 12
 
-MEETING_ROLE_MEMBER = (
-    "You are speaking in a board meeting. Address the agenda from your own mandate; "
-    "do not cover other executives' areas except to flag dependencies. Be specific "
-    "about what the founder should do, why, and how you would measure it."
-)
-MEETING_ROLE_CHAIR = (
-    "You chair this meeting. You set the agenda, surface disagreements, and write "
-    "the minutes with a prioritised list of next actions. Prefer fewer, sharper "
-    "actions over long lists; every action must be something one assignee can "
-    "start this week. Hand work to staff seats or executives whenever they can do "
-    "it; reserve the founder for decisions, money, signatures and account access."
-)
+MEETING_ROLE_MEMBER = board_voice.MEETING_ROLE_MEMBER
+MEETING_ROLE_CHAIR = board_voice.MEETING_ROLE_CHAIR
 
 # Values the chair may use for ``assignee`` that mean "the owner does this".
 FOUNDER_ASSIGNEES = frozenset({"founder", "owner", "none", ""})
