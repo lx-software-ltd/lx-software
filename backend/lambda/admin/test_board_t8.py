@@ -137,6 +137,7 @@ class TestWebTools(WebTestCase):
         notes = board_cache.refresh_all(self.table)
         self.assertEqual(notes["web"]["web:sessions"], "ok")
         self.assertEqual(notes["web"]["web:gtm"], "ok")
+        self.assertEqual(notes["search"]["web:search"], "skipped")
         settings = board_store.load_settings(self.table)
         pack = board_context.build_context_pack(self.table, settings, roster=[])
         self.assertIn("Web:", pack["text"])
@@ -151,12 +152,16 @@ class TestWebTools(WebTestCase):
         ceo = {op.name for op, _ in board_tools.available_ops(settings, "ceo", context="chat")}
         cfo = {op.name for op, _ in board_tools.available_ops(settings, "cfo", context="chat")}
         self.assertIn("web_sessions", ceo)
+        self.assertIn("web_search", ceo)
         self.assertNotIn("web_sessions", cfo)
+        self.assertNotIn("web_search", cfo)
 
     def test_registry_includes_web(self) -> None:
         self.assertIn("web_sessions", REGISTRY)
         self.assertIn("web_conversions", REGISTRY)
         self.assertIn("web_gtm_status", REGISTRY)
+        self.assertIn("web_search", REGISTRY)
+        self.assertEqual(REGISTRY["web_search"].kind, "read")
         self.assertEqual(REGISTRY["web_sessions"].tool_id, "web")
         self.assertFalse(REGISTRY["web_sessions"].is_write)
 
@@ -231,3 +236,4 @@ class TestWebSecretFromArn(WebTestCase):
         self.assertIn("error", notes["aws"])
         self.assertEqual(notes["web"]["web:sessions"], "ok")
         self.assertEqual(notes["web"]["web:gtm"], "ok")
+        self.assertEqual(notes["search"]["web:search"], "skipped")

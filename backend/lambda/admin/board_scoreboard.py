@@ -1,7 +1,9 @@
 """Target, actual and pace for the numbers the board can already read.
 
-Search clicks and indexed pages stay on the table as "needs D5". A metric
-with no stored target says so. A missing reading is unread, not zero.
+Search clicks and sitemap URLs stay "needs D5" until Search Console has
+answered for the configured site. Sitemap URLs are a stock: the weekday
+pace bar does not apply. A metric with no stored target says so. A missing
+reading is unread, not zero.
 Sessions are sessions: this table does not rename them as visitors.
 
 Founder minutes are a cap, not a quota. The first reading of a Hong Kong
@@ -26,9 +28,10 @@ _METRICS = (
     ("reach", "Post reach, last 7 days", False),
     ("founderMinutes", "Founder minutes used this week", False),
     ("searchClicks", "Search clicks", False),
-    ("indexedPages", "Pages indexed", False),
+    ("sitemapUrls", "URLs in sitemap", False),
 )
-_NEEDS_TOOL = frozenset({"searchClicks", "indexedPages"})
+_NEEDS_TOOL = frozenset({"searchClicks", "sitemapUrls"})
+_STOCKS = frozenset({"sitemapUrls"})
 _CAPS = frozenset({"founderMinutes"})
 _GOAL_IDS = (
     "sessions",
@@ -46,7 +49,7 @@ def build(facts: dict[str, Any], *, goals: dict[str, Any], weekday: int) -> list
     """One row per metric. ``weekday`` is Monday 0, so pace can use the week so far."""
     rows: list[dict[str, Any]] = []
     for metric_id, label, weekly in _METRICS:
-        if metric_id in _NEEDS_TOOL:
+        if metric_id in _NEEDS_TOOL and metric_id not in facts:
             rows.append(
                 {
                     "id": metric_id,
@@ -60,9 +63,12 @@ def build(facts: dict[str, Any], *, goals: dict[str, Any], weekday: int) -> list
             continue
         actual = facts.get(metric_id)
         target = _goal_number(metric_id, goals.get(metric_id))
-        pace = (
-            _cap_pace(actual, target) if metric_id in _CAPS else _pace(actual, target, weekly=weekly, weekday=weekday)
-        )
+        if metric_id in _STOCKS:
+            pace = _stock_pace(actual, target)
+        elif metric_id in _CAPS:
+            pace = _cap_pace(actual, target)
+        else:
+            pace = _pace(actual, target, weekly=weekly, weekday=weekday)
         rows.append(
             {
                 "id": metric_id,
@@ -182,7 +188,22 @@ def _facts(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     minutes = _call(lambda: _founder_minutes(table))
     if minutes is not None:
         facts["founderMinutes"] = minutes
+    search = _call(lambda: _search(table))
+    if search is not None:
+        clicks, urls = search
+        if clicks is not None:
+            facts["searchClicks"] = clicks
+        if urls is not None:
+            facts["sitemapUrls"] = urls
     return facts
+
+
+def _search(table: Any) -> tuple[Any, Any] | None:
+    import board_search
+
+    if not board_search.configured():
+        return None
+    return board_search.cached_totals(table)
 
 
 def _sessions(table: Any) -> int | None:
@@ -314,13 +335,16 @@ def _cached_text(table: Any) -> str | None:
     payload = hit.get("payload") if isinstance(hit, dict) else None
     if not isinstance(payload, dict):
         return None
+    rows = payload.get("rows")
+    if not isinstance(rows, list) or not rows:
+        return None
+    ids = [row.get("id") for row in rows if isinstance(row, dict)]
+    if ids != [metric_id for metric_id, _label, _weekly in _METRICS]:
+        return None
     text = payload.get("text")
     if isinstance(text, str) and text.strip():
         return text
-    rows = payload.get("rows")
-    if isinstance(rows, list) and rows:
-        return render([row for row in rows if isinstance(row, dict)])
-    return None
+    return render([row for row in rows if isinstance(row, dict)])
 
 
 def _remember(table: Any, text: str, rows: list[dict[str, Any]]) -> None:
@@ -335,6 +359,21 @@ def _remember(table: Any, text: str, rows: list[dict[str, Any]]) -> None:
         )
     except Exception:
         return
+
+
+def _stock_pace(actual: Any, target: int | float | None) -> str:
+    """A running total against its target. The day of the week does not move it."""
+    if actual is None:
+        return "unread"
+    if target is None:
+        return "no target"
+    number = _as_float(actual)
+    goal = _as_float(target)
+    if number is None or goal is None:
+        return "unread"
+    if goal <= 0:
+        return "off"
+    return "met" if number >= goal else "below target"
 
 
 def _pace(actual: Any, target: int | float | None, *, weekly: bool, weekday: int) -> str:

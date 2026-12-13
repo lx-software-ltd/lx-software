@@ -72,5 +72,6 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-11-board-voice.md`](2026-12-11-board-voice.md) | Phase 3 D7: prompts use the verdict rules. A memo over 250 words fails a test |
 | [`2026-12-11-board-drive-now.md`](2026-12-11-board-drive-now.md) | Strategy memory, bet reads, a stored memo with digest mail still default, and Today |
 | [`2026-12-11-board-memo-mail-kit.md`](2026-12-11-board-memo-mail-kit.md) | Memo mail goes through `board_review_mail`, so `board_memo.py` stays off the mail-kit import list |
+| [`2026-12-11-board-search-console.md`](2026-12-11-board-search-console.md) | Phase 3 D5: read-only Search Console clicks and sitemap URLs on the web tool |
 | [`2026-12-12-mail-preview-export.md`](2026-12-12-mail-preview-export.md) | Phase 2 of customer mail preview: export staging MIME and a manifest from the kit |
 | [`2026-12-12-mail-preview-registry.md`](2026-12-12-mail-preview-registry.md) | Phase 3: preview registry, export script, and the gallery workflow |

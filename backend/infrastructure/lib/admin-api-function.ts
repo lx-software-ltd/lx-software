@@ -79,6 +79,7 @@ export function defineAdminApiFunction(
     googlePlayPackageName,
     ga4PropertyIds,
     gtmContainers,
+    searchConsoleSite,
     boardAwsStackPrefix,
     boardAwsLambdaNames,
     boardToolsEnabled,
@@ -257,6 +258,7 @@ export function defineAdminApiFunction(
       boardLinkSigningSecretArn: boardLinkSigningSecret.secretName,
       ga4PropertyIds: ga4PropertyIds.valueAsString,
       gtmContainers: gtmContainers.valueAsString,
+      searchConsoleSite: searchConsoleSite.valueAsString,
       boardMailSendingEnabled: boardMailSendingEnabled.valueAsString,
       adminWebOrigin: cdk.Fn.join("", [
         "https://",

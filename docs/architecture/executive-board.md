@@ -488,7 +488,7 @@ snapshot of its `defaults`.
 | `finance` | `board_finance.py`, `board_receivables.py`, `board_invoice_pdf.py` | subscriptions, invoices, aging, cash snapshot | draft / send invoice, reminder, match or record payment, price-change proposal | See 6.3. The board never initiates a bank payment. |
 | `meta` | `board_meta.py`, `board_meta_media.py` | Page / Instagram insights, recent Instagram posts and stories, comments, DMs, WhatsApp threads, ad spend, templates | post, story, reply, WhatsApp reply, ad set, boost, lead relay | See 6.2 |
 | `stores` | `board_stores.py` | App Store Connect + Play metrics, crashes, ratings, reviews (cached 20 h) | reply to review (CMO may `act`), release-notes draft (always Approval) | Secrets `…-app-store-connect-key` (ES256 JWT signed in Lambda), `…-google-play-sa` |
-| `web` | `board_web.py` | GA4 sessions / conversions, GTM live version (cached 20 h) | — | Dedicated SA `…-google-analytics-sa`; `SiutindeiBoardGa4PropertyIds` CSV, `SiutindeiBoardGtmContainers` `account:container` |
+| `web` | `board_web.py`, `board_search.py` | GA4 sessions / conversions, GTM live version, Search Console clicks and sitemap URLs (cached 20 h) | — | Dedicated SA `…-google-analytics-sa`; `SiutindeiBoardGa4PropertyIds` CSV, `SiutindeiBoardGtmContainers` `account:container`, `SiutindeiBoardSearchConsoleSite` |
 | `intel` | `board_intel.py`, `board_watch.py`, `board_crawl.py`, `board_opendata.py` | watchlist, changes, single watchlist page, competitor reviews, search rank | — | Read-only; §10.1 |
 | `outreach` | `board_outreach.py`, `board_prospects.py`, `board_prospect_identity.py`, `board_places.py`, `board_sequences.py`, `board_targets.py` | Places search, FEHD / EDB open data, prospects | upsert / score / suppress prospect, start sequence, `outreach_send` | §10.2 |
 | `content` | `board_content.py`, `board_creative.py` | calendar | `content_publish` | §10.3 |
@@ -1868,8 +1868,8 @@ cap, 80-word challenge),
 `board_dmarc_gaps.py`, `board_progress.py` (listing /
 partnership progress snapshot), `board_scoreboard.py` (target, actual
 and pace at the top of the pack and the fact sheet; the first reading of
-the day is kept; founder minutes are a cap; search clicks and indexed
-pages say they need the Search Console tool), `board_strategy.py` (thesis and at most five bets; compact text in every pack; a due bet creates one read task), `board_memo.py` (a stored memo of at most 250 words; 07:30 mail stays the digest until `phase2.memoMail`), `board_catalog.py`,
+the day is kept; founder minutes are a cap; search clicks and sitemap
+URLs stay "needs D5" until `SiutindeiBoardSearchConsoleSite` is set), `board_strategy.py` (thesis and at most five bets; compact text in every pack; a due bet creates one read task), `board_memo.py` (a stored memo of at most 250 words; 07:30 mail stays the digest until `phase2.memoMail`), `board_catalog.py`,
 `board_catalog_import.py`. Content: `board_content.py`,
 `board_content_brief.py` (grounded brief, item checks, card fields),
 `board_content_render.py` (rendering, slides, picture checks),
