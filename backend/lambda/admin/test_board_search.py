@@ -1,4 +1,4 @@
-"""Search Console reads: site, window, clicks, and indexed pages."""
+"""Search Console reads: site, window, clicks, and sitemap URLs."""
 
 from __future__ import annotations
 
@@ -23,9 +23,15 @@ class SearchSiteTests(unittest.TestCase):
         self.assertEqual(board_search.site(), "sc-domain:siutindei.com")
         os.environ["SEARCH_CONSOLE_SITE"] = "https://siutindei.com/"
         self.assertEqual(board_search.site(), "https://siutindei.com")
+        os.environ["SEARCH_CONSOLE_SITE"] = "SC-DOMAIN:Siutindei.COM"
+        self.assertEqual(board_search.site(), "sc-domain:siutindei.com")
+        os.environ["SEARCH_CONSOLE_SITE"] = "HTTPS://Siutindei.com/en/"
+        self.assertEqual(board_search.site(), "https://siutindei.com/en")
 
     def test_a_rejected_site_is_unset(self) -> None:
         os.environ["SEARCH_CONSOLE_SITE"] = "http://siutindei.com/path"
+        self.assertEqual(board_search.site(), "")
+        os.environ["SEARCH_CONSOLE_SITE"] = "https://siutindei.com/path?q=1"
         self.assertEqual(board_search.site(), "")
         self.assertFalse(board_search.configured())
 
@@ -55,8 +61,14 @@ class SearchFetchTests(unittest.TestCase):
                 return {"rows": [{"clicks": 14, "impressions": 200.0}]}
             return {
                 "sitemap": [
-                    {"isSitemapsIndex": True, "contents": [{"indexed": "40"}]},
-                    {"contents": [{"indexed": "40"}]},
+                    {
+                        "isSitemapsIndex": True,
+                        "contents": [
+                            {"type": "web", "submitted": "40", "indexed": "0"},
+                            {"type": "image", "submitted": "40", "indexed": "0"},
+                        ],
+                    },
+                    {"contents": [{"type": "web", "submitted": "40", "indexed": "0"}]},
                 ]
             }
 
@@ -67,7 +79,8 @@ class SearchFetchTests(unittest.TestCase):
             payload = board_search.fetch()
         self.assertEqual(payload["clicks"], 14)
         self.assertEqual(payload["impressions"], 200)
-        self.assertEqual(payload["indexed"], 40)
+        self.assertEqual(payload["sitemapUrls"], 40)
+        self.assertNotIn("indexed", payload)
         self.assertEqual(calls[0][0], "POST")
 
     def test_no_rows_are_zero_clicks_and_a_sitemap_failure_leaves_indexed_unread(self) -> None:
@@ -82,7 +95,7 @@ class SearchFetchTests(unittest.TestCase):
         with patch.object(board_web, "_google", google):
             payload = board_search.fetch()
         self.assertEqual(payload["clicks"], 0)
-        self.assertIsNone(payload["indexed"])
+        self.assertIsNone(payload["sitemapUrls"])
 
     def test_two_sitemaps_without_an_index_are_added(self) -> None:
         os.environ["SEARCH_CONSOLE_SITE"] = "https://siutindei.com"
@@ -92,12 +105,17 @@ class SearchFetchTests(unittest.TestCase):
             del method, body
             urls.append(url)
             if url.endswith("/sitemaps"):
-                return {"sitemap": [{"contents": [{"indexed": "10"}]}, {"contents": [{"indexed": "5"}]}]}
+                return {
+                    "sitemap": [
+                        {"contents": [{"type": "web", "submitted": "10"}, {"type": "image", "submitted": "99"}]},
+                        {"contents": [{"type": "web", "submitted": "5"}]},
+                    ]
+                }
             return {"rows": [{"clicks": 1, "impressions": 2}]}
 
         with patch.object(board_web, "_google", google):
             payload = board_search.fetch()
-        self.assertEqual(payload["indexed"], 15)
+        self.assertEqual(payload["sitemapUrls"], 15)
         self.assertTrue(any("https%3A%2F%2Fsiutindei.com" in url for url in urls))
 
 
@@ -112,7 +130,10 @@ class SearchCacheTests(BoardTestCase):
         def google(method: str, url: str, *, body: dict | None = None) -> dict:
             del method, url, body
             calls["n"] += 1
-            return {"rows": [{"clicks": 3, "impressions": 8}], "sitemap": [{"contents": [{"indexed": "9"}]}]}
+            return {
+                "rows": [{"clicks": 3, "impressions": 8}],
+                "sitemap": [{"contents": [{"type": "web", "submitted": "9", "indexed": "0"}]}],
+            }
 
         class _Ctx:
             table = self.table
@@ -126,3 +147,12 @@ class SearchCacheTests(BoardTestCase):
         self.assertEqual(calls["n"], 2)
         self.assertEqual(board_search.cached_totals(self.table), (3, 9))
         self.assertIsNotNone(board_store.get_cache(self.table, board_search.CACHE))
+
+    def test_a_cache_for_another_site_is_not_a_reading(self) -> None:
+        os.environ["SEARCH_CONSOLE_SITE"] = "sc-domain:siutindei.com"
+        board_store.put_cache(
+            self.table,
+            board_search.CACHE,
+            {"site": "https://other.example", "clicks": 9, "sitemapUrls": 4},
+        )
+        self.assertIsNone(board_search.cached_totals(self.table))

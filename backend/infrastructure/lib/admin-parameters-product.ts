@@ -202,7 +202,7 @@ export function defineProductParameters(scope: cdk.Stack) {
     type: "String",
     default: "",
     description:
-      "Search Console property (sc-domain:siutindei.com or an https origin). Empty leaves search clicks and indexed pages as needs D5. Uses the Analytics service account.",
+      "Search Console property (sc-domain:siutindei.com or an https origin). Empty leaves search clicks and sitemap URLs as needs D5. Uses the Analytics service account.",
   });
   const boardAwsStackPrefix = new cdk.CfnParameter(
     scope,

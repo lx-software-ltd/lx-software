@@ -7,7 +7,7 @@
 
 D1 from the phase 3 order. Every context pack and the fact sheet open with
 target, actual and pace for the numbers the board can already read. Search
-clicks and indexed pages are rows that say "needs D5". No new visitor target.
+clicks and sitemap URLs are rows that say "needs D5". The sitemap row counts URLs submitted, not pages Google has indexed. No new visitor target.
 
 ## Non-goals
 

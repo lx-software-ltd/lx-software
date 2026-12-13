@@ -62,8 +62,9 @@ def ops() -> list[ToolOp]:
             tool_id="web",
             kind="read",
             description=(
-                "Search Console clicks, impressions and indexed pages for the configured site "
-                "(cached hourly). Last 7 days ending yesterday. Read-only. Zero clicks is a connected result."
+                "Search Console clicks, impressions and URLs submitted in the sitemap for the configured site "
+                "(cached for 20 hours). Clicks are the last 7 days ending yesterday. Read-only. "
+                "Zero clicks is a connected result. The sitemap count is URLs listed, not pages Google has indexed."
             ),
             parameters=_obj({}),
             run=board_search.op_search,

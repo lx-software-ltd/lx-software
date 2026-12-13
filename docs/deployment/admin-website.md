@@ -1336,8 +1336,9 @@ organisations.
 2. Set `SiutindeiBoardGa4PropertyIds` and `SiutindeiBoardGtmContainers`
    (or `propertyIds` / `gtmContainers` inside the secret).
 3. Set `SiutindeiBoardSearchConsoleSite`. Production uses
-   `sc-domain:siutindei.com`. An empty value leaves search clicks and
-   indexed pages as "needs D5".
+   `sc-domain:siutindei.com`. An empty value, or a site Google has not answered for, leaves search
+   clicks and sitemap URLs as "needs D5". The sitemap row counts web URLs
+   submitted, not pages Google has indexed.
 
 ### Shared inbound SES rule set
 

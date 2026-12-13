@@ -1,10 +1,12 @@
 """Search Console reads for the web tool. D5.
 
 Uses the Analytics service account. ``SEARCH_CONSOLE_SITE`` is
-``sc-domain:example.com`` or an https origin. Clicks are the last seven
-days ending yesterday. Indexed pages are the sitemap contents count, and
-a sitemap index is not added to its children. A missing site leaves the
-scoreboard on "needs D5".
+``sc-domain:example.com`` or an https origin, with an optional path.
+Clicks are the last seven days ending yesterday. Sitemap URLs are the
+``web`` rows' ``submitted`` count. The deprecated ``indexed`` field is
+ignored, image rows are not counted, and a sitemap index is not added
+to its children. Until a reading for this site is stored, the scoreboard
+stays on "needs D5".
 """
 
 from __future__ import annotations
@@ -22,26 +24,42 @@ from http_common import _log_event
 
 ORIGIN = "https://www.googleapis.com/webmasters/v3"
 CACHE = "web:search"
-_SITE_RE = re.compile(r"^(?:sc-domain:[a-z0-9.-]+|https://[a-z0-9.-]+)/?$")
+_DOMAIN = re.compile(r"^sc-domain:[a-z0-9.-]+$", re.IGNORECASE)
+_ORIGIN = re.compile(r"^https://[a-z0-9.-]+(?:/[A-Za-z0-9._~:/@!$&'()*+,;=%-]*)?$", re.IGNORECASE)
 
 
 def site() -> str:
     raw = (os.environ.get("SEARCH_CONSOLE_SITE") or "").strip()
-    if not _SITE_RE.fullmatch(raw):
+    if _DOMAIN.fullmatch(raw):
+        return raw.lower()
+    if not _ORIGIN.fullmatch(raw):
         return ""
-    return raw[:-1] if raw.endswith("/") else raw
+    rest = raw[len("https://") :]
+    host, slash, path = rest.partition("/")
+    normalized = "https://" + host.lower()
+    if slash:
+        path = path[:-1] if path.endswith("/") else path
+        if path:
+            normalized += "/" + path
+    return normalized
 
 
 def configured() -> bool:
     return bool(site()) and board_web.sa_configured()
 
 
-def cached_totals(table: Any) -> tuple[int | None, int | None]:
+def cached_totals(table: Any) -> tuple[int | None, int | None] | None:
+    """Clicks and sitemap URLs for the configured site.
+
+    ``None`` means Google has not answered for this site. A stored reading
+    from another site is ignored. Either number inside the pair can still
+    be missing when that half of the read failed.
+    """
     hit = board_store.get_cache(table, CACHE)
     payload = hit.get("payload") if isinstance(hit, dict) else None
-    if not isinstance(payload, dict):
-        return None, None
-    return _whole(payload.get("clicks")), _whole(payload.get("indexed"))
+    if not isinstance(payload, dict) or payload.get("site") != site():
+        return None
+    return _whole(payload.get("clicks")), _whole(payload.get("sitemapUrls"))
 
 
 def fetch() -> dict[str, Any]:
@@ -67,7 +85,7 @@ def fetch() -> dict[str, Any]:
         "endDate": end,
         "clicks": _count(row.get("clicks")),
         "impressions": _count(row.get("impressions")),
-        "indexed": _indexed(encoded),
+        "sitemapUrls": _sitemap_urls(encoded),
     }
 
 
@@ -108,7 +126,7 @@ def _window() -> tuple[str, str]:
     return start.isoformat(), end.isoformat()
 
 
-def _indexed(encoded: str) -> int | None:
+def _sitemap_urls(encoded: str) -> int | None:
     try:
         data = board_web._google("GET", f"{ORIGIN}/sites/{encoded}/sitemaps")  # noqa: SLF001
     except board_web.WebError as exc:
@@ -121,9 +139,9 @@ def _indexed(encoded: str) -> int | None:
     seen = False
     for row in chosen:
         for content in row.get("contents") or []:
-            if not isinstance(content, dict):
+            if not isinstance(content, dict) or str(content.get("type") or "") != "web":
                 continue
-            number = _whole(content.get("indexed"))
+            number = _whole(content.get("submitted"))
             if number is None:
                 continue
             total += number
