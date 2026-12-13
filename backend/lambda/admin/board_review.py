@@ -342,7 +342,7 @@ def compile(table: Any, settings: dict[str, Any], date_hkt: str, *, duties: bool
 
         doc["scoreboard"] = board_scoreboard.for_pack(table, settings)
         doc["strategy"] = board_strategy.for_pack(table)
-        board_memo.attach(doc, table)
+        board_memo.attach(doc, table, settings)
         if duties:
             board_strategy.maybe_schedule_reads(table, settings)
     except Exception as exc:

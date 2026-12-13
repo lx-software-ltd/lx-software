@@ -272,7 +272,8 @@ next. The SPA polls the meeting row.
 - Scheduled stand-ups at 06:00 and 18:00 HKT
   (`…-board-standup-morning|evening`, payload
   `{internal: "board_meeting", trigger: "schedule", slot}`) no-op unless
-  `settings.schedule` enables that slot; a meeting is refused when the
+  `settings.schedule` enables that slot. The Monday 06:00 slot is a deep
+  dive whose stored purpose is `strategy`. A meeting is refused when the
   daily budget is exhausted or another meeting is running.
 
 ### 3.2 Chat

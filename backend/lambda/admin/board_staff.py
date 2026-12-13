@@ -292,14 +292,13 @@ def enabled(settings: dict[str, Any]) -> bool:
 
 
 def seat_default(seat_id: str) -> dict[str, Any] | None:
-    for seat in BOARD_STAFF_SEATS:
-        if seat.get("id") == seat_id:
-            return seat
-    return None
+    return next((seat for seat in BOARD_STAFF_SEATS if seat.get("id") == seat_id), None)
 
 
 def is_seat_id(value: Any) -> bool:
-    return isinstance(value, str) and value in BOARD_STAFF_SEAT_IDS
+    return isinstance(value, str) and (
+        value in BOARD_STAFF_SEAT_IDS or __import__("board_operators").is_operator(value)
+    )
 
 
 def _min_level(*levels: str) -> str:
@@ -339,6 +338,7 @@ def seats(table: Any, settings: dict[str, Any] | None = None) -> list[dict[str, 
         display = name_raw if isinstance(name_raw, str) and name_raw.strip() else str(default.get("title") or "")
         seat = {
             "id": default["id"],
+            "operator": str(default.get("operator") or ""),
             "reportsTo": default["reportsTo"],
             "title": default["title"],
             "modelTier": tier,
@@ -370,7 +370,7 @@ def seats(table: Any, settings: dict[str, Any] | None = None) -> list[dict[str, 
 
 
 def seats_by_id(table: Any, settings: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
-    return {str(s["id"]): s for s in seats(table, settings)}
+    return __import__("board_operators").index(seats(table, settings))
 
 
 def _tier_budget(tier: str) -> float:

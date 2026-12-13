@@ -19,8 +19,6 @@ from contract_constants import (
     BOARD_STAFF_HOLD_DEFAULT_HOURS,
     BOARD_STAFF_RAMP_DEMOTE_VETO_RATE,
     BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS,
-    BOARD_STAFF_RAMP_MIN_ACTIONS,
-    BOARD_STAFF_RAMP_PROMOTE_MAX_VETO_RATE,
     BOARD_STAFF_RAMP_WINDOW_DAYS,
     BOARD_STAFF_RETENTION_DAYS,
 )
@@ -174,10 +172,10 @@ def hold_hours(table: Any, settings: dict[str, Any], action_class: str, class_ke
         return default
     if class_key in overrides:
         try:
-            return max(0, min(168, int(overrides[class_key])))
+            return __import__("board_ramp").hours(max(0, min(168, int(overrides[class_key]))), settings, class_key)
         except (TypeError, ValueError):
             return default
-    return max(0, default)
+    return __import__("board_ramp").hours(max(0, default), settings, class_key)
 
 
 def _shift_quiet(execute_at: datetime, settings: dict[str, Any]) -> datetime:
@@ -552,7 +550,7 @@ def record_ramp(table: Any, settings: dict[str, Any], class_key: str, *, vetoed:
     board_store.save_ramp(table, class_key, doc)
     board_store.add_ramp_index(table, class_key)
     state = ramp_state(table, class_key)
-    if state.get("shouldDemote"):
+    if state.get("shouldDemote") or (vetoed and __import__("board_ramp").promoted(settings, class_key)):
         _demote(table, settings, class_key)
     return state
 
@@ -575,8 +573,7 @@ def ramp_state(table: Any, class_key: str) -> dict[str, Any]:
         "actions": window_actions,
         "vetoes": window_vetoes,
         "rate": rate,
-        "eligibleForPromotion": window_actions >= BOARD_STAFF_RAMP_MIN_ACTIONS
-        and rate <= BOARD_STAFF_RAMP_PROMOTE_MAX_VETO_RATE,
+        "eligibleForPromotion": __import__("board_ramp").eligible(window_actions, rate, recent),
         "shouldDemote": len(recent) >= BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS
         and recent_rate > BOARD_STAFF_RAMP_DEMOTE_VETO_RATE,
         "totals": {"actions": current.get("actions") or 0, "vetoes": current.get("vetoes") or 0},
@@ -592,6 +589,7 @@ def _demote(table: Any, settings: dict[str, Any], class_key: str) -> None:
         overrides.pop(class_key, None)
         boundaries["holdOverrides"] = overrides
         current["boundaries"] = board_store.normalize_boundaries(boundaries)
+        current["phase2"] = __import__("board_ramp").clear_right(current.get("phase2"), class_key)
         return current
 
     try:

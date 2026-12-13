@@ -54,7 +54,11 @@ def chair_object(
     import board_budget
 
     mode = str(doc.get("mode") or "")
-    budget = board_budget.phase_budget(mode, phase, tokens) if phase else {"max_tokens": tokens}
+    budget = (
+        board_budget.phase_budget(mode, phase, tokens, str(doc.get("purpose") or ""))
+        if phase
+        else {"max_tokens": tokens}
+    )
     return read_phase(
         call,
         messages,

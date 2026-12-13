@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AdminEditorSection, DateTimeDisplay } from "../ui";
+import { BoardModelFields } from "./BoardModelFields";
 import {
   formatUsageCost,
   MEETING_MODE_LABELS,
@@ -53,6 +54,8 @@ function phase2Of(settings: BoardSettings) {
     headlineFromTemplate: settings.phase2?.headlineFromTemplate ?? false,
     pausedDuties: [...(settings.phase2?.pausedDuties ?? ["target-qualify"])],
     memoMail: settings.phase2?.memoMail ?? false,
+    memoModel: settings.phase2?.memoModel ?? false,
+    decisionRights: { ...(settings.phase2?.decisionRights ?? {}) },
   };
 }
 
@@ -114,7 +117,9 @@ export function BoardSettingsCard({
               checked={draft.schedule.morningEnabled}
               onChange={(ev) => setDraft((d) => ({ ...d, schedule: { ...d.schedule, morningEnabled: ev.target.checked } }))}
             />
-            <label className="form-check-label" htmlFor="board-schedule-morning">Every day at 06:00 HKT</label>
+            <label className="form-check-label" htmlFor="board-schedule-morning">
+              Every day at 06:00 HKT. Monday is the strategy review.
+            </label>
           </div>
           <div className="form-check form-switch">
             <input
@@ -205,6 +210,24 @@ export function BoardSettingsCard({
               Send the 250-word memo at 07:30 <span className="text-muted small">(off: keep today&apos;s digest)</span>
             </label>
           </div>
+          <div className="form-check form-switch">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="board-memo-model"
+              checked={phase2Of(draft).memoModel}
+              onChange={(ev) =>
+                setDraft((current) => ({
+                  ...current,
+                  phase2: { ...phase2Of(current), memoModel: ev.target.checked },
+                }))
+              }
+            />
+            <label className="form-check-label" htmlFor="board-memo-model">
+              Draft the memo with the memo model{" "}
+              <span className="text-muted small">(off: keep today&apos;s stored lines)</span>
+            </label>
+          </div>
 
           <h3 className="h6 mt-4">Defaults</h3>
           <div className="row g-2">
@@ -286,21 +309,7 @@ export function BoardSettingsCard({
             The snapshot is a once-a-day summary. Live lookups (issues, CI, files, security alerts) are governed per member under Tools &amp; permissions above.
           </div>
 
-          <h3 className="h6 mt-4">Models (OpenRouter slugs)</h3>
-          {(["chat", "standup", "deepDive"] as const).map((kind) => (
-            <div className="mb-2" key={kind}>
-              <label className="form-label small mb-1" htmlFor={`board-model-${kind}`}>
-                {kind === "chat" ? "Chat" : kind === "standup" ? "Stand-up meetings" : "Deep-dive meetings"}
-              </label>
-              <input
-                id={`board-model-${kind}`}
-                className="form-control form-control-sm"
-                value={draft.models[kind]}
-                placeholder={`default: ${overview.models[kind]}`}
-                onChange={(ev) => setDraft((d) => ({ ...d, models: { ...d.models, [kind]: ev.target.value } }))}
-              />
-            </div>
-          ))}
+          <BoardModelFields draft={draft} overview={overview} setDraft={setDraft} />
           <div className="form-text">
             Leave blank to use the stack defaults. Requests are routed only to providers that do not retain prompts.
             If a model is rate-limited upstream (common for DeepSeek shared pools), the board automatically tries

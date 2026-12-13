@@ -25,6 +25,8 @@ def defaults() -> dict[str, Any]:
         "toolsCapHkd": TOOLS_CAP_HKD,
         "usdToHkd": USD_TO_HKD,
         "memoMail": False,
+        "memoModel": False,
+        "decisionRights": {},
     }
 
 
@@ -71,6 +73,10 @@ def normalize(raw: Any) -> dict[str, Any]:
         out["usdToHkd"] = _money(raw.get("usdToHkd"), USD_TO_HKD)
     if "memoMail" in raw:
         out["memoMail"] = bool(raw.get("memoMail"))
+    if "memoModel" in raw:
+        out["memoModel"] = bool(raw.get("memoModel"))
+    if "decisionRights" in raw:
+        out["decisionRights"] = __import__("board_ramp").keep_rights(raw.get("decisionRights"))
     return out
 
 
@@ -111,6 +117,11 @@ def headline_from_template(settings: dict[str, Any]) -> bool:
 def memo_mail(settings: dict[str, Any]) -> bool:
     block = settings.get("phase2")
     return bool(isinstance(block, dict) and block.get("memoMail"))
+
+
+def memo_model(settings: dict[str, Any]) -> bool:
+    block = settings.get("phase2")
+    return bool(isinstance(block, dict) and block.get("memoModel"))
 
 
 def upgrade_staff_matrix(current: dict[str, Any]) -> None:

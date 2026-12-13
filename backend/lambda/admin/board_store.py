@@ -724,7 +724,7 @@ def default_settings() -> dict[str, Any]:
         "defaultChair": BOARD_CHAIR_DEFAULT,
         "shareFinanceSummary": False,
         "shareRepoSnapshot": False,
-        "models": {"chat": "", "standup": "", "deepDive": ""},
+        "models": {"chat": "", "standup": "", "deepDive": "", "strategy": "", "memo": ""},
         "dailyBudgetUsd": BOARD_DEFAULT_DAILY_BUDGET_USD,
         "tools": default_tools_config(),
         "staff": default_staff_config(),
@@ -754,7 +754,7 @@ def load_settings(table: Any) -> dict[str, Any]:
         }
     models = stored.get("models")
     if isinstance(models, dict):
-        merged["models"] = {k: str(models.get(k) or "") for k in ("chat", "standup", "deepDive")}
+        merged["models"] = {k: str(models.get(k) or "") for k in ("chat", "standup", "deepDive", "strategy", "memo")}
     merged["tools"] = normalize_tools_config(stored.get("tools"))
     merged["staff"] = normalize_staff_config(stored.get("staff"))
     merged["review"] = normalize_review_config(stored.get("review"))

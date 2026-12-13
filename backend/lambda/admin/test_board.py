@@ -7,7 +7,7 @@ import re
 import sys
 import types
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
@@ -1688,29 +1688,52 @@ class TestMeetings(BoardTestCase):
         )
 
     def test_schedule_trigger_respects_settings(self) -> None:
-        http_call({"internal": "board_meeting", "slot": "morning"}, None)
-        self.assertEqual(board_store.list_meetings(self.table), [])
-        self.call("/v1/admin/siutindei/board/settings", "PUT", {"schedule": {"morningEnabled": True}})
-        http_call({"internal": "board_meeting", "slot": "morning"}, None)
-        meetings = board_store.list_meetings(self.table)
-        self.assertEqual(len(meetings), 1)
-        self.assertEqual(meetings[0]["trigger"], "schedule:morning")
-        self.assertEqual(meetings[0]["status"], "succeeded")
-        http_call({"internal": "board_meeting", "slot": "evening"}, None)
-        self.assertEqual(len(board_store.list_meetings(self.table)), 1)
+        tuesday = datetime(2026, 12, 15, 6, 0, tzinfo=timezone(timedelta(hours=8)))
+        with patch("board_cycle.clock", return_value=tuesday):
+            http_call({"internal": "board_meeting", "slot": "morning"}, None)
+            self.assertEqual(board_store.list_meetings(self.table), [])
+            self.call("/v1/admin/siutindei/board/settings", "PUT", {"schedule": {"morningEnabled": True}})
+            http_call({"internal": "board_meeting", "slot": "morning"}, None)
+            meetings = board_store.list_meetings(self.table)
+            self.assertEqual(len(meetings), 1)
+            self.assertEqual(meetings[0]["trigger"], "schedule:morning")
+            self.assertEqual(meetings[0]["status"], "succeeded")
+            self.assertEqual(meetings[0]["purpose"], "")
+            http_call({"internal": "board_meeting", "slot": "evening"}, None)
+            self.assertEqual(len(board_store.list_meetings(self.table)), 1)
+
+    def test_monday_morning_is_the_strategy_review(self) -> None:
+        monday = datetime(2026, 12, 14, 6, 0, tzinfo=timezone(timedelta(hours=8)))
+        self.call(
+            "/v1/admin/siutindei/board/settings",
+            "PUT",
+            {"schedule": {"morningEnabled": True, "eveningEnabled": True}},
+        )
+        with patch("board_cycle.clock", return_value=monday):
+            http_call({"internal": "board_meeting", "slot": "morning"}, None)
+            http_call({"internal": "board_meeting", "slot": "evening"}, None)
+        meetings = {str(row.get("trigger")): row for row in board_store.list_meetings(self.table)}
+        self.assertEqual(meetings["schedule:morning"]["mode"], "deepDive")
+        self.assertEqual(meetings["schedule:morning"]["purpose"], "strategy")
+        self.assertEqual(meetings["schedule:morning"]["topic"], "Weekly strategy review")
+        self.assertEqual(meetings["schedule:morning"]["status"], "succeeded")
+        self.assertEqual(meetings["schedule:evening"]["purpose"], "")
+        self.assertNotEqual(meetings["schedule:evening"]["mode"], "deepDive")
 
     def test_schedule_trigger_ignores_other_board_key(self) -> None:
+        tuesday = datetime(2026, 12, 15, 6, 0, tzinfo=timezone(timedelta(hours=8)))
         self.call("/v1/admin/siutindei/board/settings", "PUT", {"schedule": {"morningEnabled": True}})
-        http_call(
-            {"internal": "board_meeting", "slot": "morning", "boardKey": "lxSoftware"},
-            None,
-        )
-        self.assertEqual(board_store.list_meetings(self.table), [])
-        http_call(
-            {"internal": "board_meeting", "slot": "morning", "boardKey": BOARD_KEY},
-            None,
-        )
-        self.assertEqual(len(board_store.list_meetings(self.table)), 1)
+        with patch("board_cycle.clock", return_value=tuesday):
+            http_call(
+                {"internal": "board_meeting", "slot": "morning", "boardKey": "lxSoftware"},
+                None,
+            )
+            self.assertEqual(board_store.list_meetings(self.table), [])
+            http_call(
+                {"internal": "board_meeting", "slot": "morning", "boardKey": BOARD_KEY},
+                None,
+            )
+            self.assertEqual(len(board_store.list_meetings(self.table)), 1)
 
     def test_a_position_retry_shows_the_bad_reply_without_tools(self) -> None:
         real = self.openrouter

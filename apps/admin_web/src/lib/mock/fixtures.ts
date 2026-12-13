@@ -451,7 +451,7 @@ export const boardOverviewFixture: BoardOverview = {
   runningMeeting: null,
   latestMeeting: boardMeetingsFixture[0],
   usageToday: { promptTokens: 18200, completionTokens: 3900, totalTokens: 22100, cost: 0.41, calls: 9, budgetUsd: 15 },
-  models: { chat: "openai/gpt-4.1-mini", standup: "openai/gpt-4.1", deepDive: "anthropic/claude-sonnet-4" },
+  models: { chat: "openai/gpt-4.1-mini", standup: "openai/gpt-4.1", deepDive: "anthropic/claude-sonnet-4", strategy: "anthropic/claude-sonnet-4", memo: "anthropic/claude-sonnet-4" },
   repoSnapshot: {
     repo: "lx-software-ltd/siutindei",
     fetchedAt: isoDaysAgo(0),

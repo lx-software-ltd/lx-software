@@ -131,33 +131,10 @@ def handle_meeting_cancel(event: dict[str, Any], meeting_id: str, user_sub: str 
 
 
 def handle_schedule_trigger(event: dict[str, Any]) -> None:
-    """EventBridge entry point: start the scheduled meeting when the slot is enabled."""
-    slot = str(event.get("slot") or "morning")
-    if not board_store.event_targets_this_board(event):
-        _log_event("info", tag="board_schedule_skipped", slot=slot, reason="other_board")
-        return
-    table = board_store.records_table()
-    settings = board_store.load_settings(table)
-    enabled = bool((settings.get("schedule") or {}).get(f"{slot}Enabled"))
-    if not enabled:
-        _log_event("info", tag="board_schedule_skipped", slot=slot, reason="disabled")
-        return
-    try:
-        doc = start_meeting(
-            table,
-            settings=settings,
-            mode=str(settings.get("defaultMode") or "standup")
-            if settings.get("defaultMode") in BOARD_MEETING_MODES
-            else "standup",
-            chair=str(settings.get("defaultChair") or BOARD_CHAIR_DEFAULT),
-            topic="",
-            owner_sub="schedule",
-            trigger=f"schedule:{slot}",
-        )
-    except (board_budget.BudgetExceeded, MeetingError) as exc:
-        _log_event("warning", tag="board_schedule_skipped", slot=slot, reason=str(exc)[:200])
-        return
-    _log_event("info", tag="board_schedule_started", slot=slot, meeting_id=doc["meetingId"])
+    """EventBridge entry point. Monday morning is the strategy review."""
+    import board_cycle
+
+    board_cycle.start_scheduled(event, start_meeting)
 
 
 def maybe_retry_failed_schedule(table: Any, settings: dict[str, Any]) -> dict[str, Any] | None:
@@ -190,11 +167,14 @@ def maybe_retry_failed_schedule(table: Any, settings: dict[str, Any]) -> dict[st
             doc = start_meeting(
                 table,
                 settings=settings,
-                mode=str(settings.get("defaultMode") or "standup")
+                mode="deepDive"
+                if meeting.get("purpose") == "strategy"
+                else str(settings.get("defaultMode") or "standup")
                 if settings.get("defaultMode") in BOARD_MEETING_MODES
                 else "standup",
                 chair=str(settings.get("defaultChair") or BOARD_CHAIR_DEFAULT),
-                topic="",
+                topic=str(meeting.get("topic") or "") if meeting.get("purpose") == "strategy" else "",
+                purpose=str(meeting.get("purpose") or ""),
                 owner_sub="schedule",
                 trigger=f"schedule:{slot}:retry",
             )
@@ -224,6 +204,7 @@ def start_meeting(
     topic: str,
     owner_sub: str,
     trigger: str,
+    purpose: str = "",
 ) -> dict[str, Any]:
     if mode == "deepDive" and not topic:
         mode = "standup"
@@ -241,6 +222,7 @@ def start_meeting(
         "mode": mode,
         "chair": chair,
         "topic": topic,
+        "purpose": str(purpose or ""),
         "trigger": trigger,
         "ownerSub": owner_sub,
         "phase": "prepare",
@@ -394,7 +376,9 @@ def _phase_prepare(table: Any, doc: dict[str, Any]) -> dict[str, Any]:
 
 def _meeting_model(doc: dict[str, Any]) -> str:
     models = doc.get("models") or {}
-    kind = "deepDive" if doc.get("mode") == "deepDive" else "standup"
+    kind = (
+        "strategy" if doc.get("purpose") == "strategy" else "deepDive" if doc.get("mode") == "deepDive" else "standup"
+    )
     return str(models.get(kind) or board_budget.model_for(kind, board_store.load_settings(board_store.records_table())))
 
 
@@ -1133,6 +1117,7 @@ def public_meeting_summary(doc: dict[str, Any]) -> dict[str, Any]:
         "mode": doc.get("mode"),
         "chair": doc.get("chair"),
         "topic": doc.get("topic") or "",
+        "purpose": doc.get("purpose") or "",
         "trigger": doc.get("trigger"),
         "phase": doc.get("phase"),
         "phases": doc.get("phases") or [],

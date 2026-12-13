@@ -75,11 +75,23 @@ class ClassifyTests(BoardTestCase):
         self.assertEqual(self._cls("meta_reply_dm"), ("inbound_reply", "inbound_reply:meta"))
         self.assertEqual(self._cls("meta_reply_whatsapp"), ("inbound_reply", "inbound_reply:whatsapp"))
         self.assertEqual(self._cls("stores_reply_review"), ("inbound_reply", "inbound_reply:stores"))
-        self.assertEqual(self._cls("mail_send", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("mail_forward", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("finance_send_invoice", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("finance_send_reminder", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("meta_relay_lead", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
+        self.assertEqual(
+            self._cls("mail_send", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown")
+        )
+        self.assertEqual(
+            self._cls("mail_forward", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown")
+        )
+        self.assertEqual(
+            self._cls("finance_send_invoice", {"to": "stranger@example.com"}),
+            ("cold_outreach", "cold_outreach:unknown"),
+        )
+        self.assertEqual(
+            self._cls("finance_send_reminder", {"to": "stranger@example.com"}),
+            ("cold_outreach", "cold_outreach:unknown"),
+        )
+        self.assertEqual(
+            self._cls("meta_relay_lead", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown")
+        )
         self.assertEqual(self._cls("meta_propose_post"), ("publish", "publish:facebook"))
         self.assertEqual(self._cls("meta_propose_story"), ("publish", "publish:instagram"))
         self.assertEqual(self._cls("stores_draft_release_notes"), ("publish", "publish:stores"))
@@ -338,7 +350,6 @@ class ExecuteDueAndVetoTests(BoardTestCase):
         self.assertEqual(len(drafts), 1)
 
 
-
 class RampTests(BoardTestCase):
     def test_promotion_and_demotion_thresholds(self) -> None:
         settings = _enable_staff(self.table)
@@ -354,6 +365,22 @@ class RampTests(BoardTestCase):
             board_holds.record_ramp(self.table, settings, key, vetoed=True)
         settings = board_store.load_settings(self.table)
         self.assertNotIn(key, settings["boundaries"].get("holdOverrides") or {})
+
+    def test_nine_clean_actions_are_not_enough_and_one_veto_sends_a_class_back(self) -> None:
+        settings = _enable_staff(self.table)
+        key = "spend:meta"
+        for _ in range(BOARD_STAFF_RAMP_MIN_ACTIONS - 1):
+            board_holds.record_ramp(self.table, settings, key, vetoed=False)
+        self.assertFalse(board_holds.ramp_state(self.table, key)["eligibleForPromotion"])
+        settings["boundaries"]["holdOverrides"][key] = 0
+        settings["phase2"] = {"decisionRights": {"spend": "do"}}
+        settings = board_store.save_settings(self.table, settings)
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "spend", key), 0)
+        board_holds.record_ramp(self.table, settings, key, vetoed=True)
+        saved = board_store.load_settings(self.table)
+        self.assertNotIn(key, saved["boundaries"].get("holdOverrides") or {})
+        self.assertNotIn("spend", (saved.get("phase2") or {}).get("decisionRights") or {})
+        self.assertGreater(board_holds.hold_hours(self.table, saved, "publish", "publish:facebook"), 0)
 
 
 class HoldRouteTests(ToolsTestCase):
