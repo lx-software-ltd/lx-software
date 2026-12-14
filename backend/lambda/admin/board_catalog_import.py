@@ -2073,19 +2073,13 @@ def handle_tick(table: Any, settings: dict[str, Any]) -> dict[str, Any]:
     scheduled = 0
     imported = 0
     if auto_import_enabled(settings) and import_enabled() and configured():
-        for task in _catalog_tasks(table, "awaiting_import"):
-            latest = board_store.get_task(table, str(task.get("taskId") or "")) or task
-            if str(latest.get("importPhase") or "") != "validated":
-                continue
-            try:
-                action = _schedule_or_run(table, settings, latest)
-            except CatalogImportError as exc:
-                _log_event("warning", tag="board_catalog_import_sweep_failed", error=str(exc)[:200])
-                continue
-            if action in ("scheduled", "ask"):
-                scheduled += 1
-            elif action == "imported":
-                imported += 1
+        import board_ramp
+
+        counts = board_ramp.schedule_sheets(
+            table, settings, _catalog_tasks(table, "awaiting_import"), _open_catalog_hold
+        )
+        scheduled = counts["scheduled"]
+        imported = counts["imported"]
     return {
         "ok": True,
         "backfilled": backfilled,

@@ -142,10 +142,10 @@ def apply_demotion(current: dict[str, Any], class_key: str) -> dict[str, Any]:
         overrides.pop(class_key, None)
         boundaries["holdOverrides"] = overrides
         current["boundaries"] = board_store.normalize_boundaries(boundaries)
-    phase2 = clear_right(current.get("phase2"), class_key)
-    before = current.get("phase2") if isinstance(current.get("phase2"), dict) else {}
-    if phase2.get("decisionRights") != (before or {}).get("decisionRights"):
-        current["phase2"] = phase2
+    raw_phase2 = current.get("phase2")
+    phase2 = raw_phase2 if isinstance(raw_phase2, dict) else {}
+    if str((phase2.get("decisionRights") or {}).get(class_key) or "") == "do":
+        current["phase2"] = clear_right(phase2, class_key)
     return current
 
 
@@ -251,7 +251,40 @@ def _sweep_context(table: Any, settings: dict[str, Any], task_id: str = "") -> A
     )
 
 
-def schedule_sheet(table: Any, settings: dict[str, Any], task: dict[str, Any], open_hold: Any) -> str:
+def schedule_sheets(
+    table: Any, settings: dict[str, Any], tasks: list[dict[str, Any]], open_hold: Any
+) -> dict[str, int]:
+    """Schedule one tick of validated sheets, reading the approval list once."""
+    import board_catalog_import
+    import board_store
+    from http_common import _log_event
+
+    approvals = board_store.list_approvals(table)
+    scheduled = 0
+    imported = 0
+    for task in tasks:
+        latest = board_store.get_task(table, str(task.get("taskId") or "")) or task
+        if str(latest.get("importPhase") or "") != "validated":
+            continue
+        try:
+            action = schedule_sheet(table, settings, latest, open_hold, approvals=approvals)
+        except board_catalog_import.CatalogImportError as exc:
+            _log_event("warning", tag="board_catalog_import_sweep_failed", error=str(exc)[:200])
+            continue
+        if action in ("scheduled", "ask"):
+            scheduled += 1
+        elif action == "imported":
+            imported += 1
+    return {"scheduled": scheduled, "imported": imported}
+
+
+def schedule_sheet(
+    table: Any,
+    settings: dict[str, Any],
+    task: dict[str, Any],
+    open_hold: Any,
+    approvals: list[dict[str, Any]] | None = None,
+) -> str:
     """Schedule one sheet import, or open an approval when the class is Ask."""
     import board_holds
     import board_tools
@@ -265,7 +298,7 @@ def schedule_sheet(table: Any, settings: dict[str, Any], task: dict[str, Any], o
     if op is None:
         return "skip"
     if asks(settings, "catalog_import"):
-        return _open_sheet_ask(table, settings, task, op)
+        return _open_sheet_ask(table, settings, task, op, approvals=approvals)
     hours = board_holds.hold_hours(table, settings, "catalog_import", "catalog_import")
     district = str((task.get("eventRef") or {}).get("district") or "")
     board_holds.create_hold(
@@ -280,10 +313,22 @@ def schedule_sheet(table: Any, settings: dict[str, Any], task: dict[str, Any], o
     return "scheduled"
 
 
-def _latest_approval(table: Any, op_name: str, argument: str, value: str) -> dict[str, Any] | None:
+def _founder_rejected(row: dict[str, Any]) -> bool:
+    """A founder rejection sticks. An expiry is the sweep's cue to ask again."""
+    return str(row.get("status") or "") == "rejected" and str(row.get("decidedBySub") or "") != "system:expiry"
+
+
+def _latest_approval(
+    table: Any,
+    op_name: str,
+    argument: str,
+    value: str,
+    approvals: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
     import board_store
 
-    for row in board_store.list_approvals(table):
+    rows = approvals if approvals is not None else board_store.list_approvals(table)
+    for row in rows:
         if str(row.get("op") or "") != op_name:
             continue
         if str((row.get("arguments") or {}).get(argument) or "") != value:
@@ -292,25 +337,33 @@ def _latest_approval(table: Any, op_name: str, argument: str, value: str) -> dic
     return None
 
 
-def _open_sheet_ask(table: Any, settings: dict[str, Any], task: dict[str, Any], op: Any) -> str:
+def _open_sheet_ask(
+    table: Any,
+    settings: dict[str, Any],
+    task: dict[str, Any],
+    op: Any,
+    approvals: list[dict[str, Any]] | None = None,
+) -> str:
     import board_tools
     from http_common import _log_event
 
     task_id = str(task.get("taskId") or "")
-    latest = _latest_approval(table, "catalog_import", "taskId", task_id)
-    if latest and latest.get("status") == "rejected":
+    latest = _latest_approval(table, "catalog_import", "taskId", task_id, approvals)
+    if latest is not None and _founder_rejected(latest):
         validated = str(task.get("lastValidatedAt") or "")
         decided = str(latest.get("decidedAt") or latest.get("updatedAt") or "")
         if not validated or validated <= decided:
             return "skip"
     district = str((task.get("eventRef") or {}).get("district") or "")
     try:
-        board_tools.create_approval(
+        approval = board_tools.create_approval(
             _sweep_context(table, settings, task_id),
             op,
             {"taskId": task_id, "reason": "auto-import sweep"},
             summary=f"Import catalog sheet{f' ({district})' if district else ''}",
         )
+        if approvals is not None:
+            approvals.insert(0, approval)
     except board_tools.ToolPermissionError as exc:
         _log_event("warning", tag="board_catalog_import_ask_blocked", taskId=task_id, error=str(exc)[:200])
         return "skip"
@@ -361,6 +414,36 @@ def schedule_bulk(
     return {"hold": hold, "held": True}
 
 
+def _raise_bulk_limit(
+    table: Any,
+    settings: dict[str, Any],
+    latest: dict[str, Any],
+    source: str,
+    *,
+    approved: int,
+    limit: int | None,
+) -> None:
+    """A pending bulk ask should import the count the founder sees now."""
+    import board_store
+    import board_tools
+
+    args = dict(latest.get("arguments") or {})
+    try:
+        current_limit = int(args.get("limit") or 0)
+    except (TypeError, ValueError):
+        current_limit = 0
+    if approved <= current_limit:
+        return
+    args["limit"] = int(limit or approved)
+    latest["arguments"] = args
+    latest["summary"] = f"Import catalog source {source} ({approved} approved)"
+    latest["updatedAt"] = board_store.now_iso()
+    op = board_tools.REGISTRY.get("catalog_bulk_import")
+    if op is not None:
+        latest["fingerprint"] = board_tools.approval_fingerprint(_sweep_context(table, settings), op, args)
+    board_store.put_approval(table, latest)
+
+
 def _open_bulk_ask(
     table: Any, settings: dict[str, Any], source: str, *, approved: int, limit: int | None
 ) -> dict[str, Any]:
@@ -369,8 +452,9 @@ def _open_bulk_ask(
 
     latest = _latest_approval(table, "catalog_bulk_import", "source", source)
     if latest and latest.get("status") == "pending":
+        _raise_bulk_limit(table, settings, latest, source, approved=approved, limit=limit)
         return {"held": False, "ask": True, "approvalId": latest.get("approvalId")}
-    if latest and latest.get("status") == "rejected":
+    if latest is not None and _founder_rejected(latest):
         try:
             seen = int((latest.get("arguments") or {}).get("limit") or 0)
         except (TypeError, ValueError):

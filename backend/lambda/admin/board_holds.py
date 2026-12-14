@@ -1,7 +1,4 @@
-"""Hold windows: classify write ops, schedule, execute, veto.
-
-See docs/architecture/executive-board.md §8.1 (Action classes and holds).
-"""
+"""Hold windows. See docs/architecture/executive-board.md section 8.1."""
 
 from __future__ import annotations
 
@@ -89,7 +86,7 @@ def classify(op: ToolOp, ctx: ToolContext, args: dict[str, Any], settings: dict[
         return "code_production", "code_production"
     if name == "code_close_pr":
         return "code_close", "code_close"
-    if name == "catalog_import":
+    if name in ("catalog_import", "catalog_bulk_import"):
         return "catalog_import", "catalog_import"
     if op.is_write:
         return "internal", "internal"
@@ -153,6 +150,8 @@ def hold_hours(table: Any, settings: dict[str, Any], action_class: str, class_ke
 def note_clean_action(ctx: ToolContext, class_key: str, action_class: str) -> None:
     """Count an immediate act, a zero-window Hold or Do approval, or an edit."""
     if not class_key or ctx.actor not in ("persona", "owner"):
+        return
+    if ctx.actor == "owner" and ctx.kind == "schedule" and class_key == "code_production":
         return
     hours = hold_hours(ctx.table, ctx.settings, action_class, class_key)
     right = board_ramp.level(ctx.settings, class_key)
