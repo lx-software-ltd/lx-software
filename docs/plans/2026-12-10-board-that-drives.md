@@ -1,6 +1,6 @@
 # Plan: A board that drives Siu Tin Dei
 
-**Status**: Phase 1 is merged in pull request 813 and phase 2 in pull request 818. The phase 0 settings are in place. Phases 3 and 4 are not started. The review after phase 2, and the fixes that come before phase 3, are in [`2026-12-11-board-phase-3-readiness.md`](2026-12-11-board-phase-3-readiness.md).
+**Status**: Phase 1 is merged in pull request 813 and phase 2 in pull request 818. Phase 3 is merged: the scoreboard in pull request 825, voice plus strategy, the stored memo and Today in pull request 826, Search Console in pull request 827, and the remainder in pull request 834. The ramp follow-up is pull request 837. Phase 4 packages E1, E2 and E3 shipped with that work. E4 stays open until a switch has been off for two weeks without loss. The phase timeout stays 100 seconds. A live timing call was not run. The review after phase 2 is in [`2026-12-11-board-phase-3-readiness.md`](2026-12-11-board-phase-3-readiness.md).
 **Zone**: This document is green. It changes docs only. The programme it describes is not one zone: each work package states its own. Packages that edit `contracts/**` are red. Nothing here is approval to write them.
 
 This is a review of the Executive Board's work so far and a plan to make it
@@ -447,8 +447,7 @@ These are owner-only writes. The partner key cannot make them.
 
 ### Phase 1. Fix what is broken
 
-Done in pull request 813 (yellow), which is open and not merged. Merge this
-plan first, then rebase 813: both add a row at the end of `docs/plans/README.md`.
+Done in pull request 813 (yellow), which is merged.
 Two checks stay open and are named under B2 and under Risks.
 
 **B1. Positions that fail to parse.** Done in pull request 813.
@@ -685,7 +684,9 @@ and support, each with the tools to finish a job.
 scoreboard. The other fifteen sections sit behind it.
 
 **E4. Delete what stayed off.** Yellow. Remove code for anything switched
-off for two weeks without loss, one pull request per area.
+off for two weeks without loss, one pull request per area. As of 14 Dec 2026
+no such switch is identified. The memo model, memo mail, and an empty
+decision-rights table are off on purpose and stay.
 
 ### How to tell it worked
 
