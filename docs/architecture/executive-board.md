@@ -1260,7 +1260,7 @@ ineligible class are dropped; tightening suggestions stay.
 `settings.phase2.decisionRights` is optional. A blank class keeps today's
 hours. `ask` waits for founder approval and is never executed on its own.
 An unedited Ask or blank approval stays off the ramp, so a class left on
-Ask does not build the streak. An approval the sweep expires is not a
+Ask does not build the streak. An approval decided by the system, including one the sweep expires, is not a
 founder rejection, so the listing sweep asks again. A promotion the review
 page opens does not count on the code-production streak. A member bulk import
 follows the listing-import right. A Hold or Do approval counts when that

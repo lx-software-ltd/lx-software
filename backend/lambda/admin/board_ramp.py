@@ -254,14 +254,19 @@ def _sweep_context(table: Any, settings: dict[str, Any], task_id: str = "") -> A
 def schedule_sheets(
     table: Any, settings: dict[str, Any], tasks: list[dict[str, Any]], open_hold: Any
 ) -> dict[str, int]:
-    """Schedule one tick of validated sheets, reading the approval list once."""
+    """Schedule validated sheets. Ask mode reads approvals once, and only if it asks."""
     import board_catalog_import
     import board_store
     from http_common import _log_event
 
-    approvals = board_store.list_approvals(table)
+    shared: list[list[dict[str, Any]]] = []
+
+    def approvals() -> list[dict[str, Any]]:
+        if not shared:
+            shared.append(board_store.list_approvals(table))
+        return shared[0]
+
     scheduled = 0
-    imported = 0
     for task in tasks:
         latest = board_store.get_task(table, str(task.get("taskId") or "")) or task
         if str(latest.get("importPhase") or "") != "validated":
@@ -273,17 +278,11 @@ def schedule_sheets(
             continue
         if action in ("scheduled", "ask"):
             scheduled += 1
-        elif action == "imported":
-            imported += 1
-    return {"scheduled": scheduled, "imported": imported}
+    return {"scheduled": scheduled, "imported": 0}
 
 
 def schedule_sheet(
-    table: Any,
-    settings: dict[str, Any],
-    task: dict[str, Any],
-    open_hold: Any,
-    approvals: list[dict[str, Any]] | None = None,
+    table: Any, settings: dict[str, Any], task: dict[str, Any], open_hold: Any, approvals: Any = None
 ) -> str:
     """Schedule one sheet import, or open an approval when the class is Ask."""
     import board_holds
@@ -314,41 +313,41 @@ def schedule_sheet(
 
 
 def _founder_rejected(row: dict[str, Any]) -> bool:
-    """A founder rejection sticks. An expiry is the sweep's cue to ask again."""
-    return str(row.get("status") or "") == "rejected" and str(row.get("decidedBySub") or "") != "system:expiry"
+    """A founder rejection sticks. A system decision, including expiry, asks again."""
+    decided = str(row.get("decidedBySub") or "")
+    return str(row.get("status") or "") == "rejected" and not decided.startswith("system:")
 
 
 def _latest_approval(
-    table: Any,
-    op_name: str,
-    argument: str,
-    value: str,
-    approvals: list[dict[str, Any]] | None = None,
+    table: Any, op_name: str, argument: str, value: str, approvals: Any = None
 ) -> dict[str, Any] | None:
     import board_store
 
-    rows = approvals if approvals is not None else board_store.list_approvals(table)
+    rows = approvals() if callable(approvals) else approvals
+    if rows is None:
+        rows = board_store.list_approvals(table)
+    best: dict[str, Any] | None = None
+    best_rank: tuple[str, int, int] = ("", 0, 0)
     for row in rows:
         if str(row.get("op") or "") != op_name:
             continue
         if str((row.get("arguments") or {}).get(argument) or "") != value:
             continue
-        return row
-    return None
+        stamp = max(str(row.get("createdAt") or ""), str(row.get("decidedAt") or ""), str(row.get("updatedAt") or ""))
+        rank = (stamp, int(_founder_rejected(row)), int(str(row.get("status") or "") == "pending"))
+        if best is None or rank > best_rank:
+            best, best_rank = row, rank
+    return best
 
 
-def _open_sheet_ask(
-    table: Any,
-    settings: dict[str, Any],
-    task: dict[str, Any],
-    op: Any,
-    approvals: list[dict[str, Any]] | None = None,
-) -> str:
+def _open_sheet_ask(table: Any, settings: dict[str, Any], task: dict[str, Any], op: Any, approvals: Any = None) -> str:
     import board_tools
     from http_common import _log_event
 
     task_id = str(task.get("taskId") or "")
     latest = _latest_approval(table, "catalog_import", "taskId", task_id, approvals)
+    if latest is not None and str(latest.get("status") or "") == "pending":
+        return "ask"
     if latest is not None and _founder_rejected(latest):
         validated = str(task.get("lastValidatedAt") or "")
         decided = str(latest.get("decidedAt") or latest.get("updatedAt") or "")
@@ -363,7 +362,8 @@ def _open_sheet_ask(
             summary=f"Import catalog sheet{f' ({district})' if district else ''}",
         )
         if approvals is not None:
-            approvals.insert(0, approval)
+            rows = approvals() if callable(approvals) else approvals
+            rows.insert(0, approval)
     except board_tools.ToolPermissionError as exc:
         _log_event("warning", tag="board_catalog_import_ask_blocked", taskId=task_id, error=str(exc)[:200])
         return "skip"
@@ -415,33 +415,45 @@ def schedule_bulk(
 
 
 def _raise_bulk_limit(
-    table: Any,
-    settings: dict[str, Any],
-    latest: dict[str, Any],
-    source: str,
-    *,
-    approved: int,
-    limit: int | None,
+    table: Any, settings: dict[str, Any], latest: dict[str, Any], source: str, *, approved: int, limit: int | None
 ) -> None:
-    """A pending bulk ask should import the count the founder sees now."""
+    """Raise a still-pending bulk ask to the count the founder sees now."""
     import board_store
     import board_tools
+    from botocore.exceptions import ClientError
 
     args = dict(latest.get("arguments") or {})
     try:
         current_limit = int(args.get("limit") or 0)
     except (TypeError, ValueError):
         current_limit = 0
-    if approved <= current_limit:
+    approval_id = str(latest.get("approvalId") or "")
+    if approved <= current_limit or not approval_id:
         return
     args["limit"] = int(limit or approved)
-    latest["arguments"] = args
-    latest["summary"] = f"Import catalog source {source} ({approved} approved)"
-    latest["updatedAt"] = board_store.now_iso()
+    summary = f"Import catalog source {source} ({approved} approved)"
+    updated_at = board_store.now_iso()
     op = board_tools.REGISTRY.get("catalog_bulk_import")
-    if op is not None:
-        latest["fingerprint"] = board_tools.approval_fingerprint(_sweep_context(table, settings), op, args)
-    board_store.put_approval(table, latest)
+    fingerprint = board_tools.approval_fingerprint(_sweep_context(table, settings), op, args) if op is not None else ""
+    try:
+        table.update_item(
+            Key=board_store.approval_key(approval_id),
+            UpdateExpression="SET arguments = :args, summary = :summary, updatedAt = :now, fingerprint = :fp",
+            ConditionExpression="#st = :pending",
+            ExpressionAttributeNames={"#st": "status"},
+            ExpressionAttributeValues={
+                ":args": args,
+                ":summary": summary,
+                ":now": updated_at,
+                ":fp": fingerprint,
+                ":pending": "pending",
+            },
+        )
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
+        return
+    latest.update(arguments=args, summary=summary, updatedAt=updated_at, fingerprint=fingerprint)
 
 
 def _open_bulk_ask(

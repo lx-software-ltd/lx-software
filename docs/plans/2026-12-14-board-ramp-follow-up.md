@@ -11,7 +11,7 @@ Keep a saved Ask or Hold when the ramp demotes, and make listing decisions mean 
 - An approval that expired is not a founder rejection, so the listing sweep may ask again.
 - A member's bulk import is listing import, the same class as a sheet import.
 - A promotion the founder opened from the review page does not count toward the member's streak.
-- One sweep reads the approval list once, and a pending bulk ask keeps the current limit.
+- Ask mode reads the approval list once per tick, and only when a sheet needs an ask. A pending sheet ask is reused. A pending bulk ask keeps the current limit, and that write lands only while the ask is still pending.
 
 ## Non-goals
 
@@ -38,7 +38,7 @@ Keep a saved Ask or Hold when the ramp demotes, and make listing decisions mean 
 
 ## Done when
 
-The new tests fail before the change and pass after. `python3 -m ruff check` and mypy pass on the touched modules. `pre-commit run check-file-length` passes, with a lower cap for `board_catalog_import.py` if it shrinks. Section 8.2 matches the demotion rule.
+The new tests fail before the change and pass after. `python3 -m ruff check` and mypy pass on the touched modules. `pre-commit run check-file-length` passes. `board_ramp.py` stays under 500. Section 8.2 and the admin catalog note match the listing right.
 
 ## Rollback
 

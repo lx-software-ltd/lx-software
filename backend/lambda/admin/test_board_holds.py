@@ -661,6 +661,10 @@ class RampTests(BoardTestCase):
     def test_demotion_clears_do_and_keeps_ask_and_hold(self) -> None:
         settings = _enable_staff(self.table)
         settings["phase2"] = {"decisionRights": {"catalog_import": "ask", "code_close": "hold", "code_staging": "do"}}
+        settings["boundaries"] = {
+            **(settings.get("boundaries") or {}),
+            "holdOverrides": {"catalog_import": 0, "code_close": 0, "code_staging": 0},
+        }
         settings = board_store.save_settings(self.table, settings)
         for key in ("catalog_import", "code_close", "code_staging"):
             for _ in range(17):
@@ -672,7 +676,12 @@ class RampTests(BoardTestCase):
             (settings.get("phase2") or {}).get("decisionRights"),
             {"catalog_import": "ask", "code_close": "hold"},
         )
+        self.assertFalse((settings.get("boundaries") or {}).get("holdOverrides"))
         self.assertTrue(board_holds.ramp_state(self.table, "catalog_import")["shouldDemote"])
+        import board_breakers
+
+        self.assertTrue(board_breakers.is_tripped(self.table, "class:catalog_import"))
+        self.assertTrue(board_breakers.is_tripped(self.table, "class:code_close"))
 
     def test_an_expired_listing_ask_opens_again_and_a_founder_rejection_sticks(self) -> None:
         import board_ramp
@@ -687,6 +696,9 @@ class RampTests(BoardTestCase):
         board_store.put_approval(self.table, pending[0])
         self.assertEqual(board_tools.expire_stale_approvals(self.table, settings), 1)
         self.assertEqual(board_ramp.schedule_sheet(self.table, settings, task, lambda *_args: None), "ask")
+        pending = [row for row in board_store.list_approvals(self.table) if row.get("status") == "pending"]
+        board_tools.decide_approval(self.table, settings, pending[0]["approvalId"], approve=False, owner_sub="owner")
+        self.assertEqual(board_ramp.schedule_sheet(self.table, settings, task, lambda *_args: None), "skip")
 
     def test_a_pending_bulk_ask_tracks_the_grown_count(self) -> None:
         import board_ramp
@@ -699,20 +711,32 @@ class RampTests(BoardTestCase):
             return {"queued": True}
 
         board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=30, limit=30, queue_action=queue)
-        board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=41, limit=41, queue_action=queue)
+        pending = [
+            row
+            for row in board_store.list_approvals(self.table)
+            if row.get("status") == "pending" and row.get("op") == "catalog_bulk_import"
+        ]
+        stale = dict(pending[0])
+        stale["arguments"] = dict(pending[0].get("arguments") or {})
+        board_tools.decide_approval(self.table, settings, pending[0]["approvalId"], approve=False, owner_sub="owner")
+        board_ramp._raise_bulk_limit(self.table, settings, stale, "lcsd", approved=41, limit=41)
+        stored = board_store.get_approval(self.table, str(pending[0]["approvalId"])) or {}
+        self.assertEqual(stored.get("status"), "rejected")
+        self.assertEqual(int((stored.get("arguments") or {}).get("limit") or 0), 30)
+        opened = board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=41, limit=41, queue_action=queue)
+        self.assertTrue(opened.get("ask"))
+        board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=55, limit=55, queue_action=queue)
         pending = [
             row
             for row in board_store.list_approvals(self.table)
             if row.get("status") == "pending" and row.get("op") == "catalog_bulk_import"
         ]
         self.assertEqual(len(pending), 1)
-        self.assertEqual(int((pending[0].get("arguments") or {}).get("limit") or 0), 41)
-        board_tools.decide_approval(self.table, settings, pending[0]["approvalId"], approve=False, owner_sub="owner")
-        expired = [row for row in board_store.list_approvals(self.table) if row.get("op") == "catalog_bulk_import"][0]
-        expired["status"] = "rejected"
-        expired["decidedBySub"] = "system:expiry"
-        board_store.put_approval(self.table, expired)
-        again = board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=41, limit=41, queue_action=queue)
+        self.assertEqual(int((pending[0].get("arguments") or {}).get("limit") or 0), 55)
+        pending[0]["autoRejectAt"] = "2000-01-01T00:00:00Z"
+        board_store.put_approval(self.table, pending[0])
+        self.assertEqual(board_tools.expire_stale_approvals(self.table, settings), 1)
+        again = board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=55, limit=55, queue_action=queue)
         self.assertTrue(again.get("ask"))
 
     def test_one_sweep_reads_approvals_once(self) -> None:
@@ -724,6 +748,12 @@ class RampTests(BoardTestCase):
             {"taskId": "sheet-2", "importPhase": "validated"},
             {"taskId": "sheet-3", "importPhase": "pending"},
         ]
+        with patch.object(board_store, "list_approvals", wraps=board_store.list_approvals) as listed:
+            board_ramp.schedule_sheets(self.table, settings, tasks, lambda *_args: None)
+        self.assertEqual(listed.call_count, 0)
+        settings["phase2"] = {"decisionRights": {"catalog_import": "ask"}}
+        settings = board_store.save_settings(self.table, settings)
+        board_ramp.schedule_sheets(self.table, settings, tasks, lambda *_args: None)
         with patch.object(board_store, "list_approvals", wraps=board_store.list_approvals) as listed:
             board_ramp.schedule_sheets(self.table, settings, tasks, lambda *_args: None)
         self.assertEqual(listed.call_count, 1)
@@ -782,13 +812,7 @@ class RampTests(BoardTestCase):
         self.assertEqual(held.status, "held")
         holds = board_store.list_holds(self.table, "scheduled")
         self.assertEqual(holds[0].get("classKey"), "catalog_import")
-        self.assertGreater(
-            int(
-                holds[0].get("hours")
-                or board_holds.hold_hours(self.table, settings, "catalog_import", "catalog_import")
-            ),
-            0,
-        )
+        self.assertGreater(str(holds[0].get("executeAt") or ""), str(holds[0].get("createdAt") or ""))
 
     def test_ask_becomes_an_approval_instead_of_a_hold(self) -> None:
         os.environ["BOARD_STAFF_ENABLED"] = "true"
