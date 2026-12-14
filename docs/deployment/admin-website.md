@@ -1208,13 +1208,16 @@ daily review Catalog line reports `revalidateExhausted`. Owner Preview
 (including local-only `{"remote": false}`) / Requeue reset the counter.
 The task drawer shows `Automatic re-validation: N/3`. When
 `settings.catalog.autoImport` is on plus
-the kill switch, it schedules an internal `catalog_import` hold (default
-2 h; a stored `holds.catalog_import` of 0 is treated as 2 unless
-`holdOverrides.catalog_import` is set). Auto bulk-import of a source
-with ≥ 50 approved rows uses the same hold (`catalog_bulk_import`)
-instead of queueing immediately; a promoted `holdOverrides.catalog_import`
-of 0 still queues at once. The sweep never imports
-immediately. **Import now** / **Skip** / **Queue again** drop the
+the kill switch, a blank or Hold listing right schedules a `catalog_import`
+hold (default 2 h; a stored `holds.catalog_import` of 0 is treated as 2 unless
+`holdOverrides.catalog_import` is set). Ask opens one approval per sheet.
+An eligible Do imports. Auto bulk-import of a source with ≥ 50 approved
+rows uses that same listing right (`catalog_bulk_import`): Hold waits the
+window, Ask keeps one approval and raises its limit as the count grows,
+and an eligible Do queues at once. A member calling bulk import follows
+the same right. A promoted `holdOverrides.catalog_import` of 0 still queues
+at once. The sweep does not import immediately while the right is blank or Hold.
+**Import now** / **Skip** / **Queue again** drop the
 scheduled hold so it cannot fail later as "already imported". The
 catalog duty pauses when `catalog.maxAwaitingImport` (3) sheets are
 waiting (`awaiting_import` plus parked import `needs_owner` rows), and

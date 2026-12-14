@@ -75,6 +75,7 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-14-board-phase-3-review-fixes.md`](2026-12-14-board-phase-3-review-fixes.md) | Strategy thinking, memo off the HTTP path, decision rights, operators |
 | [`2026-12-14-board-phase-3-follow-up.md`](2026-12-14-board-phase-3-follow-up.md) | Decision rights that take effect, listing sweep, strategy headroom, operator tasks |
 | [`2026-12-14-board-phase-3-review-round.md`](2026-12-14-board-phase-3-review-round.md) | Staging Do, code-production streak, listing approvals, unchanged edits |
+| [`2026-12-14-board-ramp-follow-up.md`](2026-12-14-board-ramp-follow-up.md) | Demotion keeps Ask and Hold, listing expiry, bulk import class, review-page promotions |
 | [`2026-12-11-board-memo-mail-kit.md`](2026-12-11-board-memo-mail-kit.md) | Memo mail goes through `board_review_mail`, so `board_memo.py` stays off the mail-kit import list |
 | [`2026-12-11-board-search-console.md`](2026-12-11-board-search-console.md) | Phase 3 D5: read-only Search Console clicks and sitemap URLs on the web tool |
 | [`2026-12-12-mail-preview-export.md`](2026-12-12-mail-preview-export.md) | Phase 2 of customer mail preview: export staging MIME and a manifest from the kit |

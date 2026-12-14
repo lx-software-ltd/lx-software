@@ -1249,10 +1249,10 @@ that streak and does not increment the veto rate. Promotion is suggested
 on the daily review and confirmed by the owner
 (`POST …/ramp/{classKey}/promote`). Demotion (veto rate > 10 % over the
 trailing 20 actions and vetoes, ignoring edits, or a breaker) is
-automatic and restores the class default. Edits stay in the log so they
+automatic. It clears a Do on the exact key and the hold override. Edits stay in the log so they
 still break the promotion streak, and they do not push an action out of
 that window. One veto of a promoted key clears that key's hold override and
-any decision right stored on that exact key. A right stored on the wider
+a Do stored on that exact key. Ask and Hold stay. A right stored on the wider
 class stays, and it stops applying to the vetoed key until that key is
 eligible again. Stand-up `boundarySuggestions` that would promote an
 ineligible class are dropped; tightening suggestions stay.
@@ -1260,7 +1260,10 @@ ineligible class are dropped; tightening suggestions stay.
 `settings.phase2.decisionRights` is optional. A blank class keeps today's
 hours. `ask` waits for founder approval and is never executed on its own.
 An unedited Ask or blank approval stays off the ramp, so a class left on
-Ask does not build the streak. A Hold or Do approval counts when that
+Ask does not build the streak. An approval decided by the system, including one the sweep expires, is not a
+founder rejection, so the listing sweep asks again. A promotion the review
+page opens does not count on the code-production streak. A member bulk import
+follows the listing-import right. A Hold or Do approval counts when that
 class's window is 0, because no hold runs. Today's rule on code close and
 listing import stays an approval and does not count. `hold` waits at least that
 class's own window (`holds[actionClass]`, so catalog import stays at 2 h
@@ -1271,8 +1274,8 @@ under 2%, so a quiet fortnight drops Do until the window fills again.
 The founder can save `do` early. A veto before it takes effect does not
 clear it and does not trip the class breaker. One veto once Do is in
 effect, or once a hold override is already 0, clears that key's override
-and a right stored on that exact key, and trips the class breaker. A
-right stored on the wider class stays. It applies again when the key is
+and a Do stored on that exact key, and trips the class breaker. Ask and Hold
+stay. A right stored on the wider class stays. It applies again when the key is
 eligible, and that eligibility clears the class breaker. Publish has no
 `do`: the Facebook and Instagram gate still applies, and a saved publish
 `do` is dropped. An unedited Ask or blank approval stays off the ramp. A

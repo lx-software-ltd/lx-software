@@ -24,6 +24,7 @@ def _run_catalog_bulk_import(ctx: ToolContext, args: dict[str, Any]) -> dict[str
 
     return board_catalog_bulk.op_import_source(ctx, args)
 
+
 def ops() -> list[ToolOp]:
     return [
         ToolOp(
@@ -95,7 +96,7 @@ def ops() -> list[ToolOp]:
             action_class="catalog_import",
             description=(
                 "Import approved catalog candidates from one bulk source (lcsd, edb, swd, "
-                "places, competitor). Auto-import schedules this as an internal hold."
+                "places, competitor). Hold waits the listing window. An eligible Do imports. Otherwise an Approval."
             ),
             parameters=_obj(
                 {
