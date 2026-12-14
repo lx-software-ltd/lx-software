@@ -334,7 +334,7 @@ def _latest_approval(
         if str((row.get("arguments") or {}).get(argument) or "") != value:
             continue
         stamp = max(str(row.get("createdAt") or ""), str(row.get("decidedAt") or ""), str(row.get("updatedAt") or ""))
-        rank = (stamp, int(_founder_rejected(row)), int(str(row.get("status") or "") == "pending"))
+        rank = (stamp, int(str(row.get("status") or "") == "pending"), int(_founder_rejected(row)))
         if best is None or rank > best_rank:
             best, best_rank = row, rank
     return best
@@ -420,7 +420,6 @@ def _raise_bulk_limit(
     """Raise a still-pending bulk ask to the count the founder sees now."""
     import board_store
     import board_tools
-    from botocore.exceptions import ClientError
 
     args = dict(latest.get("arguments") or {})
     try:
@@ -449,8 +448,11 @@ def _raise_bulk_limit(
                 ":pending": "pending",
             },
         )
-    except ClientError as exc:
-        if exc.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+    except Exception as exc:
+        # Wire tests swap botocore.exceptions, so match the response code, not the class.
+        response = getattr(exc, "response", None)
+        code = str((response or {}).get("Error", {}).get("Code") or "") if isinstance(response, dict) else ""
+        if code != "ConditionalCheckFailedException":
             raise
         return
     latest.update(arguments=args, summary=summary, updatedAt=updated_at, fingerprint=fingerprint)
