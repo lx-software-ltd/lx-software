@@ -885,6 +885,35 @@ class StaffStepTests(ToolsTestCase):
         assert latest is not None
         self.assertEqual(latest["step"], 0)
 
+    def test_step_help_roster_omits_operator_aliases(self) -> None:
+        import board_operators
+
+        task = self._queued_task()
+        task["status"] = "running"
+        task["step"] = 0
+        task.pop("stepClaimed", None)
+        board_store.put_task(self.table, task)
+        seen: dict[str, list[str]] = {}
+
+        def grab(
+            _table: object, _settings: object, _task: object, roster: list[dict[str, object]] | None = None
+        ) -> str:
+            seen["ids"] = [str(row.get("id")) for row in roster or []]
+            return ""
+
+        with (
+            patch.object(board_staff, "help_available_line", grab),
+            patch.object(board_tools, "run_tool_loop", side_effect=RuntimeError("stop")),
+        ):
+            board_staff.run_step(
+                {"internal": "board_staff_step", "boardKey": BOARD_KEY, "taskId": task["taskId"], "step": 1}
+            )
+        rows = board_staff.seats(self.table, board_store.load_settings(self.table))
+        alias_ids = set(board_operators.index(rows)) - {str(row["id"]) for row in rows}
+        self.assertTrue(alias_ids)
+        self.assertIn("ids", seen)
+        self.assertTrue(alias_ids.isdisjoint(seen["ids"]))
+
     def test_task_finish_evidence_rule_and_review_accept(self) -> None:
         task = self._queued_task()
         board_store.claim_task_step(self.table, task["taskId"], 0)

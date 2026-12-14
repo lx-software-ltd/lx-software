@@ -641,11 +641,11 @@ def run_step(payload: dict[str, Any]) -> None:
     if float((task.get("usage") or {}).get("cost") or 0.0) >= float(task.get("budgetUsd") or 0):
         _finish_incomplete(table, task, "Task budget exhausted")
         return
-    roster = seats_by_id(table, settings)
+    seat_rows = seats(table, settings)
     persona_overrides = board_store.load_member_overrides(table)
     charter = board_store.load_charter(table)
     if task.get("assigneeKind") == "seat":
-        seat = board_operators.lookup(seats(table, settings), str(task.get("assignee") or ""))
+        seat = board_operators.lookup(seat_rows, str(task.get("assignee") or ""))
         manager = (
             board_personas.effective_profile(
                 board_personas.persona_default(str(seat["reportsTo"])) or {},
@@ -673,7 +673,7 @@ def run_step(payload: dict[str, Any]) -> None:
     user = board_personas.render_task_frame(
         task,
         scratch,
-        help_available=help_available_line(table, settings, task, roster=list(roster.values())),
+        help_available=help_available_line(table, settings, task, roster=seat_rows),
         tool_calls=board_store.list_tool_calls_for_task(table, task_id),
     )
     ref = task.get("eventRef") or {}

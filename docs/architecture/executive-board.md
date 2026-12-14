@@ -1199,8 +1199,10 @@ ops become 24 h holds, except the three that post to Facebook or
 Instagram. `code_production`, `code_close` and `catalog_import` stay
 Approvals until the founder saves Hold or an eligible Do. Hold uses that
 class's window when it is above 0. Code, production's window is 0, so
-Hold leaves it as an Approval. An eligible Do runs the write. The three
-Facebook and Instagram posts stay Approvals at every right.
+Hold leaves it as an Approval, and approving it counts toward Do.
+An eligible Do runs the write, including a staging merge that would
+otherwise wait as a proposal. Today's rule on staging stays the 12-hour
+hold. The three Facebook and Instagram posts stay Approvals at every right.
 
 **Founder gate for Facebook and Instagram (`board_publish_gate.py`).**
 `content_publish`, `meta_propose_post` and `meta_propose_story` are
@@ -1246,8 +1248,10 @@ unedited `action`s and the 14-day veto rate is ≤ 2 %. An `edit` breaks
 that streak and does not increment the veto rate. Promotion is suggested
 on the daily review and confirmed by the owner
 (`POST …/ramp/{classKey}/promote`). Demotion (veto rate > 10 % over the
-trailing 20 actions, or a breaker) is automatic and restores the class
-default. One veto of a promoted key clears that key's hold override and
+trailing 20 actions and vetoes, ignoring edits, or a breaker) is
+automatic and restores the class default. Edits stay in the log so they
+still break the promotion streak, and they do not push an action out of
+that window. One veto of a promoted key clears that key's hold override and
 any decision right stored on that exact key. A right stored on the wider
 class stays, and it stops applying to the vetoed key until that key is
 eligible again. Stand-up `boundarySuggestions` that would promote an
@@ -1255,8 +1259,10 @@ ineligible class are dropped; tightening suggestions stay.
 
 `settings.phase2.decisionRights` is optional. A blank class keeps today's
 hours. `ask` waits for founder approval and is never executed on its own.
-An unedited approval stays off the ramp, so a class left on Ask does not
-build the streak; Hold or today's rule does. `hold` waits at least that
+An unedited Ask or blank approval stays off the ramp, so a class left on
+Ask does not build the streak. A Hold or Do approval counts when that
+class's window is 0, because no hold runs. Today's rule on code close and
+listing import stays an approval and does not count. `hold` waits at least that
 class's own window (`holds[actionClass]`, so catalog import stays at 2 h
 rather than the global 24). `do` runs immediately only after that class
 key is eligible; until then the hours stay as they are. Eligibility needs
@@ -1269,8 +1275,9 @@ and a right stored on that exact key, and trips the class breaker. A
 right stored on the wider class stays. It applies again when the key is
 eligible, and that eligibility clears the class breaker. Publish has no
 `do`: the Facebook and Instagram gate still applies, and a saved publish
-`do` is dropped. Owner approvals stay off the ramp unless the founder
-edited the arguments, which records `edit`.
+`do` is dropped. An unedited Ask or blank approval stays off the ramp. A
+Hold or Do approval on a class whose window is 0 records `action`. An
+edited approval records `edit`.
 
 ### 8.3 Breakers (`board_breakers.py`)
 

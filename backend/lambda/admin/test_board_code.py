@@ -2179,6 +2179,8 @@ class RunnerTests(BoardTestCase):
         self.assertNotIn("board/task-1", self.gh.deleted_refs)
 
     def test_classify_merge_and_promote(self) -> None:
+        import board_ramp
+
         merge = REGISTRY["code_merge_staging"]
         promote = REGISTRY["code_promote"]
         self.assertEqual(board_holds.classify(merge, self.ctx, {"prNumber": 7}, self.settings), ("code_staging", "code_staging"))
@@ -2196,7 +2198,12 @@ class RunnerTests(BoardTestCase):
         )
         self.assertTrue(REGISTRY["code_close_pr"].always_propose)
         self.assertTrue(REGISTRY["code_close_pr"].is_write)
-        self.assertTrue(board_holds.action_class_exempt(REGISTRY["code_close_pr"]))
+        self.assertEqual(
+            board_ramp.hold_gate(
+                self.ctx, REGISTRY["code_close_pr"], "code_close", "code_close", lambda *_args: {"eligibleForPromotion": False}
+            ),
+            "approval",
+        )
         self.assertEqual(REGISTRY["code_close_pr"].action_class, "code_close")
 
     def test_close_guard_matrix(self) -> None:

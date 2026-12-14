@@ -62,6 +62,33 @@ export function approvalEditableFields(
 }
 
 
+/** Arguments to send on approve. Unchanged fields, including a preview-seeded body, stay off the request. */
+export function approvalArgumentOverride(
+  original: Readonly<Record<string, unknown>>,
+  drafts: Readonly<Record<string, string>>,
+  fields: readonly Pick<ApprovalEditField, "key" | "value">[],
+): Record<string, unknown> | undefined {
+  const changed: Record<string, unknown> = {};
+  for (const field of fields) {
+    const next = drafts[field.key] ?? "";
+    if (next !== field.value) changed[field.key] = next;
+  }
+  return Object.keys(changed).length > 0 ? { ...original, ...changed } : undefined;
+}
+
+
+export function sameArguments(
+  left: Readonly<Record<string, unknown>>,
+  right: Readonly<Record<string, unknown>>,
+): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  for (const key of keys) {
+    if (JSON.stringify(left[key]) !== JSON.stringify(right[key])) return false;
+  }
+  return true;
+}
+
+
 export const MEETING_MODE_LABELS: Readonly<Record<BoardMeetingMode, string>> = {
   standup: "Stand-up",
   deepDive: "Deep dive",

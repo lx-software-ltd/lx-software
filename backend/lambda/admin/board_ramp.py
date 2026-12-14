@@ -168,16 +168,44 @@ def hold_gate(ctx: Any, op: Any, action_class: str, class_key: str, ramp_state: 
 
 
 def runs_now(ctx: Any, op: Any, arguments: dict[str, Any]) -> bool:
-    """An eligible Do on an otherwise always-approval class may execute."""
+    """An eligible Do executes, including a write that is otherwise always a proposal."""
     import board_holds
     import board_publish_gate
 
     if op.name in board_publish_gate.SOCIAL_PUBLISH_OPS:
         return False
-    action_class, class_key = board_holds.classify(op, ctx, arguments, ctx.settings)
-    if action_class not in EXEMPT_CLASSES or level(ctx.settings, class_key) != "do":
+    _action_class, class_key = board_holds.classify(op, ctx, arguments, ctx.settings)
+    if level(ctx.settings, class_key) != "do":
         return False
     return bool(board_holds.ramp_state(ctx.table, class_key).get("eligibleForPromotion"))
+
+
+def trim_recent(recent: list[Any]) -> list[Any]:
+    """Keep the newest demote window of actions and vetoes, plus edits inside it."""
+    from contract_constants import BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS
+
+    start = 0
+    seen = 0
+    for index in range(len(recent) - 1, -1, -1):
+        if recent[index] == "edit":
+            continue
+        seen += 1
+        if seen >= BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS:
+            start = index
+            break
+    return list(recent[start:])
+
+
+def should_demote(recent: list[Any]) -> bool:
+    """Veto rate over the last 20 actions and vetoes. Edits are not entries."""
+    from contract_constants import BOARD_STAFF_RAMP_DEMOTE_VETO_RATE, BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS
+
+    counted = [item for item in recent if item != "edit"]
+    if len(counted) < BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS:
+        return False
+    tail = counted[-BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS:]
+    rate = sum(item == "veto" for item in tail) / len(tail)
+    return rate > BOARD_STAFF_RAMP_DEMOTE_VETO_RATE
 
 
 def finish_ramp(
@@ -252,17 +280,40 @@ def schedule_sheet(table: Any, settings: dict[str, Any], task: dict[str, Any], o
     return "scheduled"
 
 
+def _latest_approval(table: Any, op_name: str, argument: str, value: str) -> dict[str, Any] | None:
+    import board_store
+
+    for row in board_store.list_approvals(table):
+        if str(row.get("op") or "") != op_name:
+            continue
+        if str((row.get("arguments") or {}).get(argument) or "") != value:
+            continue
+        return row
+    return None
+
+
 def _open_sheet_ask(table: Any, settings: dict[str, Any], task: dict[str, Any], op: Any) -> str:
     import board_tools
+    from http_common import _log_event
 
     task_id = str(task.get("taskId") or "")
+    latest = _latest_approval(table, "catalog_import", "taskId", task_id)
+    if latest and latest.get("status") == "rejected":
+        validated = str(task.get("lastValidatedAt") or "")
+        decided = str(latest.get("decidedAt") or latest.get("updatedAt") or "")
+        if not validated or validated <= decided:
+            return "skip"
     district = str((task.get("eventRef") or {}).get("district") or "")
-    board_tools.create_approval(
-        _sweep_context(table, settings, task_id),
-        op,
-        {"taskId": task_id, "reason": "auto-import sweep"},
-        summary=f"Import catalog sheet{f' ({district})' if district else ''}",
-    )
+    try:
+        board_tools.create_approval(
+            _sweep_context(table, settings, task_id),
+            op,
+            {"taskId": task_id, "reason": "auto-import sweep"},
+            summary=f"Import catalog sheet{f' ({district})' if district else ''}",
+        )
+    except board_tools.ToolPermissionError as exc:
+        _log_event("warning", tag="board_catalog_import_ask_blocked", taskId=task_id, error=str(exc)[:200])
+        return "skip"
     return "ask"
 
 
@@ -314,14 +365,29 @@ def _open_bulk_ask(
     table: Any, settings: dict[str, Any], source: str, *, approved: int, limit: int | None
 ) -> dict[str, Any]:
     import board_tools
+    from http_common import _log_event
 
+    latest = _latest_approval(table, "catalog_bulk_import", "source", source)
+    if latest and latest.get("status") == "pending":
+        return {"held": False, "ask": True, "approvalId": latest.get("approvalId")}
+    if latest and latest.get("status") == "rejected":
+        try:
+            seen = int((latest.get("arguments") or {}).get("limit") or 0)
+        except (TypeError, ValueError):
+            seen = 0
+        if approved <= seen:
+            return {"held": False, "ask": False}
     op = board_tools.REGISTRY.get("catalog_bulk_import")
     if op is None:
         return {"held": False, "ask": True}
-    approval = board_tools.create_approval(
-        _sweep_context(table, settings),
-        op,
-        {"source": source, "reason": "auto bulk-import", "limit": int(limit or approved)},
-        summary=f"Import catalog source {source} ({approved} approved)",
-    )
+    try:
+        approval = board_tools.create_approval(
+            _sweep_context(table, settings),
+            op,
+            {"source": source, "reason": "auto bulk-import", "limit": int(limit or approved)},
+            summary=f"Import catalog source {source} ({approved} approved)",
+        )
+    except board_tools.ToolPermissionError as exc:
+        _log_event("warning", tag="board_catalog_bulk_ask_blocked", source=source, error=str(exc)[:200])
+        return {"held": False, "ask": False}
     return {"held": False, "ask": True, "approvalId": approval.get("approvalId")}

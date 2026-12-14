@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AdminEditorSection, DateTimeDisplay } from "../ui";
+import { phase2Of } from "../../lib/board/phase2";
 import { BoardModelFields } from "./BoardModelFields";
 import {
   formatUsageCost,
@@ -46,17 +47,6 @@ function withQualifiedPerWeek(current: BoardSettings, value: number | undefined)
   if (value === undefined) delete targets.qualifiedPerWeek;
   else targets.qualifiedPerWeek = value;
   return { ...boundaries, outreach: { ...outreach, targets } };
-}
-
-function phase2Of(settings: BoardSettings) {
-  return {
-    minutesPerWeek: settings.phase2?.minutesPerWeek ?? 600,
-    headlineFromTemplate: settings.phase2?.headlineFromTemplate ?? false,
-    pausedDuties: [...(settings.phase2?.pausedDuties ?? ["target-qualify"])],
-    memoMail: settings.phase2?.memoMail ?? false,
-    memoModel: settings.phase2?.memoModel ?? false,
-    decisionRights: { ...(settings.phase2?.decisionRights ?? {}) },
-  };
 }
 
 export type BoardSettingsCardProps = {

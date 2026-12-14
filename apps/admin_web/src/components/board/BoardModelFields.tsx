@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { BOARD_STAFF_DECISION_CLASSES } from "../../lib/contracts/generated";
+import { phase2Of } from "../../lib/board/phase2";
 import type { BoardOverview, BoardSettings } from "../../lib/boardModel";
 
 const MODEL_KINDS = ["chat", "standup", "deepDive", "strategy", "memo"] as const;
@@ -11,17 +12,6 @@ const MODEL_LABELS: Record<(typeof MODEL_KINDS)[number], string> = {
   strategy: "Monday strategy review",
   memo: "Daily memo",
 };
-
-function phase2Of(settings: BoardSettings) {
-  return {
-    minutesPerWeek: settings.phase2?.minutesPerWeek ?? 600,
-    headlineFromTemplate: settings.phase2?.headlineFromTemplate ?? false,
-    pausedDuties: [...(settings.phase2?.pausedDuties ?? ["target-qualify"])],
-    memoMail: settings.phase2?.memoMail ?? false,
-    memoModel: settings.phase2?.memoModel ?? false,
-    decisionRights: { ...(settings.phase2?.decisionRights ?? {}) },
-  };
-}
 
 function allowsDo(row: (typeof BOARD_STAFF_DECISION_CLASSES)[number]): boolean {
   return !("immediate" in row) || row.immediate !== false;
@@ -60,7 +50,8 @@ export function BoardModelFields({
         trailing clean actions in 14 days, with a veto rate at or under 2%. A quiet fortnight drops Do until that run is
         met again. One veto of a class that is already running clears that key. A wider right returns when the key is
         eligible. Publish stays on the approval gate, so it has no Do. Code, production has a 0-hour window, so Hold
-        leaves it as an approval.
+        leaves it as an approval, and that approval still counts toward Do. Code close and listing import stay
+        approvals on today&apos;s rule, so their run starts when you choose Hold.
       </p>
       {BOARD_STAFF_DECISION_CLASSES.map((row) => (
         <div className="row g-2 align-items-center mb-2" key={row.id}>

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { BoardApproval, BoardMember } from "../../lib/boardModel";
 import { BoardApprovalsList } from "./BoardApprovalsList";
@@ -142,5 +143,79 @@ describe("BoardApprovalsList", () => {
     expect(screen.getByText(/goes out twice/)).toBeInTheDocument();
     expect(screen.queryByText("threadId")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /open thread/ })).not.toBeInTheDocument();
+  });
+
+  it("approves an opened mail edit without sending the preview body back", async () => {
+    const user = userEvent.setup();
+    const onDecide = vi.fn();
+    render(
+      <BoardApprovalsList
+        approvals={[
+          approval({
+            preview: {
+              kind: "email",
+              from: "board@example.com",
+              to: ["parent@example.com"],
+              cc: [],
+              subject: "Listing is live",
+              text: "Hello Pat, the listing is live.",
+              threadId: "",
+              sendEnabled: true,
+            },
+          }),
+        ]}
+        members={members}
+        isLoading={false}
+        isDeciding={false}
+        onDecide={onDecide}
+        onOpenMeeting={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit…" }));
+    expect(screen.getByLabelText("Edit body")).toHaveValue("Hello Pat, the listing is live.");
+    await user.click(screen.getByRole("button", { name: "Approve edited" }));
+    expect(onDecide).toHaveBeenCalledWith(
+      expect.objectContaining({ approvalId: "apr-1", decision: "approve", arguments: undefined }),
+    );
+  });
+
+  it("sends a mail body the founder actually changed", async () => {
+    const user = userEvent.setup();
+    const onDecide = vi.fn();
+    render(
+      <BoardApprovalsList
+        approvals={[
+          approval({
+            preview: {
+              kind: "email",
+              from: "board@example.com",
+              to: ["parent@example.com"],
+              cc: [],
+              subject: "Listing is live",
+              text: "Hello Pat, the listing is live.",
+              threadId: "",
+              sendEnabled: true,
+            },
+          }),
+        ]}
+        members={members}
+        isLoading={false}
+        isDeciding={false}
+        onDecide={onDecide}
+        onOpenMeeting={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit…" }));
+    const body = screen.getByLabelText("Edit body");
+    await user.clear(body);
+    await user.type(body, "See you Saturday.");
+    await user.click(screen.getByRole("button", { name: "Approve edited" }));
+    expect(onDecide).toHaveBeenCalledWith(
+      expect.objectContaining({
+        arguments: expect.objectContaining({ body: "See you Saturday.", subject: "Listing is live" }),
+      }),
+    );
   });
 });

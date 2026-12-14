@@ -16,12 +16,7 @@ import board_staff
 import board_store
 import board_tools
 from board_tools_core import ToolContext, ToolOp
-from contract_constants import (
-    BOARD_STAFF_RAMP_DEMOTE_VETO_RATE,
-    BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS,
-    BOARD_STAFF_RAMP_WINDOW_DAYS,
-    BOARD_STAFF_RETENTION_DAYS,
-)
+from contract_constants import BOARD_STAFF_RAMP_WINDOW_DAYS, BOARD_STAFF_RETENTION_DAYS
 from http_common import _log_event
 
 INTERNAL_OPS = frozenset(
@@ -62,13 +57,6 @@ REPLIED_STAGES = frozenset({"replied", "onboarding", "listed"})
 
 class HoldError(ValueError):
     """Hold is missing or cannot be changed."""
-
-
-def action_class_exempt(op: ToolOp) -> bool:
-    """Writes that stay Approvals even when staff holds are on (R-37)."""
-    if op.name in board_publish_gate.SOCIAL_PUBLISH_OPS:
-        return True
-    return getattr(op, "action_class", None) in ("code_production", "code_close", "catalog_import")
 
 
 def classify(op: ToolOp, ctx: ToolContext, args: dict[str, Any], settings: dict[str, Any]) -> tuple[str, str]:
@@ -163,12 +151,15 @@ def hold_hours(table: Any, settings: dict[str, Any], action_class: str, class_ke
 
 
 def note_clean_action(ctx: ToolContext, class_key: str, action_class: str) -> None:
-    """Count an immediate act, or an edited founder approval, on the trust ramp."""
+    """Count an immediate act, a zero-window Hold or Do approval, or an edit."""
     if not class_key or ctx.actor not in ("persona", "owner"):
         return
-    if ctx.actor == "owner" and not ctx.edited:
-        return
     hours = hold_hours(ctx.table, ctx.settings, action_class, class_key)
+    right = board_ramp.level(ctx.settings, class_key)
+    if ctx.actor == "owner" and not ctx.edited:
+        if right in ("hold", "do") and hours <= 0:
+            record_ramp(ctx.table, ctx.settings, class_key, vetoed=False)
+        return
     if ctx.edited or (ctx.actor == "persona" and hours <= 0):
         record_ramp(ctx.table, ctx.settings, class_key, vetoed=False, edited=bool(ctx.edited))
 
@@ -541,7 +532,7 @@ def record_ramp(
     days[day] = slot
     recent = list(current.get("recent") or [])
     recent.append("veto" if vetoed else "edit" if edited else "action")
-    recent = recent[-BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS:]
+    recent = board_ramp.trim_recent(recent)
     doc = {
         "classKey": class_key,
         "actions": int(current.get("actions") or 0) + (0 if edited else 1),
@@ -566,16 +557,13 @@ def ramp_state(table: Any, class_key: str) -> dict[str, Any]:
             window_vetoes += int((slot or {}).get("vetoes") or 0)
     rate = (window_vetoes / window_actions) if window_actions else 0.0
     recent = list(current.get("recent") or [])
-    recent_vetoes = sum(1 for x in recent if x == "veto")
-    recent_rate = (recent_vetoes / len(recent)) if recent else 0.0
     return {
         "classKey": class_key,
         "actions": window_actions,
         "vetoes": window_vetoes,
         "rate": rate,
         "eligibleForPromotion": board_ramp.eligible(window_actions, rate, recent),
-        "shouldDemote": len(recent) >= BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS
-        and recent_rate > BOARD_STAFF_RAMP_DEMOTE_VETO_RATE,
+        "shouldDemote": board_ramp.should_demote(recent),
         "totals": {"actions": current.get("actions") or 0, "vetoes": current.get("vetoes") or 0},
     }
 
