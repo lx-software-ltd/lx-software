@@ -80,3 +80,10 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-11-board-search-console.md`](2026-12-11-board-search-console.md) | Phase 3 D5: read-only Search Console clicks and sitemap URLs on the web tool |
 | [`2026-12-12-mail-preview-export.md`](2026-12-12-mail-preview-export.md) | Phase 2 of customer mail preview: export staging MIME and a manifest from the kit |
 | [`2026-12-12-mail-preview-registry.md`](2026-12-12-mail-preview-registry.md) | Phase 3: preview registry, export script, and the gallery workflow |
+| [`2026-12-14-ai-cxo-programme.md`](2026-12-14-ai-cxo-programme.md) | Move the Executive Board to `ai-cxo` and sell it as a product. Entry point: verdict, owner decisions, phases, package index. Planning only |
+| [`2026-12-14-ai-cxo-architecture.md`](2026-12-14-ai-cxo-architecture.md) | AI CxO: whether the stack is fit for many boards, and the target architecture |
+| [`2026-12-14-ai-cxo-extraction.md`](2026-12-14-ai-cxo-extraction.md) | AI CxO: what moves, how the engine becomes tenant-aware, tenant zero migration, removal from this repository |
+| [`2026-12-14-ai-cxo-billing-entitlements.md`](2026-12-14-ai-cxo-billing-entitlements.md) | AI CxO: plans, entitlements, feature flags, credits, Stripe flows, subscription lifecycle |
+| [`2026-12-14-ai-cxo-product-surfaces.md`](2026-12-14-ai-cxo-product-surfaces.md) | AI CxO: public site, sign-up, onboarding, console, operator console, product mail, legal |
+| [`2026-12-14-ai-cxo-work-packages-1.md`](2026-12-14-ai-cxo-work-packages-1.md) | AI CxO work packages, phases 0 to 3: foundations, lift, tenancy, cutover |
+| [`2026-12-14-ai-cxo-work-packages-2.md`](2026-12-14-ai-cxo-work-packages-2.md) | AI CxO work packages, phases 4 to 7: commerce, sales channel, connectors, scale |
