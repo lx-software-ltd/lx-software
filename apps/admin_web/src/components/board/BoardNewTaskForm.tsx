@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { AdminEditorSection } from "../ui";
 import type { BoardDeliverableType, BoardSeat, BoardTaskCreate } from "../../lib/boardModel";
-import { BOARD_PERSONA_DEFAULTS, BOARD_STAFF_DELIVERABLE_TYPES } from "../../lib/contracts/generated";
+import { BOARD_STAFF_DELIVERABLE_TYPES } from "../../lib/contracts/generated";
+import { taskCreateGroups } from "../../lib/board/tasks";
 
 export type BoardNewTaskFormProps = {
   readonly seats: readonly BoardSeat[];
@@ -26,7 +27,7 @@ export function BoardNewTaskForm({
   errorMessage,
   onCreate,
   title = "New task",
-  description = "Assign work to an executive or an active seat.",
+  description = "Assign work to an executive, an active seat, or an operator.",
   initialAssignee,
   initialBrief = "",
   actionId,
@@ -35,9 +36,8 @@ export function BoardNewTaskForm({
   idPrefix = "board-new-task",
   embedded = false,
 }: BoardNewTaskFormProps) {
-  const activeSeats = seats.filter((s) => s.isActive).map((s) => ({ id: s.id, label: `${s.displayName} · seat` }));
-  const personas = BOARD_PERSONA_DEFAULTS.map((p) => ({ id: p.id, label: `${p.shortName} (${p.title})` }));
-  const [assignee, setAssignee] = useState(initialAssignee ?? activeSeats[0]?.id ?? "cfo");
+  const groups = taskCreateGroups(seats);
+  const [assignee, setAssignee] = useState(initialAssignee ?? groups.staff[0]?.id ?? groups.operators[0]?.id ?? "cfo");
   const [brief, setBrief] = useState(initialBrief);
   const [deliverableType, setDeliverableType] = useState<BoardDeliverableType>("markdown");
   const [prNumber, setPrNumber] = useState("");
@@ -58,9 +58,18 @@ export function BoardNewTaskForm({
             Assignee
           </label>
           <select id={assigneeId} className="form-select form-select-sm" value={assignee} onChange={(ev) => setAssignee(ev.target.value)}>
-            {activeSeats.length ? (
+            {groups.staff.length ? (
               <optgroup label="Staff">
-                {activeSeats.map((s) => (
+                {groups.staff.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {groups.operators.length ? (
+              <optgroup label="Operators">
+                {groups.operators.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.label}
                   </option>
@@ -68,7 +77,7 @@ export function BoardNewTaskForm({
               </optgroup>
             ) : null}
             <optgroup label="Board">
-              {personas.map((p) => (
+              {groups.board.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
                 </option>

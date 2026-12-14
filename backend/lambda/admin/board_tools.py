@@ -63,6 +63,7 @@ from board_tools_core import (
     effective_matrix,
     env_disabled,
     finish_loop,
+    founder_must_approve,
     global_cap,
     tools_enabled,
 )
@@ -812,15 +813,9 @@ def execute_call(ctx: ToolContext, op: ToolOp, arguments: dict[str, Any]) -> Too
         outcome = ToolOutcome(status="ok", result=reused_assign, summary="Attached to an open task")
     elif guard_reason and op.name == "code_merge_staging" and _is_terminal_merge_guard(guard_reason):
         outcome = ToolOutcome(status="refused", result={"error": guard_reason}, summary=summary)
-    elif (
-        op.is_write
-        and ctx.actor != "hold"
-        and (level != "act" or guard_reason or (_should_always_propose(op, ctx, arguments) and ctx.actor == "persona"))
-    ):
+    elif op.is_write and ctx.actor != "hold" and founder_must_approve(ctx, op, arguments, level, guard_reason):
         approval = create_approval(ctx, op, arguments, summary=summary, downgrade_reason=guard_reason)
         approval_id = str(approval["approvalId"])
-        # Architect issue comments stay a proposal, and the proposal does not
-        # park the groom task: the founder still decides whether it posts.
         blocks_task = not _architect_comment_stays_proposal(ctx, op)
         if blocks_task:
             message = (
@@ -855,13 +850,11 @@ def execute_call(ctx: ToolContext, op: ToolOp, arguments: dict[str, Any]) -> Too
                         board_policy.record_reply(ctx.table, op.name, arguments)
                 except Exception:
                     logging.getLogger(__name__).debug("suppressed", exc_info=True)
-                if op.is_write and ctx.actor == "persona" and class_key:
+                if op.is_write and class_key:
                     try:
                         import board_holds as _holds_ramp
 
-                        hours = _holds_ramp.hold_hours(ctx.table, ctx.settings, action_class, class_key)
-                        if hours <= 0:
-                            _holds_ramp.record_ramp(ctx.table, ctx.settings, class_key, vetoed=False)
+                        _holds_ramp.note_clean_action(ctx, class_key, action_class)
                     except Exception:
                         logging.getLogger(__name__).debug("suppressed", exc_info=True)
         except Exception as exc:
@@ -1558,6 +1551,8 @@ def decide_approval(
         raise ValueError(f"Approval is already {doc.get('status')}")
     op = REGISTRY.get(str(doc.get("op") or ""))
     arguments = dict(doc.get("arguments") or {})
+    override = arguments_override if isinstance(arguments_override, dict) else {}
+    edited = any(override.get(key) != arguments.get(key) for key in override)
     if approve:
         # Everything that can be checked up front happens before the claim so a
         # refused decision leaves the approval pending instead of half-decided.
@@ -1602,6 +1597,7 @@ def decide_approval(
         seat_id=str((doc.get("context") or {}).get("seatId") or ""),
         actor="owner",
         owner_sub=owner_sub,
+        edited=edited,
     )
     if isinstance(arguments_override, dict) and arguments_override:
         refreshed = render_preview(ctx, op, arguments)

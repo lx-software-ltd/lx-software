@@ -11,19 +11,12 @@ from typing import Any
 import board_hk
 import board_mail
 import board_publish_gate
+import board_ramp
 import board_staff
 import board_store
 import board_tools
 from board_tools_core import ToolContext, ToolOp
-from contract_constants import (
-    BOARD_STAFF_HOLD_DEFAULT_HOURS,
-    BOARD_STAFF_RAMP_DEMOTE_VETO_RATE,
-    BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS,
-    BOARD_STAFF_RAMP_MIN_ACTIONS,
-    BOARD_STAFF_RAMP_PROMOTE_MAX_VETO_RATE,
-    BOARD_STAFF_RAMP_WINDOW_DAYS,
-    BOARD_STAFF_RETENTION_DAYS,
-)
+from contract_constants import BOARD_STAFF_RAMP_WINDOW_DAYS, BOARD_STAFF_RETENTION_DAYS
 from http_common import _log_event
 
 INTERNAL_OPS = frozenset(
@@ -64,13 +57,6 @@ REPLIED_STAGES = frozenset({"replied", "onboarding", "listed"})
 
 class HoldError(ValueError):
     """Hold is missing or cannot be changed."""
-
-
-def action_class_exempt(op: ToolOp) -> bool:
-    """Writes that stay Approvals even when staff holds are on (R-37)."""
-    if op.name in board_publish_gate.SOCIAL_PUBLISH_OPS:
-        return True
-    return getattr(op, "action_class", None) in ("code_production", "code_close", "catalog_import")
 
 
 def classify(op: ToolOp, ctx: ToolContext, args: dict[str, Any], settings: dict[str, Any]) -> tuple[str, str]:
@@ -161,23 +147,21 @@ def _prospect_type_for_args(table: Any, args: dict[str, Any]) -> str:
 
 
 def hold_hours(table: Any, settings: dict[str, Any], action_class: str, class_key: str) -> int:
-    holds = (settings.get("boundaries") or {}).get("holds") or {}
-    overrides = (settings.get("boundaries") or {}).get("holdOverrides") or {}
-    default = int(holds.get(action_class, BOARD_STAFF_HOLD_DEFAULT_HOURS) or 0)
-    breaker = (
-        board_store.get_breaker(table, f"class:{class_key}")
-        or board_store.get_breaker(table, f"class:{action_class}")
-        or board_store.get_breaker(table, action_class)
-        or board_store.get_breaker(table, class_key)
-    )
-    if breaker and breaker.get("tripped"):
-        return default
-    if class_key in overrides:
-        try:
-            return max(0, min(168, int(overrides[class_key])))
-        except (TypeError, ValueError):
-            return default
-    return max(0, default)
+    return board_ramp.hold_hours(table, settings, action_class, class_key, ramp_state)
+
+
+def note_clean_action(ctx: ToolContext, class_key: str, action_class: str) -> None:
+    """Count an immediate act, a zero-window Hold or Do approval, or an edit."""
+    if not class_key or ctx.actor not in ("persona", "owner"):
+        return
+    hours = hold_hours(ctx.table, ctx.settings, action_class, class_key)
+    right = board_ramp.level(ctx.settings, class_key)
+    if ctx.actor == "owner" and not ctx.edited:
+        if right in ("hold", "do") and hours <= 0:
+            record_ramp(ctx.table, ctx.settings, class_key, vetoed=False)
+        return
+    if ctx.edited or (ctx.actor == "persona" and hours <= 0):
+        record_ramp(ctx.table, ctx.settings, class_key, vetoed=False, edited=bool(ctx.edited))
 
 
 def _shift_quiet(execute_at: datetime, settings: dict[str, Any]) -> datetime:
@@ -258,9 +242,13 @@ def maybe_hold(
         return None
     if not board_staff.enabled(ctx.settings):
         return None
-    if action_class_exempt(op):
-        return None
     action_class, class_key = classify(op, ctx, arguments, ctx.settings)
+    gate = board_ramp.hold_gate(ctx, op, action_class, class_key, ramp_state)
+    if gate == "ask":
+        ctx.ask = True
+        return None
+    if gate == "approval":
+        return None
     hours = hold_hours(ctx.table, ctx.settings, action_class, class_key)
     quiet_reply = False
     try:
@@ -528,33 +516,34 @@ def veto_class_today(table: Any, class_key: str, by_sub: str) -> list[dict[str, 
     return out
 
 
-def record_ramp(table: Any, settings: dict[str, Any], class_key: str, *, vetoed: bool) -> dict[str, Any]:
+def record_ramp(
+    table: Any, settings: dict[str, Any], class_key: str, *, vetoed: bool, edited: bool = False
+) -> dict[str, Any]:
     if not class_key:
         return {}
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     current = board_store.load_ramp(table, class_key)
     days = dict(current.get("days") or {})
     slot = dict(days.get(day) or {"actions": 0, "vetoes": 0})
-    slot["actions"] = int(slot.get("actions") or 0) + 1
+    if not edited:
+        slot["actions"] = int(slot.get("actions") or 0) + 1
     if vetoed:
         slot["vetoes"] = int(slot.get("vetoes") or 0) + 1
     days[day] = slot
     recent = list(current.get("recent") or [])
-    recent.append("veto" if vetoed else "action")
-    recent = recent[-BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS:]
+    recent.append("veto" if vetoed else "edit" if edited else "action")
+    recent = board_ramp.trim_recent(recent)
     doc = {
         "classKey": class_key,
-        "actions": int(current.get("actions") or 0) + 1,
+        "actions": int(current.get("actions") or 0) + (0 if edited else 1),
         "vetoes": int(current.get("vetoes") or 0) + (1 if vetoed else 0),
         "days": days,
         "recent": recent,
     }
+    was_eligible = bool(ramp_state(table, class_key).get("eligibleForPromotion"))
     board_store.save_ramp(table, class_key, doc)
     board_store.add_ramp_index(table, class_key)
-    state = ramp_state(table, class_key)
-    if state.get("shouldDemote"):
-        _demote(table, settings, class_key)
-    return state
+    return board_ramp.finish_ramp(table, settings, class_key, was_eligible, vetoed, _demote)
 
 
 def ramp_state(table: Any, class_key: str) -> dict[str, Any]:
@@ -568,31 +557,20 @@ def ramp_state(table: Any, class_key: str) -> dict[str, Any]:
             window_vetoes += int((slot or {}).get("vetoes") or 0)
     rate = (window_vetoes / window_actions) if window_actions else 0.0
     recent = list(current.get("recent") or [])
-    recent_vetoes = sum(1 for x in recent if x == "veto")
-    recent_rate = (recent_vetoes / len(recent)) if recent else 0.0
     return {
         "classKey": class_key,
         "actions": window_actions,
         "vetoes": window_vetoes,
         "rate": rate,
-        "eligibleForPromotion": window_actions >= BOARD_STAFF_RAMP_MIN_ACTIONS
-        and rate <= BOARD_STAFF_RAMP_PROMOTE_MAX_VETO_RATE,
-        "shouldDemote": len(recent) >= BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS
-        and recent_rate > BOARD_STAFF_RAMP_DEMOTE_VETO_RATE,
+        "eligibleForPromotion": board_ramp.eligible(window_actions, rate, recent),
+        "shouldDemote": board_ramp.should_demote(recent),
         "totals": {"actions": current.get("actions") or 0, "vetoes": current.get("vetoes") or 0},
     }
 
 
 def _demote(table: Any, settings: dict[str, Any], class_key: str) -> None:
     def apply(current: dict[str, Any]) -> dict[str, Any]:
-        boundaries = dict(current.get("boundaries") or {})
-        overrides = dict(boundaries.get("holdOverrides") or {})
-        if class_key not in overrides:
-            return current
-        overrides.pop(class_key, None)
-        boundaries["holdOverrides"] = overrides
-        current["boundaries"] = board_store.normalize_boundaries(boundaries)
-        return current
+        return board_ramp.apply_demotion(current, class_key)
 
     try:
         board_store.save_settings_retry(table, apply)

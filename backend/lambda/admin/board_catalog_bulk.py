@@ -1346,44 +1346,11 @@ def _held_bulk_sources(table: Any) -> set[str]:
 def _schedule_or_run_bulk(
     table: Any, settings: dict[str, Any], source: str, *, approved: int, limit: int | None = None
 ) -> dict[str, Any]:
-    import board_holds
-    import board_tools
+    import board_ramp
 
-    hours = board_holds.hold_hours(table, settings, "catalog_import", "catalog_import")
-    if hours <= 0:
-        job = queue_action(table, "import", source, requested_by="auto", limit=limit)
-        _log_event("info", tag="board_catalog_auto_bulk_queued", source=source, approved=approved, limit=limit)
-        return {"job": job, "held": False}
-    op = board_tools.REGISTRY.get("catalog_bulk_import")
-    if op is None:
-        return {"held": False}
-    ctx = board_tools.ToolContext(
-        table=table,
-        settings=settings,
-        persona_id="",
-        display_name="catalog sweep",
-        kind="internal",
-        actor="internal",
-        internal=True,
+    return board_ramp.schedule_bulk(
+        table, settings, source, approved=approved, limit=limit, queue_action=queue_action
     )
-    hold = board_holds.create_hold(
-        ctx,
-        op,
-        {"source": source, "reason": "auto bulk-import", "limit": int(limit or approved)},
-        action_class="catalog_import",
-        class_key="catalog_import",
-        hours=hours,
-        summary=f"Import catalog source {source} ({approved} approved)",
-    )
-    _log_event(
-        "info",
-        tag="board_catalog_auto_bulk_held",
-        source=source,
-        approved=approved,
-        holdId=hold.get("holdId"),
-        executeAt=hold.get("executeAt"),
-    )
-    return {"hold": hold, "held": True}
 
 
 def op_import_source(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:

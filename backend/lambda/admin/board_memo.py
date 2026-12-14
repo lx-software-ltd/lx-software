@@ -1,4 +1,4 @@
-"""A stored daily memo of at most 250 words. D4, without the model cycle."""
+"""A stored daily memo of at most 250 words. The model draft stays off by default."""
 
 from __future__ import annotations
 
@@ -66,10 +66,13 @@ def render(review: dict[str, Any], compact: str = "", stop: str = "") -> str:
     return " ".join([*body, *kept_asks, stop_line])
 
 
-def attach(review: dict[str, Any], table: Any) -> str:
+def attach(review: dict[str, Any], table: Any, settings: dict[str, Any] | None = None) -> str:
+    import board_cycle
     import board_strategy
 
-    text = render(review, compact=board_strategy.for_pack(table))
+    stored = settings if isinstance(settings, dict) else board_store.load_settings(table)
+    drafted = "" if stored.get("_skipMemoModel") else board_cycle.model_memo(review, table, stored)
+    text = drafted or render(review, compact=board_strategy.for_pack(table))
     review["memo"] = text
     return text
 

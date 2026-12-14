@@ -142,8 +142,8 @@ def ops() -> list[ToolOp]:
             kind="write",
             description=(
                 "Close a board/* pull request without merging (founder veto, superseded work, "
-                "or a review that will not be revised). Does not delete the branch. Always an "
-                "Approval (not a hold). After a vetoed merge, call this instead of retrying "
+                "or a review that will not be revised). Does not delete the branch. Hold waits "
+                "the class window. An eligible Do closes it. Otherwise an Approval. After a vetoed merge, call this instead of retrying "
                 "code_merge_staging. Relabels the linked GitHub issue: removes board-ready and "
                 "adds board-closed so the runner will not pick it up again until an architect "
                 "re-adds board-ready."
@@ -168,7 +168,7 @@ def ops() -> list[ToolOp]:
             name="code_promote",
             tool_id="code",
             kind="write",
-            description="Open or update the staging→main promotion PR. Always an Approval; the owner merges in GitHub.",
+            description="Open or update the staging→main promotion PR. The owner merges in GitHub. An eligible Do opens it; otherwise an Approval.",
             parameters=_obj(
                 {
                     "kind": _str_param("Always production in v1.", enum=["production"]),

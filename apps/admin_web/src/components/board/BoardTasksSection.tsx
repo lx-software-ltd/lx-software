@@ -5,9 +5,8 @@ import { BoardTaskCard } from "./BoardTaskCard";
 import { BoardTaskDrawer } from "./BoardTaskDrawer";
 import { BoardTasksTable } from "./BoardTasksTable";
 import {
-  BOARD_PERSONA_DEFAULTS,
-  BOARD_STAFF_SEAT_DEFAULTS,
-} from "../../lib/contracts/generated";
+  taskAssigneeChoices,
+} from "../../lib/board/tasks";
 import {
   BOARD_TASK_LANES,
   BOARD_TASK_STATUS_META,
@@ -140,26 +139,7 @@ export function BoardTasksSection({
       if (key === "reimport") tasks.catalogReimport.reset();
     }
   };
-  const assignees = useMemo(() => {
-    const seen = new Set<string>();
-    const rows: { id: string; label: string }[] = [];
-    for (const seat of staff.seats) {
-      if (seen.has(seat.id)) continue;
-      seen.add(seat.id);
-      rows.push({ id: seat.id, label: seat.displayName || seat.title });
-    }
-    for (const seat of BOARD_STAFF_SEAT_DEFAULTS) {
-      if (seen.has(seat.id)) continue;
-      seen.add(seat.id);
-      rows.push({ id: seat.id, label: seat.title });
-    }
-    for (const persona of BOARD_PERSONA_DEFAULTS) {
-      if (seen.has(persona.id)) continue;
-      seen.add(persona.id);
-      rows.push({ id: persona.id, label: persona.shortName });
-    }
-    return rows;
-  }, [staff.seats]);
+  const assignees = useMemo(() => taskAssigneeChoices(staff.seats), [staff.seats]);
 
   const selectStatus = (status: BoardTaskStatus) => {
     const next = statusFilter === status ? "" : status;

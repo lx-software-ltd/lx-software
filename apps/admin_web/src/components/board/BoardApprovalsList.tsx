@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { DateTimeDisplay } from "../ui";
 import {
   APPROVAL_STATUS_BADGE_CLASS,
+  approvalArgumentOverride,
   approvalEditableFields,
+  sameArguments,
   isMailPreview,
   isPhishingPreview,
   isSocialPreview,
@@ -185,7 +187,9 @@ export function BoardApprovalsList({
 
   // Switching to raw JSON must carry the field edits along, not revert to the original.
   const switchToRawJson = (a: BoardApproval) => {
-    setArgsDraft(JSON.stringify({ ...a.arguments, ...fieldDrafts }, null, 2));
+    const fields = approvalEditableFields(a.arguments, a.preview);
+    const overlay = approvalArgumentOverride(a.arguments, fieldDrafts, fields);
+    setArgsDraft(JSON.stringify(overlay ?? { ...a.arguments }, null, 2));
     setArgsError(null);
     setRawJsonMode(true);
   };
@@ -197,13 +201,18 @@ export function BoardApprovalsList({
         try {
           const parsed: unknown = JSON.parse(argsDraft);
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Arguments must be a JSON object.");
-          override = parsed as Record<string, unknown>;
+          const record = parsed as Record<string, unknown>;
+          override = sameArguments(record, a.arguments) ? undefined : record;
         } catch (err) {
           setArgsError(err instanceof Error ? err.message : "Invalid JSON.");
           return;
         }
       } else {
-        override = { ...a.arguments, ...fieldDrafts };
+        override = approvalArgumentOverride(
+          a.arguments,
+          fieldDrafts,
+          approvalEditableFields(a.arguments, a.preview),
+        );
       }
     }
     onDecide({ approvalId: a.approvalId, decision: "approve", note: noteDrafts[a.approvalId], arguments: override });

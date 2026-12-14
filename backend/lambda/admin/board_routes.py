@@ -267,11 +267,7 @@ def _overview() -> dict[str, Any]:
                     "metaAdsMonthUsd": round(board_store.load_ads_spend(table)["monthlyUsd"], 2),
                 },
             },
-            "models": {
-                "chat": board_budget.model_for("chat", settings),
-                "standup": board_budget.model_for("standup", settings),
-                "deepDive": board_budget.model_for("deepDive", settings),
-            },
+            "models": board_budget.public_models(settings),
             "repoSnapshot": board_github.public_snapshot_meta(board_store.load_repo_snapshot(table)),
             "repoSnapshotEnabled": board_github.snapshot_enabled(),
             "repoWriteEnabled": board_github.write_enabled(),
@@ -595,7 +591,7 @@ def validate_settings(body: Any, current: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(models, dict):
             raise ValueError("models must be an object")
         cleaned: dict[str, str] = {}
-        for kind in ("chat", "standup", "deepDive"):
+        for kind in ("chat", "standup", "deepDive", "strategy", "memo"):
             value = models.get(kind, current["models"].get(kind, ""))
             if value is None:
                 value = ""
@@ -964,7 +960,7 @@ def _review_route(event: dict[str, Any], method: str, rest: list[str], user_sub:
         date_hkt = (qs.get("date") or [""])[0].strip() or today
         review = board_store.get_review_snapshot(table, date_hkt)
         if review is None and date_hkt == today:
-            review = board_review.compile(table, settings, date_hkt)
+            review = board_review.compile(table, {**settings, "_skipMemoModel": True}, date_hkt)
         elif review is None:
             return _json_response(200, {"review": {"date": date_hkt}})
         if date_hkt == today:

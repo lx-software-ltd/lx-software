@@ -1,7 +1,16 @@
 {
+  "operators": [
+    {"id": "growth", "title": "Growth"},
+    {"id": "catalog", "title": "Catalog"},
+    {"id": "analyst", "title": "Analyst"},
+    {"id": "engineer", "title": "Engineer"},
+    {"id": "trust", "title": "Trust"},
+    {"id": "support", "title": "Support"}
+  ],
   "seats": [
     {
       "id": "prospector",
+      "operator": "growth",
       "reportsTo": "coo",
       "title": "Partnerships Development",
       "modelTier": "desk",
@@ -16,6 +25,7 @@
     },
     {
       "id": "provider-success",
+      "operator": "catalog",
       "reportsTo": "coo",
       "title": "Provider Success",
       "modelTier": "desk",
@@ -30,6 +40,7 @@
     },
     {
       "id": "support",
+      "operator": "support",
       "reportsTo": "coo",
       "title": "Parent Support",
       "modelTier": "desk",
@@ -42,6 +53,7 @@
     },
     {
       "id": "market-analyst",
+      "operator": "analyst",
       "reportsTo": "cpo",
       "title": "Market and Competitive Intelligence",
       "modelTier": "senior",
@@ -57,6 +69,7 @@
     },
     {
       "id": "product-dev",
+      "operator": "engineer",
       "reportsTo": "cpo",
       "title": "Product Developer",
       "modelTier": "senior",
@@ -72,6 +85,7 @@
     },
     {
       "id": "content-marketer",
+      "operator": "growth",
       "reportsTo": "cmo",
       "title": "Content Marketer",
       "modelTier": "desk",
@@ -107,6 +121,7 @@
     },
     {
       "id": "community-manager",
+      "operator": "growth",
       "reportsTo": "cmo",
       "title": "Community Manager",
       "modelTier": "desk",
@@ -121,6 +136,7 @@
     },
     {
       "id": "growth-specialist",
+      "operator": "growth",
       "reportsTo": "cmo",
       "title": "Growth / Paid Social Specialist",
       "modelTier": "desk",
@@ -135,6 +151,7 @@
     },
     {
       "id": "architect",
+      "operator": "engineer",
       "reportsTo": "cto",
       "title": "Software Architect",
       "modelTier": "senior",
@@ -159,6 +176,7 @@
     },
     {
       "id": "engineer-1",
+      "operator": "engineer",
       "reportsTo": "cto",
       "title": "Senior Engineer",
       "modelTier": "senior",
@@ -171,6 +189,7 @@
     },
     {
       "id": "engineer-2",
+      "operator": "engineer",
       "reportsTo": "cto",
       "title": "Senior Engineer",
       "modelTier": "senior",
@@ -183,6 +202,7 @@
     },
     {
       "id": "data-analyst",
+      "operator": "analyst",
       "reportsTo": "cio",
       "title": "Data / Analytics Engineer",
       "modelTier": "desk",
@@ -206,6 +226,7 @@
     },
     {
       "id": "accountant",
+      "operator": "analyst",
       "reportsTo": "cfo",
       "title": "Bookkeeper / Accountant",
       "modelTier": "desk",
@@ -236,6 +257,7 @@
     },
     {
       "id": "business-analyst",
+      "operator": "analyst",
       "reportsTo": "ceo",
       "title": "Chief of Staff / Business Analyst",
       "modelTier": "desk",
@@ -267,6 +289,7 @@
     },
     {
       "id": "security-analyst",
+      "operator": "trust",
       "reportsTo": "ciso",
       "title": "Security Analyst",
       "modelTier": "desk",
@@ -341,8 +364,20 @@
     "spend",
     "code_staging",
     "code_production",
+    "code_close",
     "catalog_import",
     "never"
+  ],
+  "decisionClasses": [
+    {"id": "cold_outreach", "title": "Cold outreach"},
+    {"id": "outbound_known", "title": "Known outbound"},
+    {"id": "inbound_reply", "title": "Inbound reply"},
+    {"id": "publish", "title": "Publish", "immediate": false},
+    {"id": "spend", "title": "Spend"},
+    {"id": "code_staging", "title": "Code, staging"},
+    {"id": "code_production", "title": "Code, production"},
+    {"id": "code_close", "title": "Code, close"},
+    {"id": "catalog_import", "title": "Listing import"}
   ],
   "prospectTypes": [
     "provider",
@@ -429,7 +464,7 @@
     "codeCiFixMaxRounds": 2,
     "holdSweepMinutes": 5,
     "tickIntervalMinutes": 5,
-    "rampMinActions": 30,
+    "rampMinActions": 10,
     "rampPromoteMaxVetoRate": 0.02,
     "rampDemoteVetoRate": 0.1,
     "rampWindowDays": 14,

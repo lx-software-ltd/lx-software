@@ -75,11 +75,23 @@ class ClassifyTests(BoardTestCase):
         self.assertEqual(self._cls("meta_reply_dm"), ("inbound_reply", "inbound_reply:meta"))
         self.assertEqual(self._cls("meta_reply_whatsapp"), ("inbound_reply", "inbound_reply:whatsapp"))
         self.assertEqual(self._cls("stores_reply_review"), ("inbound_reply", "inbound_reply:stores"))
-        self.assertEqual(self._cls("mail_send", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("mail_forward", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("finance_send_invoice", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("finance_send_reminder", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
-        self.assertEqual(self._cls("meta_relay_lead", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown"))
+        self.assertEqual(
+            self._cls("mail_send", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown")
+        )
+        self.assertEqual(
+            self._cls("mail_forward", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown")
+        )
+        self.assertEqual(
+            self._cls("finance_send_invoice", {"to": "stranger@example.com"}),
+            ("cold_outreach", "cold_outreach:unknown"),
+        )
+        self.assertEqual(
+            self._cls("finance_send_reminder", {"to": "stranger@example.com"}),
+            ("cold_outreach", "cold_outreach:unknown"),
+        )
+        self.assertEqual(
+            self._cls("meta_relay_lead", {"to": "stranger@example.com"}), ("cold_outreach", "cold_outreach:unknown")
+        )
         self.assertEqual(self._cls("meta_propose_post"), ("publish", "publish:facebook"))
         self.assertEqual(self._cls("meta_propose_story"), ("publish", "publish:instagram"))
         self.assertEqual(self._cls("stores_draft_release_notes"), ("publish", "publish:stores"))
@@ -338,7 +350,6 @@ class ExecuteDueAndVetoTests(BoardTestCase):
         self.assertEqual(len(drafts), 1)
 
 
-
 class RampTests(BoardTestCase):
     def test_promotion_and_demotion_thresholds(self) -> None:
         settings = _enable_staff(self.table)
@@ -354,6 +365,310 @@ class RampTests(BoardTestCase):
             board_holds.record_ramp(self.table, settings, key, vetoed=True)
         settings = board_store.load_settings(self.table)
         self.assertNotIn(key, settings["boundaries"].get("holdOverrides") or {})
+
+    def test_nine_clean_actions_are_not_enough_and_one_veto_sends_a_class_back(self) -> None:
+        settings = _enable_staff(self.table)
+        key = "spend:meta"
+        for _ in range(BOARD_STAFF_RAMP_MIN_ACTIONS - 1):
+            board_holds.record_ramp(self.table, settings, key, vetoed=False)
+        self.assertFalse(board_holds.ramp_state(self.table, key)["eligibleForPromotion"])
+        settings["boundaries"]["holdOverrides"][key] = 0
+        settings["phase2"] = {"decisionRights": {"spend": "do"}}
+        settings = board_store.save_settings(self.table, settings)
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "spend", key), 0)
+        board_holds.record_ramp(self.table, settings, key, vetoed=True)
+        saved = board_store.load_settings(self.table)
+        self.assertNotIn(key, saved["boundaries"].get("holdOverrides") or {})
+        self.assertEqual((saved.get("phase2") or {}).get("decisionRights"), {"spend": "do"})
+        self.assertGreater(board_holds.hold_hours(self.table, saved, "spend", key), 0)
+        self.assertGreater(board_holds.hold_hours(self.table, saved, "publish", "publish:facebook"), 0)
+
+    def test_do_waits_for_the_streak_and_hold_keeps_the_class_window(self) -> None:
+        import board_ramp
+
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"spend": "do", "catalog_import": "hold", "publish": "do"}}
+        settings["boundaries"]["holdOverrides"]["catalog_import"] = 0
+        settings = board_store.save_settings(self.table, settings)
+        self.assertEqual(
+            board_ramp.keep_rights(settings["phase2"]["decisionRights"]),
+            {
+                "spend": "do",
+                "catalog_import": "hold",
+            },
+        )
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "spend", "spend:meta"), 24)
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "catalog_import", "catalog_import"), 2)
+        for _ in range(BOARD_STAFF_RAMP_MIN_ACTIONS):
+            board_holds.record_ramp(self.table, settings, "spend:meta", vetoed=False)
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "spend", "spend:meta"), 0)
+        before = board_holds.ramp_state(self.table, "spend:meta")
+        board_holds.record_ramp(self.table, settings, "spend:meta", vetoed=False, edited=True)
+        after = board_holds.ramp_state(self.table, "spend:meta")
+        self.assertEqual(after["vetoes"], before["vetoes"])
+        self.assertFalse(after["eligibleForPromotion"])
+        self.assertGreater(board_holds.hold_hours(self.table, settings, "spend", "spend:meta"), 0)
+
+    def test_hold_hours_skips_the_ramp_when_no_right_is_set(self) -> None:
+        settings = _enable_staff(self.table)
+        with patch.object(board_holds, "ramp_state", side_effect=AssertionError("ramp")):
+            hours = board_holds.hold_hours(self.table, settings, "spend", "spend:meta")
+        self.assertEqual(hours, 24)
+
+    def test_an_edited_approval_records_edit_and_a_plain_one_does_not(self) -> None:
+        settings = _enable_staff(self.table)
+        edited = _ctx(self.table, settings, "cmo")
+        edited.actor = "owner"
+        edited.edited = True
+        board_holds.note_clean_action(edited, "spend:meta", "spend")
+        recent = board_holds.ramp_state(self.table, "spend:meta")
+        self.assertEqual(board_store.load_ramp(self.table, "spend:meta").get("recent"), ["edit"])
+        self.assertEqual(recent["actions"], 0)
+        plain = _ctx(self.table, settings, "cmo")
+        plain.actor = "owner"
+        board_holds.note_clean_action(plain, "spend:meta", "spend")
+        self.assertEqual(board_store.load_ramp(self.table, "spend:meta").get("recent"), ["edit"])
+
+    def test_a_veto_before_do_takes_effect_does_not_trip_the_breaker(self) -> None:
+        import board_breakers
+
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"spend": "do"}}
+        settings = board_store.save_settings(self.table, settings)
+        board_holds.record_ramp(self.table, settings, "spend:meta", vetoed=True)
+        self.assertFalse(board_breakers.is_tripped(self.table, "class:spend:meta"))
+        saved = board_store.load_settings(self.table)
+        self.assertEqual((saved.get("phase2") or {}).get("decisionRights"), {"spend": "do"})
+        self.assertEqual(board_holds.hold_hours(self.table, saved, "spend", "spend:meta"), 24)
+
+    def test_do_returns_after_a_real_veto_once_the_key_is_eligible_again(self) -> None:
+        import board_breakers
+
+        settings = _enable_staff(self.table)
+        key = "spend:meta"
+        for _ in range(40):
+            board_holds.record_ramp(self.table, settings, key, vetoed=False)
+        settings["phase2"] = {"decisionRights": {"spend": "do"}}
+        settings = board_store.save_settings(self.table, settings)
+        self.assertEqual(board_holds.hold_hours(self.table, settings, "spend", key), 0)
+        board_holds.record_ramp(self.table, settings, key, vetoed=True)
+        saved = board_store.load_settings(self.table)
+        self.assertEqual((saved.get("phase2") or {}).get("decisionRights"), {"spend": "do"})
+        self.assertTrue(board_breakers.is_tripped(self.table, f"class:{key}"))
+        self.assertGreater(board_holds.hold_hours(self.table, saved, "spend", key), 0)
+        for _ in range(10):
+            board_holds.record_ramp(self.table, saved, key, vetoed=False)
+        self.assertFalse(board_breakers.is_tripped(self.table, f"class:{key}"))
+        self.assertEqual(board_holds.hold_hours(self.table, saved, "spend", key), 0)
+
+    def test_code_and_listing_rights_change_the_approval(self) -> None:
+        os.environ["BOARD_STAFF_ENABLED"] = "true"
+        self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
+        settings = _enable_staff(self.table)
+        settings["tools"]["matrix"].setdefault("code", {})["cto"] = "act"
+        settings["tools"]["matrix"].setdefault("catalog", {})["coo"] = "act"
+        settings["phase2"] = {"decisionRights": {"code_close": "hold", "code_production": "hold"}}
+        settings = board_store.save_settings(self.table, settings)
+        from dataclasses import replace
+
+        close_op = replace(
+            _op("code_close_pr"),
+            act_guard=lambda _ctx, _args: "",
+            validate=lambda _ctx, _args: "",
+            preview=lambda _ctx, _args: {},
+        )
+        close = board_tools.execute_call(
+            _ctx(self.table, settings, "cto"),
+            close_op,
+            {"prNumber": 12, "reason": "The founder dropped this slice."},
+        )
+        self.assertEqual(close.status, "held")
+        promote = board_tools.execute_call(
+            _ctx(self.table, settings, "cto"),
+            _op("code_promote"),
+            {"reason": "Open the promotion pull request."},
+        )
+        self.assertEqual(promote.status, "pending_approval")
+        settings["phase2"] = {"decisionRights": {"code_production": "do", "catalog_import": "ask"}}
+        settings = board_store.save_settings(self.table, settings)
+        promote_op = replace(
+            _op("code_promote"),
+            act_guard=lambda _ctx, _args: "",
+            validate=lambda _ctx, _args: "",
+            preview=lambda _ctx, _args: {},
+            run=lambda _ctx, _args: {"ok": True},
+        )
+        with patch.dict(board_tools.REGISTRY, {"code_promote": promote_op}):
+            for index in range(BOARD_STAFF_RAMP_MIN_ACTIONS):
+                pending = board_tools.execute_call(
+                    _ctx(self.table, settings, "cto"),
+                    promote_op,
+                    {"reason": f"Open promotion {index}."},
+                )
+                self.assertEqual(pending.status, "pending_approval")
+                board_tools.decide_approval(
+                    self.table,
+                    settings,
+                    str(pending.result["approvalId"]),
+                    approve=True,
+                    owner_sub="owner",
+                )
+            self.assertTrue(board_holds.ramp_state(self.table, "code_production")["eligibleForPromotion"])
+            ran = board_tools.execute_call(
+                _ctx(self.table, settings, "cto"),
+                promote_op,
+                {"reason": "Open the promotion pull request."},
+            )
+        self.assertEqual(ran.status, "ok")
+        ask_ctx = _ctx(self.table, settings, "coo")
+        early = board_tools.execute_call(
+            ask_ctx,
+            _op("catalog_import"),
+            {"taskId": "task-1", "reason": "Import the Eastern sheet."},
+        )
+        self.assertTrue(ask_ctx.ask)
+        self.assertEqual(early.status, "pending_approval")
+
+    def test_listing_ask_does_not_schedule_and_do_does_not_wait_a_day(self) -> None:
+        import board_catalog_import
+
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"catalog_import": "ask"}}
+        settings = board_store.save_settings(self.table, settings)
+        task = {"taskId": "task-ask", "eventRef": {"district": "Eastern"}}
+        self.assertEqual(board_catalog_import._schedule_or_run(self.table, settings, task), "ask")
+        self.assertEqual(board_store.list_holds(self.table, "scheduled"), [])
+        approvals = [row for row in board_store.list_approvals(self.table) if row.get("status") == "pending"]
+        self.assertEqual(len(approvals), 1)
+        for _ in range(BOARD_STAFF_RAMP_MIN_ACTIONS):
+            board_holds.record_ramp(self.table, settings, "catalog_import", vetoed=False)
+        settings["phase2"] = {"decisionRights": {"catalog_import": "do"}}
+        settings = board_store.save_settings(self.table, settings)
+        with patch.object(board_holds, "create_hold", return_value={"holdId": "h"}) as held:
+            result = board_catalog_import._schedule_or_run(
+                self.table, settings, {"taskId": "task-do", "eventRef": {"district": "Eastern"}}
+            )
+        self.assertEqual(result, "scheduled")
+        self.assertEqual(held.call_args.kwargs["hours"], 0)
+
+    def test_an_eligible_staging_do_merges_and_todays_rule_holds(self) -> None:
+        from dataclasses import replace
+
+        os.environ["BOARD_STAFF_ENABLED"] = "true"
+        self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
+        settings = _enable_staff(self.table)
+        settings["tools"]["matrix"]["code"]["cto"] = "act"
+        settings = board_store.save_settings(self.table, settings)
+        op = replace(
+            _op("code_merge_staging"),
+            act_guard=lambda _ctx, _args: "",
+            validate=lambda _ctx, _args: "",
+            preview=lambda _ctx, _args: {},
+            run=lambda _ctx, _args: {"ok": True},
+        )
+        blank = board_tools.execute_call(_ctx(self.table, settings, "cto"), op, {"prNumber": 5, "reason": "Ship it."})
+        self.assertEqual(blank.status, "held")
+        settings["phase2"] = {"decisionRights": {"code_staging": "do"}}
+        settings = board_store.save_settings(self.table, settings)
+        waiting = board_tools.execute_call(_ctx(self.table, settings, "cto"), op, {"prNumber": 6, "reason": "Ship it."})
+        self.assertEqual(waiting.status, "held")
+        for _ in range(BOARD_STAFF_RAMP_MIN_ACTIONS):
+            board_holds.record_ramp(self.table, settings, "code_staging", vetoed=False)
+        done = board_tools.execute_call(_ctx(self.table, settings, "cto"), op, {"prNumber": 7, "reason": "Ship it."})
+        self.assertEqual(done.status, "ok")
+
+    def test_a_rejected_listing_ask_does_not_return_until_the_sheet_changes(self) -> None:
+        import board_catalog_import
+        import board_ramp
+
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"catalog_import": "ask"}}
+        settings = board_store.save_settings(self.table, settings)
+        task = {"taskId": "task-ask", "eventRef": {"district": "Eastern"}}
+        self.assertEqual(board_ramp.schedule_sheet(self.table, settings, task, lambda *_args: None), "ask")
+        pending = [row for row in board_store.list_approvals(self.table) if row.get("status") == "pending"]
+        board_tools.decide_approval(self.table, settings, pending[0]["approvalId"], approve=False, owner_sub="owner")
+        self.assertEqual(board_ramp.schedule_sheet(self.table, settings, task, lambda *_args: None), "skip")
+        self.assertEqual(
+            [row for row in board_store.list_approvals(self.table) if row.get("status") == "pending"],
+            [],
+        )
+        task["lastValidatedAt"] = "2999-01-01T00:00:00Z"
+        self.assertEqual(board_catalog_import._schedule_or_run(self.table, settings, task), "ask")
+
+    def test_one_bulk_ask_covers_a_growing_source_and_a_full_queue_skips(self) -> None:
+        import board_ramp
+
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"catalog_import": "ask"}}
+        settings = board_store.save_settings(self.table, settings)
+
+        def queue(*_args: object, **_kwargs: object) -> dict[str, bool]:
+            return {"queued": True}
+
+        for approved in (30, 35, 41):
+            board_ramp.schedule_bulk(
+                self.table, settings, "lcsd", approved=approved, limit=approved, queue_action=queue
+            )
+        pending = [
+            row
+            for row in board_store.list_approvals(self.table)
+            if row.get("status") == "pending" and row.get("op") == "catalog_bulk_import"
+        ]
+        self.assertEqual(len(pending), 1)
+        board_tools.decide_approval(self.table, settings, pending[0]["approvalId"], approve=False, owner_sub="owner")
+        again = board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=30, limit=30, queue_action=queue)
+        self.assertFalse(again.get("ask"))
+        grown = board_ramp.schedule_bulk(self.table, settings, "lcsd", approved=31, limit=31, queue_action=queue)
+        self.assertTrue(grown.get("ask"))
+        with patch.object(board_tools, "BOARD_MAX_PENDING_APPROVALS", 0):
+            blocked = board_ramp.schedule_sheet(
+                self.table, settings, {"taskId": "task-full", "eventRef": {}}, lambda *_args: None
+            )
+        self.assertEqual(blocked, "skip")
+
+    def test_edits_do_not_dilute_or_evict_the_demote_window(self) -> None:
+        settings = _enable_staff(self.table)
+        key = "spend:meta"
+        for _ in range(BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS - 1):
+            board_holds.record_ramp(self.table, settings, key, vetoed=False)
+        board_holds.record_ramp(self.table, settings, key, vetoed=True)
+        for _ in range(BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS):
+            board_holds.record_ramp(self.table, settings, key, vetoed=False, edited=True)
+        self.assertFalse(board_holds.ramp_state(self.table, key)["shouldDemote"])
+        for _ in range(2):
+            board_holds.record_ramp(self.table, settings, key, vetoed=True)
+        for _ in range(BOARD_STAFF_RAMP_DEMOTE_WINDOW_ACTIONS):
+            board_holds.record_ramp(self.table, settings, key, vetoed=False, edited=True)
+        self.assertTrue(board_holds.ramp_state(self.table, key)["shouldDemote"])
+
+    def test_ask_approval_stays_off_the_ramp_and_a_do_approval_counts(self) -> None:
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"code_production": "do", "catalog_import": "ask"}}
+        settings = board_store.save_settings(self.table, settings)
+        owner = _ctx(self.table, settings, "cto")
+        owner.actor = "owner"
+        board_holds.note_clean_action(owner, "code_production", "code_production")
+        self.assertEqual(board_store.load_ramp(self.table, "code_production").get("recent"), ["action"])
+        board_holds.note_clean_action(owner, "catalog_import", "catalog_import")
+        self.assertFalse(board_store.load_ramp(self.table, "catalog_import").get("recent"))
+
+    def test_ask_becomes_an_approval_instead_of_a_hold(self) -> None:
+        os.environ["BOARD_STAFF_ENABLED"] = "true"
+        self.addCleanup(lambda: os.environ.pop("BOARD_STAFF_ENABLED", None))
+        settings = _enable_staff(self.table)
+        settings["phase2"] = {"decisionRights": {"spend": "ask"}}
+        settings["tools"]["spendCaps"] = {"metaAdsDailyUsd": 50, "metaAdsMonthlyUsd": 500}
+        settings = board_store.save_settings(self.table, settings)
+        ctx = _ctx(self.table, settings, "cmo")
+        with patch.object(board_tools, "_validate_world", return_value=""):
+            outcome = board_tools.execute_call(
+                ctx,
+                _op("meta_create_ad_set"),
+                {"name": "Saturday boost", "dailyBudgetUsd": 10, "reason": "Parents asked for Saturday."},
+            )
+        self.assertTrue(ctx.ask)
+        self.assertEqual(outcome.status, "pending_approval")
 
 
 class HoldRouteTests(ToolsTestCase):

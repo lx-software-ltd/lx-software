@@ -14,6 +14,7 @@ from typing import Any
 
 import board_async
 import board_budget
+import board_operators
 import board_personas
 import board_store
 import board_tools
@@ -292,10 +293,7 @@ def enabled(settings: dict[str, Any]) -> bool:
 
 
 def seat_default(seat_id: str) -> dict[str, Any] | None:
-    for seat in BOARD_STAFF_SEATS:
-        if seat.get("id") == seat_id:
-            return seat
-    return None
+    return next((seat for seat in BOARD_STAFF_SEATS if seat.get("id") == seat_id), None)
 
 
 def is_seat_id(value: Any) -> bool:
@@ -339,6 +337,7 @@ def seats(table: Any, settings: dict[str, Any] | None = None) -> list[dict[str, 
         display = name_raw if isinstance(name_raw, str) and name_raw.strip() else str(default.get("title") or "")
         seat = {
             "id": default["id"],
+            "operator": str(default.get("operator") or ""),
             "reportsTo": default["reportsTo"],
             "title": default["title"],
             "modelTier": tier,
@@ -370,7 +369,7 @@ def seats(table: Any, settings: dict[str, Any] | None = None) -> list[dict[str, 
 
 
 def seats_by_id(table: Any, settings: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
-    return {str(s["id"]): s for s in seats(table, settings)}
+    return board_operators.index(seats(table, settings))
 
 
 def _tier_budget(tier: str) -> float:
@@ -381,10 +380,9 @@ def _resolve_assignee(table: Any, settings: dict[str, Any], assignee: str) -> tu
     """Return (assignee, assigneeKind, managerId, tier)."""
     if board_personas.is_persona_id(assignee):
         return assignee, "persona", assignee, "desk"
-    if not is_seat_id(assignee):
+    if not is_seat_id(assignee) and not board_operators.is_operator(assignee):
         raise StaffError(f"Unknown assignee '{assignee}'")
-    roster = seats_by_id(table, settings)
-    seat = roster.get(assignee)
+    seat = board_operators.lookup(seats(table, settings), assignee)
     if not seat or not seat.get("isActive"):
         raise StaffError(f"Seat '{assignee}' is not active")
     return assignee, "seat", str(seat["reportsTo"]), str(seat.get("modelTier") or "desk")
@@ -643,11 +641,11 @@ def run_step(payload: dict[str, Any]) -> None:
     if float((task.get("usage") or {}).get("cost") or 0.0) >= float(task.get("budgetUsd") or 0):
         _finish_incomplete(table, task, "Task budget exhausted")
         return
-    roster = seats_by_id(table, settings)
+    seat_rows = seats(table, settings)
     persona_overrides = board_store.load_member_overrides(table)
     charter = board_store.load_charter(table)
     if task.get("assigneeKind") == "seat":
-        seat = roster.get(str(task.get("assignee")))
+        seat = board_operators.lookup(seat_rows, str(task.get("assignee") or ""))
         manager = (
             board_personas.effective_profile(
                 board_personas.persona_default(str(seat["reportsTo"])) or {},
@@ -675,7 +673,7 @@ def run_step(payload: dict[str, Any]) -> None:
     user = board_personas.render_task_frame(
         task,
         scratch,
-        help_available=help_available_line(table, settings, task, roster=list(roster.values())),
+        help_available=help_available_line(table, settings, task, roster=seat_rows),
         tool_calls=board_store.list_tool_calls_for_task(table, task_id),
     )
     ref = task.get("eventRef") or {}

@@ -135,8 +135,8 @@ def save(table: Any, raw: Any, *, actor: str = "owner", bump: bool = True) -> di
 def _in_strategy_meeting(ctx: ToolContext) -> None:
     """The chair may rewrite strategy only inside a meeting stored as a strategy review.
 
-    The model cannot satisfy this by passing an argument. D3 sets ``purpose``
-    on that meeting. Until then the founder writes strategy from the console.
+    The model cannot satisfy this by passing an argument. The Monday morning
+    slot stores ``purpose`` on the meeting. The founder can still write it from the console.
     """
     meeting = board_store.get_meeting(ctx.table, ctx.meeting_id) if ctx.meeting_id else None
     purpose = str(meeting.get("purpose") or "") if isinstance(meeting, dict) else ""

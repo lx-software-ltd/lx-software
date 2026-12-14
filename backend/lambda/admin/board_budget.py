@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import time
@@ -18,10 +19,14 @@ from http_common import _log_event
 from openrouter_message import OpenRouterError, strip_code_fences
 
 _now = time.monotonic
+force_think: contextvars.ContextVar[bool] = contextvars.ContextVar("board_force_think", default=False)
 
 DEFAULT_CHAT_MODEL = "openai/gpt-4.1-mini"
 DEFAULT_STANDUP_MODEL = "openai/gpt-4.1-mini"
 DEFAULT_DEEP_DIVE_MODEL = "anthropic/claude-sonnet-4"
+DEFAULT_STRATEGY_MODEL = DEFAULT_DEEP_DIVE_MODEL
+DEFAULT_MEMO_MODEL = DEFAULT_DEEP_DIVE_MODEL
+MODEL_KINDS = ("chat", "standup", "deepDive", "strategy", "memo")
 
 
 class BudgetExceeded(RuntimeError):
@@ -36,6 +41,8 @@ def model_for(kind: str, settings: dict[str, Any]) -> str:
         "chat": "BOARD_CHAT_MODEL",
         "standup": "BOARD_MEETING_MODEL",
         "deepDive": "BOARD_DEEP_DIVE_MODEL",
+        "strategy": "BOARD_STRATEGY_MODEL",
+        "memo": "BOARD_MEMO_MODEL",
     }.get(kind, "BOARD_CHAT_MODEL")
     from_env = (os.environ.get(env_name) or "").strip()
     if from_env:
@@ -44,7 +51,13 @@ def model_for(kind: str, settings: dict[str, Any]) -> str:
         "chat": DEFAULT_CHAT_MODEL,
         "standup": DEFAULT_STANDUP_MODEL,
         "deepDive": DEFAULT_DEEP_DIVE_MODEL,
+        "strategy": DEFAULT_STRATEGY_MODEL,
+        "memo": DEFAULT_MEMO_MODEL,
     }.get(kind, DEFAULT_CHAT_MODEL)
+
+
+def public_models(settings: dict[str, Any]) -> dict[str, str]:
+    return {kind: model_for(kind, settings) for kind in MODEL_KINDS}
 
 
 def fallback_models_for(model: str, settings: dict[str, Any] | None = None) -> list[str]:
@@ -103,8 +116,10 @@ _LOW_EFFORT = {"effort": "low", "exclude": True}
 CUT_OFF_RETRY_TOKENS = 6000
 
 
-def phase_thinks(mode: str, phase: str) -> bool:
-    """The chair's challenge, and the minutes of a deep dive. Nothing else."""
+def phase_thinks(mode: str, phase: str, purpose: str = "") -> bool:
+    """Challenge, deep-dive minutes, and the strategy chair phases."""
+    if purpose == "strategy" and phase in ("agenda", "positions", "challenge", "synthesis"):
+        return True
     if phase == "challenge":
         return True
     return phase == "synthesis" and str(mode or "") == "deepDive"
@@ -116,9 +131,9 @@ def completion_limit(think: bool, answer_tokens: int) -> int:
     return int(answer_tokens) + extra
 
 
-def phase_budget(mode: str, phase: str, answer_tokens: int) -> dict[str, Any]:
+def phase_budget(mode: str, phase: str, answer_tokens: int, purpose: str = "") -> dict[str, Any]:
     """`max_tokens` and `think` for one meeting phase. The log tag is not involved."""
-    think = phase_thinks(mode, phase)
+    think = phase_thinks(mode, phase, purpose)
     return {"max_tokens": completion_limit(think, answer_tokens), "think": think}
 
 
@@ -242,7 +257,8 @@ def board_completion(
     policy = linkedin_reasoning.policy_for(model)
     # A mandatory model already thinks at its lowest effort. Adding the headroom
     # again would stack it on the caller's allowance.
-    optional = bool(think) and not policy.mandatory
+    think = bool(think) or force_think.get()
+    optional = think and not policy.mandatory
     if think:
         reasoning = dict(_LOW_EFFORT if optional else policy.reasoning)
         tokens = max_tokens

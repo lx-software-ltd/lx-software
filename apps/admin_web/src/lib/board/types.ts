@@ -77,13 +77,30 @@ export type BoardToolsConfig = {
   readonly spendCaps: BoardSpendCaps;
 };
 
+export type BoardModelSettings = {
+  readonly chat: string;
+  readonly standup: string;
+  readonly deepDive: string;
+  readonly strategy?: string;
+  readonly memo?: string;
+};
+
+export type BoardPhase2Settings = {
+  readonly minutesPerWeek: number;
+  readonly headlineFromTemplate: boolean;
+  readonly pausedDuties: readonly string[];
+  readonly memoMail?: boolean;
+  readonly memoModel?: boolean;
+  readonly decisionRights?: Readonly<Record<string, "do" | "hold" | "ask">>;
+};
+
 export type BoardSettings = {
   readonly schedule: { readonly morningEnabled: boolean; readonly eveningEnabled: boolean };
   readonly defaultMode: BoardMeetingMode;
   readonly defaultChair: string;
   readonly shareFinanceSummary: boolean;
   readonly shareRepoSnapshot: boolean;
-  readonly models: { readonly chat: string; readonly standup: string; readonly deepDive: string };
+  readonly models: BoardModelSettings;
   readonly dailyBudgetUsd: number;
   readonly tools: BoardToolsConfig;
   readonly staff?: {
@@ -104,7 +121,7 @@ export type BoardSettings = {
   };
   readonly dmarc?: BoardDmarcSettings;
   readonly boundaries?: BoardBoundaries;
-  readonly phase2?: { readonly minutesPerWeek: number; readonly headlineFromTemplate: boolean; readonly pausedDuties: readonly string[]; readonly memoMail?: boolean };
+  readonly phase2?: BoardPhase2Settings;
   readonly updatedAt?: string | null;
   readonly version?: number;
 };
@@ -214,6 +231,7 @@ export const DEFAULT_BOARD_BOUNDARIES: BoardBoundaries = {
     spend: 24,
     code_staging: 12,
     code_production: 0,
+    code_close: 24,
     catalog_import: 2,
   },
   holdOverrides: {},
@@ -221,6 +239,7 @@ export const DEFAULT_BOARD_BOUNDARIES: BoardBoundaries = {
 
 export type BoardSeat = {
   readonly id: string;
+  readonly operator?: string;
   readonly reportsTo: string;
   readonly title: string;
   readonly modelTier: BoardStaffModelTier;
@@ -883,7 +902,7 @@ export type BoardOverview = {
   readonly runningMeeting: BoardMeetingSummary | null;
   readonly latestMeeting: BoardMeetingSummary | null;
   readonly usageToday: BoardUsageToday;
-  readonly models: { readonly chat: string; readonly standup: string; readonly deepDive: string };
+  readonly models: BoardModelSettings;
   readonly repoSnapshot: BoardRepoSnapshotMeta | null;
   readonly repoSnapshotEnabled: boolean;
   readonly repoWriteEnabled: boolean;

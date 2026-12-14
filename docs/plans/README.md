@@ -71,6 +71,10 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-11-board-scoreboard.md`](2026-12-11-board-scoreboard.md) | Phase 3 D1: target, actual and pace from the numbers the board can already read. Search rows say they need the Search Console tool |
 | [`2026-12-11-board-voice.md`](2026-12-11-board-voice.md) | Phase 3 D7: prompts use the verdict rules. A memo over 250 words fails a test |
 | [`2026-12-11-board-drive-now.md`](2026-12-11-board-drive-now.md) | Strategy memory, bet reads, a stored memo with digest mail still default, and Today |
+| [`2026-12-14-board-phase-3-rest.md`](2026-12-14-board-phase-3-rest.md) | Monday strategy review, optional memo model, ten-approval ramp, directory personas, six operators |
+| [`2026-12-14-board-phase-3-review-fixes.md`](2026-12-14-board-phase-3-review-fixes.md) | Strategy thinking, memo off the HTTP path, decision rights, operators |
+| [`2026-12-14-board-phase-3-follow-up.md`](2026-12-14-board-phase-3-follow-up.md) | Decision rights that take effect, listing sweep, strategy headroom, operator tasks |
+| [`2026-12-14-board-phase-3-review-round.md`](2026-12-14-board-phase-3-review-round.md) | Staging Do, code-production streak, listing approvals, unchanged edits |
 | [`2026-12-11-board-memo-mail-kit.md`](2026-12-11-board-memo-mail-kit.md) | Memo mail goes through `board_review_mail`, so `board_memo.py` stays off the mail-kit import list |
 | [`2026-12-11-board-search-console.md`](2026-12-11-board-search-console.md) | Phase 3 D5: read-only Search Console clicks and sitemap URLs on the web tool |
 | [`2026-12-12-mail-preview-export.md`](2026-12-12-mail-preview-export.md) | Phase 2 of customer mail preview: export staging MIME and a manifest from the kit |
