@@ -45,8 +45,8 @@ at `apps/admin_web/`. "Engine directory" below means the former.
 - **Goal**: One file that later packages cite, so that no package guesses.
 - **Files**: `docs/decisions.md`.
 - **Steps**:
-  1. Copy decisions D1 to D10 and the open questions from the programme
-     document.
+  1. Copy decisions D1 to D10, the answers already recorded in section 4
+     of the programme document, and the open questions.
   2. Write the owner's answer beside each, with the date. Where there is
      no answer, write the default and mark it "default, not confirmed".
   3. Add the working figures: target board count, product domain, region.
@@ -65,8 +65,10 @@ at `apps/admin_web/`. "Engine directory" below means the former.
   `docs/plans/_template.md`, `docs/plans/README.md`, `README.md`,
   `LICENSE`, `.gitignore`.
 - **Steps**:
-  1. **Owner**: set the repository's visibility and licence (D2). Turn on
+  1. **Owner**: make the repository private and replace the Apache-2.0
+     licence file with a proprietary notice (D2, answered). Turn on
      branch protection for `main`, required checks, and secret scanning.
+     No other step of this package runs before the repository is private.
   2. Carry the rules, skills, hooks, pull-request template and pre-commit
      configuration from `lx-software`. Trim what names LinkedIn, finance
      or the public site there.
@@ -95,7 +97,9 @@ at `apps/admin_web/`. "Engine directory" below means the former.
   `.github/workflows/deploy-prod.yml`, `docs/deployment/accounts.md`.
 - **Steps**:
   1. **Owner**: create the account in the AWS organisation. Secure the
-     root user. Set a billing alarm. Choose the region (D4).
+     root user. Set a billing alarm. The region is a US region (D4):
+     `us-east-1` unless the checklist in section 9 of the architecture
+     document fails there.
   2. **Owner**: run `cdk bootstrap` once, or approve the role that does.
   3. CDK app with one foundation stack per environment: two KMS keys
      (data, and credentials), a log-retention default, a budget alarm, a
@@ -820,7 +824,9 @@ T10. T14 grows with every package and is the phase gate.
   1. `inventory`, `copy`, `verify` and `reverse` commands, as section 10
      of the extraction document.
   2. Read access to the source account through a role the **Owner**
-     creates for the purpose, read-only, removed after C5.
+     creates for the purpose, read-only, removed after C5. The source is
+     in `ap-southeast-1` and the destination in the US region, so the tool
+     takes a region for each side.
   3. The runbook is section 10.4, with a named undo for each step.
 - **Tests**: Against fixture tables: counts match, the known rewrites are
   applied and nothing else changes, a second run copies nothing, `reverse`
@@ -833,15 +839,18 @@ T10. T14 grows with every package and is the phase gate.
 - **Repository**: `ai-cxo`. **Zone**: yellow. **Depends on**: C1, T14.
 - **Goal**: The cutover has been done once where it does not matter.
 - **Steps**:
-  1. **Owner**: approve a read of production data into staging, or
+  1. **Owner**: confirm that tenant zero's data may be stored in the
+     United States. If not, stop: tenant zero needs a cell in
+     `ap-southeast-1` first (H4).
+  2. **Owner**: approve a read of production data into staging, or
      provide an export. Staging then holds real data and is treated as
      production for access.
-  2. Run inventory, copy and verify.
-  3. Run the engine on the copy with every outbound action off: global
+  3. Run inventory, copy and verify.
+  4. Run the engine on the copy with every outbound action off: global
      mode read-only, mail to the staging recipient only, no Meta token.
-  4. Walk the console. Compare with production as section 10.3.
-  5. Rehearse the reverse copy.
-  6. Delete the staging copy.
+  5. Walk the console. Compare with production as section 10.3.
+  6. Rehearse the reverse copy.
+  7. Delete the staging copy.
 - **Done when**: One rehearsal has no finding. Each finding from earlier
   rehearsals is fixed and listed.
 - **Rollback**: Delete the copy.
@@ -856,7 +865,8 @@ T10. T14 grows with every package and is the phase gate.
      operator tool. No value passes through chat or a pull request.
   2. Where a credential is tied to the old account (the AWS tools, the
      database client), create its equivalent for the new account: a
-     cross-account read role, a database grant.
+     cross-account read role, a database grant. Both stay in
+     `ap-southeast-1`, so each client is given that region explicitly.
   3. Verify each connector with its read-only check.
 - **Done when**: Every connector tenant zero uses today reports healthy
   in production `ai-cxo`, with the board still off.

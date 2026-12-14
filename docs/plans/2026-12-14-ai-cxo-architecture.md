@@ -460,11 +460,28 @@ function, not a rewrite.
 
 The region must support, at the time of deployment: SES email receiving,
 EventBridge, SQS fair queues or FIFO, Cognito managed sign-in, and the
-arm64 Lambda runtime. `ap-southeast-1` is where the board runs now and
-supports what it uses today. The first market decides: a region near the
-customers for the console, bearing in mind that model calls dominate the
-time a user waits and those leave the region anyway. A second region is a
-second cell (H4).
+arm64 Lambda runtime. F3 checks that list before the first deploy.
+
+The owner's answer to D4 is a US region, because the first customers are
+expected to be global or mainly in the United States. The working choice is
+`us-east-1`. Model calls dominate the time a user waits and those leave the
+region anyway, so the choice matters most for the console's reads.
+
+What that means for tenant zero, which runs in `ap-southeast-1` today:
+
+- The cutover copies its table rows and objects across regions and across
+  accounts. The copy tool (C1) names both regions.
+- Its console requests travel from Asia to the United States. Expect a
+  few hundred milliseconds more per request. Chat and meetings are jobs
+  with polling and are not affected in the same way.
+- Its extension pack still reads the company's product database in
+  `ap-southeast-1`. The database client takes a region and a role, so that
+  is a cross-region, cross-account call (C3).
+- Its data, including mail from its own customers, would be stored in the
+  United States. The owner confirms that this is acceptable before C2. If
+  it is not, tenant zero gets a cell of its own in `ap-southeast-1`.
+
+A second region is a second cell (H4).
 
 ## 10. Mail
 

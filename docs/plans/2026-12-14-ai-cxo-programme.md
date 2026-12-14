@@ -1,6 +1,6 @@
 # Plan: AI CxO, the Executive Board as a product
 
-**Status**: Draft. Planning only. No product code is written and nothing is approved.
+**Status**: Draft. Planning only. No product code is written. The owner answered six of the ten decisions on 14 December 2026; section 4 records them. Those answers settle the plan's shape. They are not approval to write any red path.
 **Zone**: This document set is green. It changes docs only. The programme it describes is not one zone: each work package states its repository and its zone. Packages that edit red paths in `lx-software` need the owner's explicit yes in chat before any write. Nothing here is that yes.
 
 The Executive Board runs today for one company, inside the `lx-software`
@@ -158,6 +158,25 @@ changes the packages named.
 | D8 | Billing currency | USD | One currency keeps one price list | B1, B5 |
 | D9 | What happens to a board that stops paying | Read-only after the retry period, suspended 30 days later, deleted 90 days after that, with a warning before each step | A customer can come back. Data is not kept for ever | B10 |
 | D10 | Whether tenant zero pays | No. A comp plan through an operator override | It is the owner's own company | B16 |
+
+### Answers so far
+
+Given by the owner on 14 December 2026. Each matched the default, so no
+package changes shape. D4 was open and is now fixed.
+
+| Id | Answer | What it fixes |
+| --- | --- | --- |
+| D1 | A new product site in `ai-cxo` on its own domain, linked from `lx-software.com` | S1 to S7 are built in `apps/site`. S8 is the only site change in `lx-software` |
+| D2 | `ai-cxo` is private and proprietary | F2 starts by making the repository private and replacing the Apache-2.0 licence file. Nothing from this programme is pushed there before that |
+| D3 | Stripe Billing with Checkout, the customer portal and Stripe Tax | B5 to B15 as written. The owner is the seller of record and holds the tax registrations |
+| D4 | First customers are global or mainly in the United States. A US region | F3 deploys to `us-east-1` as the working choice, after the checklist in section 9 of the architecture document. Tenant zero's data moves from Singapore to that region at the cutover |
+| D6, trial only | 14 days, a card required, small fixed credits | B11 and H9 as written. Prices and credit allowances stay placeholders until F7 |
+| D7 | Fixes only on the board in `lx-software`, from the extraction tag until the cutover | The freeze starts when L1 tags `board-extract-base` and ends when C4 is done. A feature wanted in that window is built in `ai-cxo` after the cutover |
+
+Still on defaults, not confirmed: D5 (name and domain), D6 (prices and
+credit allowances), D8 (currency), D9 (the non-payment timetable) and D10
+(tenant zero on a comp plan). D5 blocks F4. The others block nothing before
+phase 4.
 
 Decisions that need a professional, not an agent: the tax registrations and
 product tax code for Stripe Tax, and the terms of service, privacy policy and
@@ -343,6 +362,7 @@ package is in `lx-software`.
 | A customer's mail harms the sending reputation | Every board's mail stops | Outbound to third parties only on higher plans, with caps, per-board suppression and a custom domain (K4, H9) |
 | Third-party approvals take long | Meta and Google reviews are outside the owner's control | Those connectors are after launch (K3, K5). Launch does not depend on them |
 | The cutover loses tenant zero data | It is the owner's running business | Rehearsal on a copy (C2). Freeze, copy, verify, switch, with the old stack kept read-only for a set period (C4) |
+| Tenant zero's data changes country | The cutover moves it from Singapore to a US region, including mail from its own customers | The owner confirms, before C2, that the company's privacy notice allows it. If it does not, tenant zero gets a cell of its own in Singapore (H4 brought forward) |
 | Red-zone work stalls on approvals | Most of phases 0 to 2 touches infrastructure | The owner approves a phase and the red paths it names, once. See section 8 |
 | The plan is public | Both repositories are public | Prices here are placeholders. Final prices live in the plan contract in the private repository |
 | Sign-up abuse | A free trial with model credits is worth stealing | A card at trial start, small trial credits, rate limits (B11, H9) |
