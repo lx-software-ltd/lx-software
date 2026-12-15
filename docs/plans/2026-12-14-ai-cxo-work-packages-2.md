@@ -289,9 +289,11 @@ B16. B1, B4 and B5 can start as soon as T7 and T8 are merged.
 - **Repository**: `ai-cxo`. **Zone**: yellow. **Depends on**: B7, T13.
 - **Goal**: Every lifecycle moment has a clear message.
 - **Files**: `mail_kit/` messages and previews, `saas_mail.py` (new).
-- **Steps**: The table of section 7 of the product-surfaces document.
-  Each message: subject, text part, HTML part, a preview fixture, and a
-  send-once key.
+- **Steps**: The table of section 7 of the product-surfaces document,
+  rendered by the carried kit with a Run CxO brand. Each message:
+  subject, text part, HTML part, a preview fixture, and a send-once
+  key. CI uses `lx-software-ltd/actions/mail-preview`. Do not introduce
+  a second mail renderer.
 - **Tests**: The kit's preview tests. A send-once test per message.
 - **Done when**: The preview gallery shows every message.
 - **Rollback**: Revert.

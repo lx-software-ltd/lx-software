@@ -58,6 +58,12 @@ The board can become a product, and most of the hard part is already done.
   every index key and every background payload already carries the board key.
   The key comes from one function, `board_pk`, and one constant, `BOARD_KEY`.
   Making that a per-request value is a contained change.
+- **CI and mail are reused, not rebuilt.** `ai-cxo` calls
+  `lx-software-ltd/actions` at the pin `lx-software` uses, and it sends
+  through the existing SES account and `mail_kit`. F2, F3, F4 and B13
+  name the composites and the kit. Nothing from `actions` is copied into
+  `ai-cxo`. Product mail uses `runcxo.com` From addresses, not
+  `lx-software.com`.
 - **The stack is fit for purpose, with five changes.** Python on Lambda,
   DynamoDB, S3, API Gateway, Cognito, SES and OpenRouter all hold at
   thousands of boards. The five changes are: queues in place of the Lambda
@@ -151,8 +157,8 @@ changes the packages named.
 | D1 | Where the selling site lives | A product site of its own, in `ai-cxo`, on the product domain. `lx-software.com` links to it | The consulting site sells one person's time. A product needs pricing, sign-up and legal pages of its own, and its own release rhythm | S1 to S8 move into `apps/public_www` in `lx-software` |
 | D2 | `ai-cxo` visibility and licence | Private and proprietary until decided | The repository is public and Apache-2.0 today and nearly empty. Publishing the billing and tenancy code cannot be undone | F2. Note that the board engine is already public under Apache-2.0 in `lx-software` and stays in that history |
 | D3 | Payment processor | Stripe Billing with Checkout, the customer portal and Stripe Tax | Subscriptions, tax and a hosted portal with the least code. The owner stays the seller of record | B5 to B15. A merchant-of-record service takes over tax filing and changes the webhook set |
-| D4 | AWS account and region | A new account in the same AWS organisation. One region, chosen by the first market | Customer data must not share an account with the owner's own books. The cell design allows a second region later | F3, C1. Section 9 of the architecture document lists what the region must support |
-| D5 | Product name and domain | Owner supplies. The plan writes `<product-domain>` | Needed before SES, Cognito, Stripe branding and the site | F4, S1 |
+| D4 | AWS account and region | Same AWS account and CDK bootstrap as `lx-software`. Region from a GitHub variable. Every asset tagged `Organization = LX Software`, `Project = Run CXO` | One bill, one bootstrap, cost split by tag. Customer boards share an account with the owner's own books | F3, C1, H8. Section 9 of the architecture document lists what the region must support |
+| D5 | Product name and domain | Owner supplies. The plan writes `<product-domain>` | Needed before SES, Cognito, Stripe branding and the site | F4, S1. Answered: public name Run CxO, domain `runcxo.com`, registrar Cloudflare |
 | D6 | Prices, credits and trial | Three plans and a custom tier. Yearly is ten months' price. A 14-day trial with a card | Placeholders until F7 measures model cost per feature on tenant zero | B1, S2 |
 | D7 | Freeze on board features in `lx-software` | Fixes only, from the extraction tag until the cutover | Every upstream change must be ported by hand while two copies exist | L8. Without a freeze the sync cost rises with each merged change |
 | D8 | Billing currency | USD | One currency keeps one price list | B1, B5 |
@@ -161,22 +167,23 @@ changes the packages named.
 
 ### Answers so far
 
-Given by the owner on 14 December 2026. Each matched the default, so no
-package changes shape. D4 was open and is now fixed.
+Given by the owner on 14 and 15 December 2026. D1, D2, D3, D5, D6
+(trial) and D7 matched the defaults. D4 did not: same AWS account, not a
+new one.
 
 | Id | Answer | What it fixes |
 | --- | --- | --- |
 | D1 | A new product site in `ai-cxo` on its own domain, linked from `lx-software.com` | S1 to S7 are built in `apps/site`. S8 is the only site change in `lx-software` |
-| D2 | `ai-cxo` is private and proprietary | F2 starts by making the repository private and replacing the Apache-2.0 licence file. Nothing from this programme is pushed there before that |
+| D2 | `ai-cxo` is private and proprietary. Confirmed on 15 December 2026: the GitHub repository is private, with secret scanning on. The Apache-2.0 licence file is still there until F2 replaces it | F2 still replaces the licence file and turns on branch protection |
 | D3 | Stripe Billing with Checkout, the customer portal and Stripe Tax | B5 to B15 as written. The owner is the seller of record and holds the tax registrations |
-| D4 | First customers are global or mainly in the United States. A US region | F3 deploys to `us-east-1` as the working choice, after the checklist in section 9 of the architecture document. Tenant zero's data moves from Singapore to that region at the cutover |
+| D4 | Same AWS account and CDK bootstrap as `lx-software`. Region from a GitHub variable (`AWS_REGION`), working choice `us-east-1`. Every resource tagged `Organization = LX Software` and `Project = Run CXO`. Tenant zero may live in `us-east-1` in this account | F3 does not create an account or run `cdk bootstrap`. Stacks are named so they cannot collide with `lxsoftware-*`. A synth test fails if a tagged resource is missing either tag. The cutover copies tenant zero from Singapore to `us-east-1` in this account |
 | D6, trial only | 14 days, a card required, small fixed credits | B11 and H9 as written. Prices and credit allowances stay placeholders until F7 |
+| D5 | Public name Run CxO. Domain `runcxo.com`, bought on Cloudflare on 15 December 2026 | F4, S1, and every host in the product-surfaces document. Leave nameservers at Cloudflare until F4; do not point the zone at AWS yet |
 | D7 | Fixes only on the board in `lx-software`, from the extraction tag until the cutover | The freeze starts when L1 tags `board-extract-base` and ends when C4 is done. A feature wanted in that window is built in `ai-cxo` after the cutover |
 
-Still on defaults, not confirmed: D5 (name and domain), D6 (prices and
-credit allowances), D8 (currency), D9 (the non-payment timetable) and D10
-(tenant zero on a comp plan). D5 blocks F4. The others block nothing before
-phase 4.
+Still on defaults, not confirmed: D6 (prices and credit allowances), D8
+(currency), D9 (the non-payment timetable) and D10 (tenant zero on a
+comp plan). None of those block phase 0. F4 now has a domain.
 
 Decisions that need a professional, not an agent: the tax registrations and
 product tax code for Stripe Tax, and the terms of service, privacy policy and
@@ -191,7 +198,7 @@ parallel.
 
 | Phase | Name | Exit test | Packages |
 | --- | --- | --- | --- |
-| 0 | Foundations | The repository builds an empty stack in the new account from CI. A sandbox Stripe account exists. Model cost per feature is written down | F1 to F7 |
+| 0 | Foundations | The repository builds an empty stack in the existing account from CI. A sandbox Stripe account exists. Model cost per feature is written down | F1 to F7 |
 | 1 | Lift | The board runs in `ai-cxo` staging for one board, with every carried test green and the console working against it | L1 to L8 |
 | 2 | Tenancy | Two boards run side by side in staging. The isolation suite passes. No per-board AWS resource exists | T1 to T18 |
 | 3 | Cutover | Tenant zero runs in production on `ai-cxo`. The board is removed from `lx-software` | C1 to C6 |
@@ -230,9 +237,9 @@ package is in `lx-software`.
 | Id | Package | Repository | Zone |
 | --- | --- | --- | --- |
 | F1 | Record the owner's decisions | `ai-cxo` | green |
-| F2 | Repository bootstrap: layout, rules, zones, hooks, CI | `ai-cxo` | red |
-| F3 | AWS account, CDK bootstrap, deploy roles | `ai-cxo` | red |
-| F4 | Domain, DNS, certificates, SES identities and production access | `ai-cxo` | red |
+| F2 | Repository bootstrap: layout, rules, zones, hooks, CI from `lx-software-ltd/actions` | `ai-cxo` | red |
+| F3 | Deploy roles in the existing account, tagged stacks | `ai-cxo` | red |
+| F4 | Domain, DNS, certificates, SES identities | `ai-cxo` | red |
 | F5 | Stripe sandbox and the integration plan | `ai-cxo` | green |
 | F6 | Waitlist page | `ai-cxo` | green, red for its stack |
 | F7 | Measure model cost per feature on tenant zero | `lx-software` | green |
@@ -359,12 +366,13 @@ package is in `lx-software`.
 | One board reads another's data | It ends the product | Keys fail closed without a tenant (T1). Caches are keyed by board (T3). A two-board interleaving suite runs in CI (T14). A security review precedes launch (H7) |
 | Two copies of the engine drift | Fixes land in one and not the other | Paths stay identical during the window. A sync tool ports each upstream commit (L8). A freeze on features (D7). The window ends at C6 |
 | Model spend exceeds plan price | Each board costs real money every day | Credits with a hard stop (B9). A provider-side limit per board key. Prices set after F7 |
-| A customer's mail harms the sending reputation | Every board's mail stops | Outbound to third parties only on higher plans, with caps, per-board suppression and a custom domain (K4, H9) |
+| A customer's mail harms the sending reputation | Every board's mail stops, and in this account so does LX Software's | Outbound to third parties only on higher plans, with caps, per-board suppression and a custom domain (K4, H9) |
+| Customer boards share the owner's AWS account | A quota, an IAM mistake or an SES complaint hits LX Software too | Stack names `runcxo-*` cannot collide with `lxsoftware-*`. Deploy roles may only mutate `runcxo-*`. Tags split the bill. A dedicated account remains a later cell move (H4) |
 | Third-party approvals take long | Meta and Google reviews are outside the owner's control | Those connectors are after launch (K3, K5). Launch does not depend on them |
 | The cutover loses tenant zero data | It is the owner's running business | Rehearsal on a copy (C2). Freeze, copy, verify, switch, with the old stack kept read-only for a set period (C4) |
-| Tenant zero's data changes country | The cutover moves it from Singapore to a US region, including mail from its own customers | The owner confirms, before C2, that the company's privacy notice allows it. If it does not, tenant zero gets a cell of its own in Singapore (H4 brought forward) |
+| Tenant zero's data changes country | The cutover moves it from Singapore to `us-east-1` in this account, including mail from its own customers | Confirmed 15 December 2026: that is allowed. C2 still rehearses the copy. The Singapore-cell fallback is unused |
 | Red-zone work stalls on approvals | Most of phases 0 to 2 touches infrastructure | The owner approves a phase and the red paths it names, once. See section 8 |
-| The plan is public | Both repositories are public | Prices here are placeholders. Final prices live in the plan contract in the private repository |
+| The plan is public | `lx-software` is public. `ai-cxo` is private | Prices here are placeholders. Final prices live in the plan contract in `ai-cxo` |
 | Sign-up abuse | A free trial with model credits is worth stealing | A card at trial start, small trial credits, rate limits (B11, H9) |
 | A single model gateway | An OpenRouter outage stops every board | Fallback models already exist. The client is one module. Section 8 of the architecture document names the trigger for a second path |
 

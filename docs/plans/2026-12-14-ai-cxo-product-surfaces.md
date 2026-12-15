@@ -7,7 +7,7 @@ Everything a person sees: the public site that sells the product, sign-up,
 onboarding, the console, the billing screens, the operator's console, the
 mail the product sends, and the legal pages.
 
-`<product-domain>` stands for the domain the owner chooses (decision D5).
+`<product-domain>` is `runcxo.com` (decision D5, answered 15 December 2026). The public name is Run CxO. Hosts are `www.runcxo.com`, `app.runcxo.com`, `demo.runcxo.com`, `api.runcxo.com`, `ops.runcxo.com`, `boards.runcxo.com`, and `status.runcxo.com`.
 
 ## 1. The journey
 

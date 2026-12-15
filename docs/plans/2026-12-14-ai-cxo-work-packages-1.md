@@ -65,21 +65,34 @@ at `apps/admin_web/`. "Engine directory" below means the former.
   `docs/plans/_template.md`, `docs/plans/README.md`, `README.md`,
   `LICENSE`, `.gitignore`.
 - **Steps**:
-  1. **Owner**: make the repository private and replace the Apache-2.0
-     licence file with a proprietary notice (D2, answered). Turn on
-     branch protection for `main`, required checks, and secret scanning.
-     No other step of this package runs before the repository is private.
+  1. **Owner**: the repository is already private, with secret scanning
+     on (D2). Replace the Apache-2.0 licence file with a proprietary
+     notice. Turn on branch protection for `main` and required checks.
   2. Carry the rules, skills, hooks, pull-request template and pre-commit
      configuration from `lx-software`. Trim what names LinkedIn, finance
-     or the public site there.
+     or the public site there. Pin `lx-software-ltd/actions` at the same
+     commit `lx-software` uses (`9d9c8edff267f7386e01f311b9f6fb4fa987a708`
+     at the time of writing). Pre-commit hooks from that repository:
+     `check-pii`, `validate-agent-rules`, `check-file-length`,
+     `check-test-focus`. Do not copy those hook implementations into
+     `ai-cxo`.
   3. Write `zones.md` from section 12 of the architecture document. State
      that every path is red until the owner accepts the map.
   4. Write `AGENTS.md`: bootstrap, zones, services, evidence, hooks. Same
      shape as the one in `lx-software`.
   5. Copy this plan set into `docs/plans/`. From here on the copy in
      `ai-cxo` is the working copy. The copy in `lx-software` is history.
-  6. CI: one workflow with jobs for Python tests, each app, and CDK. Jobs
-     pass on an empty tree and pick up code as it lands.
+  6. CI: workflows call composites from `lx-software-ltd/actions` at that
+     pin. Do not rewrite them. Use at least: `setup-node`, `setup-python`,
+     `aws-oidc`, `cdk-bootstrap-check`, `cdk-diff`, `cdk-deploy`,
+     `s3-cloudfront-deploy`, `cfn-stack-outputs`, `require-jobs`,
+     `workflow-conformance`, `gitleaks`, `ruff` via the carried local
+     hook, `semgrep`, `bandit`, `pip-audit`, `npm-audit`,
+     `dependency-submission`, `sync-labels`, `verify-rulesets`,
+     `playwright-install`, `mail-preview`. Skip Flutter, iOS, Android and
+     App Store actions. Dependabot watches `lx-software-ltd/actions/*` as
+     in `lx-software`. Jobs pass on an empty tree and pick up code as it
+     lands.
 - **Tests**: The hooks deny the same commands as in `lx-software`: force
   push, push to `main`, hard reset, `cdk deploy`, `cdk destroy`, AWS
   deletes. `validate-agent-rules` passes.
@@ -87,33 +100,49 @@ at `apps/admin_web/`. "Engine directory" below means the former.
   document.
 - **Rollback**: Revert the commit.
 
-### F3. AWS account, CDK bootstrap, deploy roles
+### F3. Deploy roles in the existing account, tagged stacks
 
 - **Repository**: `ai-cxo`. **Zone**: red. **Depends on**: F2.
-- **Goal**: CI can deploy an empty stack to staging in a new account.
+- **Goal**: CI can deploy an empty stack to staging in the existing
+  `lx-software` AWS account, using the existing CDK bootstrap.
 - **Files**: `backend/infrastructure/` (`bin/`, `lib/foundation-stack.ts`,
   `cdk.json`, `package.json`, `package-lock.json`, `test/`),
   `.github/workflows/deploy-staging.yml`,
   `.github/workflows/deploy-prod.yml`, `docs/deployment/accounts.md`.
 - **Steps**:
-  1. **Owner**: create the account in the AWS organisation. Secure the
-     root user. Set a billing alarm. The region is a US region (D4):
-     `us-east-1` unless the checklist in section 9 of the architecture
-     document fails there.
-  2. **Owner**: run `cdk bootstrap` once, or approve the role that does.
-  3. CDK app with one foundation stack per environment: two KMS keys
-     (data, and credentials), a log-retention default, a budget alarm, a
-     trail, the GitHub OIDC provider, and one deploy role per environment
-     limited to stacks named `aicxo-<env>-*`.
+  1. **Owner**: set the GitHub variable `AWS_REGION` (working choice
+     `us-east-1`) on `ai-cxo`, and confirm `AWS_ACCOUNT_ID` and the
+     bootstrap qualifier match `lx-software`. Do not create an account.
+     Do not run `cdk bootstrap`. Confirm both tag keys are cost-allocation
+     tags in Billing: `Organization` and `Project`.
+  2. CDK app with one foundation stack per environment. Stack names
+     `runcxo-<env>-*`. Reuse the existing GitHub OIDC provider and
+     bootstrap roles. If a new deploy role is needed, it may assume the
+     bootstrap roles and may only mutate stacks named `runcxo-*`.
+  3. Tag every stack from `bin/app.ts` the way `lx-software` does:
+     `cdk.Tags.of(app)` for `Organization = LX Software`,
+     `Project = Run CXO`, `Repository = ai-cxo`, `ManagedBy = CDK`, and
+     `Environment`; then `tagStack` for `Component` and `Stack`. The two
+     required tags are `Organization` and `Project`. Values are exact,
+     including the space in `LX Software` and `CXO` in capitals.
   4. Deploy workflows: staging on merge to `main`; production by hand,
-     behind a GitHub environment that needs the owner's approval.
+     behind a GitHub environment that needs the owner's approval. Region
+     from `vars.AWS_REGION`. Each job uses `aws-oidc`,
+     `cdk-bootstrap-check` and `cdk-deploy` from `lx-software-ltd/actions`.
+     Site and console deploys use `s3-cloudfront-deploy`.
   5. Jest guards carried from `lx-software`: no wildcard actions on
      wildcard resources, every table has point-in-time recovery and
-     deletion protection, every secret parameter uses `noEcho`.
+     deletion protection, every secret parameter uses `noEcho`. Plus: a
+     synth test fails if any resource that accepts tags is missing
+     `Organization = LX Software` or `Project = Run CXO`. Untaggable
+     types are allow-listed with a reason.
 - **Tests**: `npm test` in `backend/infrastructure`. `cdk synth` in CI.
+  The tag test on the foundation stack.
 - **Done when**: The staging workflow deploys the foundation stack from
-  CI, and a second run reports no changes.
-- **Rollback**: Destroy the stack by hand (**Owner**). It holds no data.
+  CI, Cost Explorer can filter `Project = Run CXO`, and a second run
+  reports no changes.
+- **Rollback**: Destroy the `runcxo-*` stacks by hand (**Owner**). Do
+  not touch `lxsoftware-*` stacks.
 
 ### F4. Domain, DNS, certificates and SES
 
@@ -122,22 +151,25 @@ at `apps/admin_web/`. "Engine directory" below means the former.
 - **Files**: `backend/infrastructure/lib/edge-stack.ts`,
   `lib/mail-stack.ts`, `docs/deployment/mail.md`.
 - **Steps**:
-  1. **Owner**: register the domain (D5). Delegate it to a hosted zone in
-     the new account.
+  1. **Owner**: the domain is `runcxo.com`, already registered at
+     Cloudflare (D5). Keep Cloudflare as DNS until this package creates
+     the Route 53 hosted zone, then either delegate the nameservers or
+     CNAME the hosts. Do not change nameservers before the zone exists.
   2. Certificates for `www`, `app`, `demo`, `api`, `ops`.
-  3. SES: a domain identity with DKIM and a custom mail-from; a second
-     identity for `boards.<product-domain>` with an MX record for
-     receiving; a DMARC record that reports to `dmarc@`.
+  3. SES in this account, not a new mail stack. Add identities for
+     `runcxo.com` and `boards.runcxo.com` (DKIM, custom mail-from, MX,
+     DMARC to `dmarc@`). Reuse the existing production access, bounce and
+     complaint handling, and `mail_kit` send path from `lx-software`. Do
+     not send product mail through `lx-software.com` From addresses.
   4. Three configuration sets: product mail, board mail to members, board
      mail to third parties. Each sends bounce and complaint events to a
      queue.
-  5. **Owner**: submit the request for SES production access. The agent
-     drafts the text: what is sent, to whom, how bounces and complaints
-     are handled.
-- **Tests**: DKIM shows verified. A send from staging to the SES mailbox
-  simulator succeeds and its event reaches the queue.
-- **Done when**: The above, and the production-access request is filed.
-  The request's outcome is recorded when it arrives.
+  5. **Owner**: the account already has SES production access. Confirm
+     `runcxo.com` is allowed to send. File a new request only if AWS
+     asks for an identity review.
+- **Tests**: DKIM shows verified. A send from staging to a real mailbox
+  the owner controls succeeds and its event reaches the queue.
+- **Done when**: DKIM, DMARC and a real send all succeed.
 - **Rollback**: Remove the records. No data.
 
 ### F5. Stripe sandbox and the integration plan
@@ -301,7 +333,7 @@ at `apps/admin_web/`. "Engine directory" below means the former.
 ### L5. Single-board staging stack
 
 - **Repository**: `ai-cxo`. **Zone**: red. **Depends on**: L4, F3, F4.
-- **Goal**: The unchanged engine runs for one board in the new account.
+- **Goal**: The unchanged engine runs for one board in the existing account.
   This separates "the lift broke it" from "tenancy broke it".
 - **Files**: `backend/infrastructure/lib/board-table.ts`,
   `lib/assets-bucket.ts`, `lib/engine-function.ts`, `lib/api.ts`,
@@ -839,9 +871,8 @@ T10. T14 grows with every package and is the phase gate.
 - **Repository**: `ai-cxo`. **Zone**: yellow. **Depends on**: C1, T14.
 - **Goal**: The cutover has been done once where it does not matter.
 - **Steps**:
-  1. **Owner**: confirm that tenant zero's data may be stored in the
-     United States. If not, stop: tenant zero needs a cell in
-     `ap-southeast-1` first (H4).
+  1. Data location is already confirmed: tenant zero may live in
+     `us-east-1` in this account (15 December 2026).
   2. **Owner**: approve a read of production data into staging, or
      provide an export. Staging then holds real data and is treated as
      production for access.
@@ -858,15 +889,15 @@ T10. T14 grows with every package and is the phase gate.
 ### C3. Move tenant zero's credentials
 
 - **Repository**: `ai-cxo`. **Zone**: red. **Depends on**: T4, C2.
-- **Goal**: Tenant zero's connectors work from the new account.
+- **Goal**: Tenant zero's connectors work from `us-east-1` in the existing account.
 - **Steps**:
   1. **Owner**: for each of the secrets in section 5.5 of the extraction
      document, enter the value into the production vault through the
      operator tool. No value passes through chat or a pull request.
-  2. Where a credential is tied to the old account (the AWS tools, the
-     database client), create its equivalent for the new account: a
-     cross-account read role, a database grant. Both stay in
-     `ap-southeast-1`, so each client is given that region explicitly.
+  2. Where a credential is tied to `ap-southeast-1` (the AWS tools, the
+     database client), create its equivalent in `us-east-1` if the
+     original is region-bound. Cross-region reads of the product
+     database stay in `ap-southeast-1` and take that region explicitly.
   3. Verify each connector with its read-only check.
 - **Done when**: Every connector tenant zero uses today reports healthy
   in production `ai-cxo`, with the board still off.
