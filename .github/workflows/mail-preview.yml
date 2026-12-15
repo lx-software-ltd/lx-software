@@ -7,52 +7,13 @@ on:
         description: "Comma list of catalogue ids. Empty sends every customer message."
         required: false
         default: ""
-  pull_request:
-    paths:
-      # template:set
-      - backend/lambda/admin/mail_kit/**
-      - backend/lambda/admin/mail_addresses.py
-      - backend/lambda/admin/mail_previews.py
-      - backend/lambda/admin/newsletter_mail.py
-      - backend/lambda/admin/leads_mail.py
-      - backend/lambda/admin/outreach_mail.py
-      - backend/lambda/admin/billing_mail.py
-      - backend/lambda/admin/board_letter.py
-      - backend/lambda/admin/board_invoice_pdf.py
-      - backend/lambda/admin/mail_outbound.py
-      - backend/lambda/admin/contract_constants.py
-      - backend/lambda/admin/requirements.txt
-      - scripts/mail/**
-      - .github/workflows/mail-preview.yml
-      # template:end
-  push:
-    branches: ["main"]
-    paths:
-      # template:set
-      - backend/lambda/admin/mail_kit/**
-      - backend/lambda/admin/mail_addresses.py
-      - backend/lambda/admin/mail_previews.py
-      - backend/lambda/admin/newsletter_mail.py
-      - backend/lambda/admin/leads_mail.py
-      - backend/lambda/admin/outreach_mail.py
-      - backend/lambda/admin/billing_mail.py
-      - backend/lambda/admin/board_letter.py
-      - backend/lambda/admin/board_invoice_pdf.py
-      - backend/lambda/admin/mail_outbound.py
-      - backend/lambda/admin/contract_constants.py
-      - backend/lambda/admin/requirements.txt
-      - scripts/mail/**
-      - .github/workflows/mail-preview.yml
-      # template:end
-  schedule:
-    - cron: "30 1 * * 1"
 
 permissions:
   contents: read
 
 concurrency:
   group: mail-preview-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   render:
@@ -96,7 +57,7 @@ jobs:
 
   send:
     needs: render
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MAIL_PREVIEW_ROLE_NAME != ''
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.MAIL_PREVIEW_ROLE_NAME != ''
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: mail-preview
