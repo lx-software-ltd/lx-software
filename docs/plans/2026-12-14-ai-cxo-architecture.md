@@ -65,9 +65,9 @@ sized for the peak would sit idle.
 | API Gateway HTTP API | 239 routes of a 300 quota | Keep | Four greedy routes. Routing in the Lambda | A need for streamed replies. Then add a function URL with response streaming for chat only |
 | Cognito | Google only, allow-list | Keep | A new pool with self sign-up. Organisations and roles in DynamoDB | Enterprise demand for single sign-on at volume |
 | Secrets Manager | 11 secrets for one board | Keep for platform secrets only | Board credentials go to DynamoDB, encrypted with KMS | Not expected |
-| SES | One identity set, one rule set | Keep | Product domain, per-board inbound address, configuration sets, production access in the new account | A board's mail hurts shared reputation. Then isolate that board on its own identity |
+| SES | One identity set, one rule set | Keep | Product domain, per-board inbound address, configuration sets. The account already has production access | A board's mail hurts shared reputation. Then isolate that board on its own identity |
 | OpenRouter | One key, one budget | Keep | A key per board with a provider-side limit. Credits metered per board | An outage or a rate limit that affects all boards at once. Then add a direct provider path behind the same client |
-| CDK in TypeScript | One stack family | Keep | New app, new account | Not expected |
+| CDK in TypeScript | One stack family | Keep | New app in the same account, same bootstrap, region from `AWS_REGION` | Not expected |
 | React, Vite, Bootstrap | Admin console tab | Keep | New console app from the same components | Not expected |
 | CloudWatch logs and alarms | Tuned to one board | Keep | Board id on every log line. Metrics per queue and per plan | A need for per-board dashboards at scale. Then export to a store built for it |
 | No relational database | None | Keep none | Stripe is the source of truth for billing. The control table mirrors it | Reporting needs joins. Then export DynamoDB to S3 and query there |
@@ -451,35 +451,61 @@ function, not a rewrite.
 
 ## 9. Account, region and environments
 
-- A new AWS account for the product, in the owner's AWS organisation.
-  Reasons: customer data apart from the owner's own records, a clean bill
-  for cost of goods, quotas of its own, and a blast radius of its own.
+- The same AWS account and CDK bootstrap as `lx-software` (D4, answered
+  15 December 2026). Cost of goods is the `Project = Run CXO` tag, not a
+  separate bill. Customer boards share the account, the IAM boundary and
+  the SES reputation with the owner's own books. A dedicated account
+  remains the way to split those later, as a cell move (H4), not as a
+  prerequisite.
+- Region from the GitHub variable `AWS_REGION`, the same name
+  `lx-software` already uses. Working choice `us-east-1`. F3 checks the
+  region before the first deploy and does not hard-code it.
 - Environments: `staging` and `prod` as separate stacks with separate
-  tables, pools and Stripe accounts. Stripe sandboxes for staging.
-- Deploys from GitHub Actions through OIDC roles, as `lx-software` does.
+  tables, pools and Stripe accounts. Stripe sandboxes for staging. Stack
+  names are `runcxo-<env>-*`, never `lxsoftware-*`.
+- Deploys from GitHub Actions through the existing OIDC roles and
+  bootstrap qualifier. `ai-cxo` does not create a second GitHub OIDC
+  provider in the account.
+
+Tags, copied from `backend/infrastructure/bin/app.ts` in `lx-software`
+and applied with `cdk.Tags.of(app)` so every taggable resource gets them:
+
+| Key | Value |
+| --- | --- |
+| `Organization` | `LX Software` |
+| `Project` | `Run CXO` |
+| `Repository` | `ai-cxo` |
+| `Environment` | `staging` or `production` |
+| `ManagedBy` | `CDK` |
+| `Stack` | the stack name |
+| `Component` | a short label per stack |
+
+`Organization` and `Project` are the two the owner required. A Jest test
+walks the synthesised template and fails if any resource that accepts
+tags is missing either. Untaggable resource types are listed in the test
+with a reason. Activate both keys as cost-allocation tags in Billing.
 
 The region must support, at the time of deployment: SES email receiving,
 EventBridge, SQS fair queues or FIFO, Cognito managed sign-in, and the
-arm64 Lambda runtime. F3 checks that list before the first deploy.
+arm64 Lambda runtime.
 
-The owner's answer to D4 is a US region, because the first customers are
-expected to be global or mainly in the United States. The working choice is
-`us-east-1`. Model calls dominate the time a user waits and those leave the
-region anyway, so the choice matters most for the console's reads.
+Model calls dominate the time a user waits and those leave the region
+anyway, so the choice matters most for the console's reads.
 
 What that means for tenant zero, which runs in `ap-southeast-1` today:
 
-- The cutover copies its table rows and objects across regions and across
-  accounts. The copy tool (C1) names both regions.
+- The cutover copies its table rows and objects across regions in the
+  same account. The copy tool (C1) names both regions.
 - Its console requests travel from Asia to the United States. Expect a
   few hundred milliseconds more per request. Chat and meetings are jobs
   with polling and are not affected in the same way.
 - Its extension pack still reads the company's product database in
-  `ap-southeast-1`. The database client takes a region and a role, so that
-  is a cross-region, cross-account call (C3).
-- Its data, including mail from its own customers, would be stored in the
-  United States. The owner confirms that this is acceptable before C2. If
-  it is not, tenant zero gets a cell of its own in `ap-southeast-1`.
+  `ap-southeast-1`. The database client takes a region, so that is a
+  cross-region call in the same account (C3).
+- Its data, including mail from its own customers, would be stored in
+  the United States, in the same account as the owner's books. The owner
+  confirms that this is acceptable before C2. If it is not, tenant zero
+  gets a cell of its own in `ap-southeast-1`.
 
 A second region is a second cell (H4).
 
@@ -493,8 +519,9 @@ A second region is a second cell (H4).
 | Board mail from the customer's domain | The customer's address | Top plan | The customer adds DKIM records. An SES identity per board (K4) |
 | Inbound | `<slug>@boards.<product-domain>` | Middle plan and up | One receipt rule for the subdomain, to S3, to `MailInFn`, which looks up `INBOUND#<localPart>` |
 
-- A new account starts in the SES sandbox. Production access is requested in
-  F4, because approval takes time and blocks even product mail.
+- The account already has SES production access. F4 still verifies DKIM
+  and DMARC for `runcxo.com` and files nothing unless AWS asks for a new
+  identity review.
 - Configuration sets separate product mail, board-to-member mail and
   board-to-third-party mail, so that complaints are measured apart.
 - Bounces and complaints go to a queue. A complaint adds the address to the
