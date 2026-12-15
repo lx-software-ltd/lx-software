@@ -65,10 +65,9 @@ at `apps/admin_web/`. "Engine directory" below means the former.
   `docs/plans/_template.md`, `docs/plans/README.md`, `README.md`,
   `LICENSE`, `.gitignore`.
 - **Steps**:
-  1. **Owner**: make the repository private and replace the Apache-2.0
-     licence file with a proprietary notice (D2, answered). Turn on
-     branch protection for `main`, required checks, and secret scanning.
-     No other step of this package runs before the repository is private.
+  1. **Owner**: the repository is already private, with secret scanning
+     on (D2). Replace the Apache-2.0 licence file with a proprietary
+     notice. Turn on branch protection for `main` and required checks.
   2. Carry the rules, skills, hooks, pull-request template and pre-commit
      configuration from `lx-software`. Trim what names LinkedIn, finance
      or the public site there.
@@ -122,8 +121,10 @@ at `apps/admin_web/`. "Engine directory" below means the former.
 - **Files**: `backend/infrastructure/lib/edge-stack.ts`,
   `lib/mail-stack.ts`, `docs/deployment/mail.md`.
 - **Steps**:
-  1. **Owner**: register the domain (D5). Delegate it to a hosted zone in
-     the new account.
+  1. **Owner**: the domain is `runcxo.com`, already registered at
+     Cloudflare (D5). Keep Cloudflare as DNS until this package creates
+     the Route 53 hosted zone, then either delegate the nameservers or
+     CNAME the hosts. Do not change nameservers before the zone exists.
   2. Certificates for `www`, `app`, `demo`, `api`, `ops`.
   3. SES: a domain identity with DKIM and a custom mail-from; a second
      identity for `boards.<product-domain>` with an MX record for

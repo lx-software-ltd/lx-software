@@ -152,7 +152,7 @@ changes the packages named.
 | D2 | `ai-cxo` visibility and licence | Private and proprietary until decided | The repository is public and Apache-2.0 today and nearly empty. Publishing the billing and tenancy code cannot be undone | F2. Note that the board engine is already public under Apache-2.0 in `lx-software` and stays in that history |
 | D3 | Payment processor | Stripe Billing with Checkout, the customer portal and Stripe Tax | Subscriptions, tax and a hosted portal with the least code. The owner stays the seller of record | B5 to B15. A merchant-of-record service takes over tax filing and changes the webhook set |
 | D4 | AWS account and region | A new account in the same AWS organisation. One region, chosen by the first market | Customer data must not share an account with the owner's own books. The cell design allows a second region later | F3, C1. Section 9 of the architecture document lists what the region must support |
-| D5 | Product name and domain | Owner supplies. The plan writes `<product-domain>` | Needed before SES, Cognito, Stripe branding and the site | F4, S1 |
+| D5 | Product name and domain | Owner supplies. The plan writes `<product-domain>` | Needed before SES, Cognito, Stripe branding and the site | F4, S1. Answered: public name Run CxO, domain `runcxo.com`, registrar Cloudflare |
 | D6 | Prices, credits and trial | Three plans and a custom tier. Yearly is ten months' price. A 14-day trial with a card | Placeholders until F7 measures model cost per feature on tenant zero | B1, S2 |
 | D7 | Freeze on board features in `lx-software` | Fixes only, from the extraction tag until the cutover | Every upstream change must be ported by hand while two copies exist | L8. Without a freeze the sync cost rises with each merged change |
 | D8 | Billing currency | USD | One currency keeps one price list | B1, B5 |
@@ -167,16 +167,16 @@ package changes shape. D4 was open and is now fixed.
 | Id | Answer | What it fixes |
 | --- | --- | --- |
 | D1 | A new product site in `ai-cxo` on its own domain, linked from `lx-software.com` | S1 to S7 are built in `apps/site`. S8 is the only site change in `lx-software` |
-| D2 | `ai-cxo` is private and proprietary | F2 starts by making the repository private and replacing the Apache-2.0 licence file. Nothing from this programme is pushed there before that |
+| D2 | `ai-cxo` is private and proprietary. Confirmed on 15 December 2026: the GitHub repository is private, with secret scanning on. The Apache-2.0 licence file is still there until F2 replaces it | F2 still replaces the licence file and turns on branch protection |
 | D3 | Stripe Billing with Checkout, the customer portal and Stripe Tax | B5 to B15 as written. The owner is the seller of record and holds the tax registrations |
 | D4 | First customers are global or mainly in the United States. A US region | F3 deploys to `us-east-1` as the working choice, after the checklist in section 9 of the architecture document. Tenant zero's data moves from Singapore to that region at the cutover |
 | D6, trial only | 14 days, a card required, small fixed credits | B11 and H9 as written. Prices and credit allowances stay placeholders until F7 |
+| D5 | Public name Run CxO. Domain `runcxo.com`, bought on Cloudflare on 15 December 2026 | F4, S1, and every host in the product-surfaces document. Leave nameservers at Cloudflare until F4; do not point the zone at AWS yet |
 | D7 | Fixes only on the board in `lx-software`, from the extraction tag until the cutover | The freeze starts when L1 tags `board-extract-base` and ends when C4 is done. A feature wanted in that window is built in `ai-cxo` after the cutover |
 
-Still on defaults, not confirmed: D5 (name and domain), D6 (prices and
-credit allowances), D8 (currency), D9 (the non-payment timetable) and D10
-(tenant zero on a comp plan). D5 blocks F4. The others block nothing before
-phase 4.
+Still on defaults, not confirmed: D6 (prices and credit allowances), D8
+(currency), D9 (the non-payment timetable) and D10 (tenant zero on a
+comp plan). None of those block phase 0. F4 now has a domain.
 
 Decisions that need a professional, not an agent: the tax registrations and
 product tax code for Stripe Tax, and the terms of service, privacy policy and
