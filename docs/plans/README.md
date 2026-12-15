@@ -56,7 +56,7 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-08-messages-history-and-filters.md`](2026-12-08-messages-history-and-filters.md) | Plain WhatsApp history refusal, bold subscribed Page, mail-style channel chips |
 | [`2026-12-08-parse-notify-ingested-lines.md`](2026-12-08-parse-notify-ingested-lines.md) | Success parse mail lists the ingested statement lines |
 | [`2026-12-09-market-change-competitor-name.md`](2026-12-09-market-change-competitor-name.md) | Name the competitor on market change-note bullets |
-| [`2026-12-10-board-that-drives.md`](2026-12-10-board-that-drives.md) | Review of the Executive Board so far, and the programme to make it simpler, quicker and able to set strategy. Phase 1 is in pull request 813 |
+| [`2026-12-10-board-that-drives.md`](2026-12-10-board-that-drives.md) | Review of the Executive Board so far, and the programme to make it simpler, quicker and able to set strategy. Phases 1 to 3 are merged. E4 waits for a switch that has been off for two weeks |
 | [`2026-12-10-board-phase-1-fixes.md`](2026-12-10-board-phase-1-fixes.md) | Board phase 1: positions, post reach, digest, brief warning, chat traces, listing ids, repeated actions, directory one-liner |
 | [`2026-12-10-board-phase-1-review.md`](2026-12-10-board-phase-1-review.md) | Phase 1 review: no automatic boost, plain-text digests, retries that keep the work already done |
 | [`2026-12-10-board-meeting-json.md`](2026-12-10-board-meeting-json.md) | Agenda and challenge accept a JSON array or one misnamed list; a bad reply is asked once inside the phase timeout |
@@ -80,3 +80,10 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-11-board-search-console.md`](2026-12-11-board-search-console.md) | Phase 3 D5: read-only Search Console clicks and sitemap URLs on the web tool |
 | [`2026-12-12-mail-preview-export.md`](2026-12-12-mail-preview-export.md) | Phase 2 of customer mail preview: export staging MIME and a manifest from the kit |
 | [`2026-12-12-mail-preview-registry.md`](2026-12-12-mail-preview-registry.md) | Phase 3: preview registry, export script, and the gallery workflow |
+| [`2026-12-14-ai-cxo-programme.md`](2026-12-14-ai-cxo-programme.md) | Move the Executive Board to `ai-cxo` and sell it as a product. Entry point: verdict, owner decisions, phases, package index. Planning only |
+| [`2026-12-14-ai-cxo-architecture.md`](2026-12-14-ai-cxo-architecture.md) | AI CxO: whether the stack is fit for many boards, and the target architecture |
+| [`2026-12-14-ai-cxo-extraction.md`](2026-12-14-ai-cxo-extraction.md) | AI CxO: what moves, how the engine becomes tenant-aware, tenant zero migration, removal from this repository |
+| [`2026-12-14-ai-cxo-billing-entitlements.md`](2026-12-14-ai-cxo-billing-entitlements.md) | AI CxO: plans, entitlements, feature flags, credits, Stripe flows, subscription lifecycle |
+| [`2026-12-14-ai-cxo-product-surfaces.md`](2026-12-14-ai-cxo-product-surfaces.md) | AI CxO: public site, sign-up, onboarding, console, operator console, product mail, legal |
+| [`2026-12-14-ai-cxo-work-packages-1.md`](2026-12-14-ai-cxo-work-packages-1.md) | AI CxO work packages, phases 0 to 3: foundations, lift, tenancy, cutover |
+| [`2026-12-14-ai-cxo-work-packages-2.md`](2026-12-14-ai-cxo-work-packages-2.md) | AI CxO work packages, phases 4 to 7: commerce, sales channel, connectors, scale |
