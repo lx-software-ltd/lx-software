@@ -502,10 +502,9 @@ What that means for tenant zero, which runs in `ap-southeast-1` today:
 - Its extension pack still reads the company's product database in
   `ap-southeast-1`. The database client takes a region, so that is a
   cross-region call in the same account (C3).
-- Its data, including mail from its own customers, would be stored in
-  the United States, in the same account as the owner's books. The owner
-  confirms that this is acceptable before C2. If it is not, tenant zero
-  gets a cell of its own in `ap-southeast-1`.
+- Its data, including mail from its own customers, is stored in the
+  United States, in the same account as the owner's books. Confirmed
+  15 December 2026. C2 still rehearses the copy.
 
 A second region is a second cell (H4).
 

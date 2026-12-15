@@ -853,9 +853,8 @@ T10. T14 grows with every package and is the phase gate.
 - **Repository**: `ai-cxo`. **Zone**: yellow. **Depends on**: C1, T14.
 - **Goal**: The cutover has been done once where it does not matter.
 - **Steps**:
-  1. **Owner**: confirm that tenant zero's data may be stored in the
-     United States. If not, stop: tenant zero needs a cell in
-     `ap-southeast-1` first (H4).
+  1. Data location is already confirmed: tenant zero may live in
+     `us-east-1` in this account (15 December 2026).
   2. **Owner**: approve a read of production data into staging, or
      provide an export. Staging then holds real data and is treated as
      production for access.
