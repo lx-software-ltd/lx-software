@@ -150,7 +150,10 @@ console. They sit under one lazy tab, `ExecutiveBoardTab`, inside
   `infrastructure-cdk.mdc` and `00-repository-core.mdc` are carried and
   trimmed. Skills `verify-change`, `add-board-tool`, `edit-contracts`,
   `cdk-parameter` and `cursor-cloud` are carried.
-- The shared hooks repository `lx-software-ltd/actions` is used as it is.
+- The shared repository `lx-software-ltd/actions` is used as it is.
+  Pre-commit hooks and GitHub composite actions are consumed from it at
+  the pin `lx-software` uses. F2 lists which actions `ai-cxo` calls.
+  Nothing from that repository is copied into `ai-cxo`.
 
 ## 3. What stays, and what depends on the board
 
@@ -610,11 +613,11 @@ connectors back, turn the old board on. The reverse copy is rehearsed in
 C2.
 
 Inbound mail needs care. The board's addresses are on the company's own
-domain, received by SES in the `lx-software` account. Either the receipt
-rule there delivers to a bucket the new account reads, or the domain's
-mail for those addresses is forwarded to the board's product address. The
-first keeps the address unchanged and is the default. It is a red change in
-`lx-software`.
+domain, received by SES in this account in `ap-southeast-1`. Either a
+receipt rule there delivers to a bucket the `us-east-1` stacks read, or
+the domain's mail for those addresses is forwarded to the board's
+product address. The first keeps the address unchanged and is the
+default. It is a red change in `lx-software`.
 
 ## 11. Removal from `lx-software`
 
