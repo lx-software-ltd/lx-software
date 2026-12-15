@@ -106,28 +106,35 @@ at `apps/admin_web/`. "Engine directory" below means the former.
 - **Goal**: CI can deploy an empty stack to staging in the existing
   `lx-software` AWS account, using the existing CDK bootstrap.
 - **Files**: `backend/infrastructure/` (`bin/`, `lib/foundation-stack.ts`,
-  `cdk.json`, `package.json`, `package-lock.json`, `test/`),
-  `.github/workflows/deploy-staging.yml`,
-  `.github/workflows/deploy-prod.yml`, `docs/deployment/accounts.md`.
+  `lib/deploy-role.ts`, `lib/deploy-role-stack.ts`, `cdk.json`,
+  `package.json`, `package-lock.json`, `test/`),
+  `.github/workflows/deploy-backend.yml`, `docs/deployment/accounts.md`.
+  There are no `deploy-staging.yml` or `deploy-prod.yml` files. Workflow
+  conformance rejects a workflow that is not a shared template.
 - **Steps**:
   1. **Owner**: set the GitHub variable `AWS_REGION` (working choice
      `us-east-1`) on `ai-cxo`, and confirm `AWS_ACCOUNT_ID` and the
      bootstrap qualifier match `lx-software`. Do not create an account.
      Do not run `cdk bootstrap`. Confirm both tag keys are cost-allocation
      tags in Billing: `Organization` and `Project`.
-  2. CDK app with one foundation stack per environment. Stack names
-     `runcxo-<env>-*`. Reuse the existing GitHub OIDC provider and
-     bootstrap roles. If a new deploy role is needed, it may assume the
-     bootstrap roles and may only mutate stacks named `runcxo-*`.
+  2. CDK app with one foundation stack per environment, plus
+     `runcxo-staging-deploy-role`. Stack names `runcxo-<env>-*`. Reuse the
+     existing GitHub OIDC provider and bootstrap asset roles.
+     `RunCxoGitHubActionsRole` calls CloudFormation on `runcxo-*` stacks
+     and passes only `RunCxoCloudFormationExecutionRole`. It does not
+     assume the bootstrap deploy role. The execution role's permissions
+     boundary denies every other stack.
   3. Tag every stack from `bin/app.ts` the way `lx-software` does:
      `cdk.Tags.of(app)` for `Organization = LX Software`,
      `Project = Run CXO`, `Repository = ai-cxo`, `ManagedBy = CDK`, and
      `Environment`; then `tagStack` for `Component` and `Stack`. The two
      required tags are `Organization` and `Project`. Values are exact,
      including the space in `LX Software` and `CXO` in capitals.
-  4. Deploy workflows: staging on merge to `main`; production by hand,
-     behind a GitHub environment that needs the owner's approval. Region
-     from `vars.AWS_REGION`. Each job uses `aws-oidc`,
+  4. Deploy through the shared `deploy-backend.yml` template. A push to
+     `main` deploys the staging alias. Production is `workflow_dispatch`
+     and `cdk-prepare.sh` refuses it unless `deploy_confirm` is `prod`.
+     Required reviewers are not available on this private repository.
+     Region from `vars.AWS_REGION`. Each job uses `aws-oidc`,
      `cdk-bootstrap-check` and `cdk-deploy` from `lx-software-ltd/actions`.
      Site and console deploys use `s3-cloudfront-deploy`.
   5. Jest guards carried from `lx-software`: no wildcard actions on
