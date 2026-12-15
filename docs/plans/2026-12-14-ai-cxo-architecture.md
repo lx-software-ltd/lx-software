@@ -528,8 +528,11 @@ A second region is a second cell (H4).
   loses third-party sending until an operator reviews it.
 - SES offers tenant-level reputation isolation. **Verify** its current
   shape and limits in K4 and use it if it fits.
-- The mail kit carries over with a product brand in place of the four
-  brands it knows today.
+- Send through the existing SES account and the carried `mail_kit`. Add
+  a Run CxO brand; do not add a second renderer. Product mail uses
+  `runcxo.com` From addresses and its own configuration sets, so
+  complaints are counted apart from `lx-software.com`. The board engine
+  keeps `board_mail`, `board_review_mail` and `board_letter` on that kit.
 
 ## 11. Capacity and cost
 

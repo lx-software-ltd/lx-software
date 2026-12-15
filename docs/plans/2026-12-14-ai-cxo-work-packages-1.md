@@ -70,15 +70,29 @@ at `apps/admin_web/`. "Engine directory" below means the former.
      notice. Turn on branch protection for `main` and required checks.
   2. Carry the rules, skills, hooks, pull-request template and pre-commit
      configuration from `lx-software`. Trim what names LinkedIn, finance
-     or the public site there.
+     or the public site there. Pin `lx-software-ltd/actions` at the same
+     commit `lx-software` uses (`9d9c8edff267f7386e01f311b9f6fb4fa987a708`
+     at the time of writing). Pre-commit hooks from that repository:
+     `check-pii`, `validate-agent-rules`, `check-file-length`,
+     `check-test-focus`. Do not copy those hook implementations into
+     `ai-cxo`.
   3. Write `zones.md` from section 12 of the architecture document. State
      that every path is red until the owner accepts the map.
   4. Write `AGENTS.md`: bootstrap, zones, services, evidence, hooks. Same
      shape as the one in `lx-software`.
   5. Copy this plan set into `docs/plans/`. From here on the copy in
      `ai-cxo` is the working copy. The copy in `lx-software` is history.
-  6. CI: one workflow with jobs for Python tests, each app, and CDK. Jobs
-     pass on an empty tree and pick up code as it lands.
+  6. CI: workflows call composites from `lx-software-ltd/actions` at that
+     pin. Do not rewrite them. Use at least: `setup-node`, `setup-python`,
+     `aws-oidc`, `cdk-bootstrap-check`, `cdk-diff`, `cdk-deploy`,
+     `s3-cloudfront-deploy`, `cfn-stack-outputs`, `require-jobs`,
+     `workflow-conformance`, `gitleaks`, `ruff` via the carried local
+     hook, `semgrep`, `bandit`, `pip-audit`, `npm-audit`,
+     `dependency-submission`, `sync-labels`, `verify-rulesets`,
+     `playwright-install`, `mail-preview`. Skip Flutter, iOS, Android and
+     App Store actions. Dependabot watches `lx-software-ltd/actions/*` as
+     in `lx-software`. Jobs pass on an empty tree and pick up code as it
+     lands.
 - **Tests**: The hooks deny the same commands as in `lx-software`: force
   push, push to `main`, hard reset, `cdk deploy`, `cdk destroy`, AWS
   deletes. `validate-agent-rules` passes.
@@ -113,7 +127,9 @@ at `apps/admin_web/`. "Engine directory" below means the former.
      including the space in `LX Software` and `CXO` in capitals.
   4. Deploy workflows: staging on merge to `main`; production by hand,
      behind a GitHub environment that needs the owner's approval. Region
-     from `vars.AWS_REGION`.
+     from `vars.AWS_REGION`. Each job uses `aws-oidc`,
+     `cdk-bootstrap-check` and `cdk-deploy` from `lx-software-ltd/actions`.
+     Site and console deploys use `s3-cloudfront-deploy`.
   5. Jest guards carried from `lx-software`: no wildcard actions on
      wildcard resources, every table has point-in-time recovery and
      deletion protection, every secret parameter uses `noEcho`. Plus: a
@@ -140,9 +156,11 @@ at `apps/admin_web/`. "Engine directory" below means the former.
      the Route 53 hosted zone, then either delegate the nameservers or
      CNAME the hosts. Do not change nameservers before the zone exists.
   2. Certificates for `www`, `app`, `demo`, `api`, `ops`.
-  3. SES: a domain identity with DKIM and a custom mail-from; a second
-     identity for `boards.<product-domain>` with an MX record for
-     receiving; a DMARC record that reports to `dmarc@`.
+  3. SES in this account, not a new mail stack. Add identities for
+     `runcxo.com` and `boards.runcxo.com` (DKIM, custom mail-from, MX,
+     DMARC to `dmarc@`). Reuse the existing production access, bounce and
+     complaint handling, and `mail_kit` send path from `lx-software`. Do
+     not send product mail through `lx-software.com` From addresses.
   4. Three configuration sets: product mail, board mail to members, board
      mail to third parties. Each sends bounce and complaint events to a
      queue.

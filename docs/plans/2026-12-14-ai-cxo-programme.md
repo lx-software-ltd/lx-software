@@ -58,6 +58,12 @@ The board can become a product, and most of the hard part is already done.
   every index key and every background payload already carries the board key.
   The key comes from one function, `board_pk`, and one constant, `BOARD_KEY`.
   Making that a per-request value is a contained change.
+- **CI and mail are reused, not rebuilt.** `ai-cxo` calls
+  `lx-software-ltd/actions` at the pin `lx-software` uses, and it sends
+  through the existing SES account and `mail_kit`. F2, F3, F4 and B13
+  name the composites and the kit. Nothing from `actions` is copied into
+  `ai-cxo`. Product mail uses `runcxo.com` From addresses, not
+  `lx-software.com`.
 - **The stack is fit for purpose, with five changes.** Python on Lambda,
   DynamoDB, S3, API Gateway, Cognito, SES and OpenRouter all hold at
   thousands of boards. The five changes are: queues in place of the Lambda
@@ -231,7 +237,7 @@ package is in `lx-software`.
 | Id | Package | Repository | Zone |
 | --- | --- | --- | --- |
 | F1 | Record the owner's decisions | `ai-cxo` | green |
-| F2 | Repository bootstrap: layout, rules, zones, hooks, CI | `ai-cxo` | red |
+| F2 | Repository bootstrap: layout, rules, zones, hooks, CI from `lx-software-ltd/actions` | `ai-cxo` | red |
 | F3 | Deploy roles in the existing account, tagged stacks | `ai-cxo` | red |
 | F4 | Domain, DNS, certificates, SES identities | `ai-cxo` | red |
 | F5 | Stripe sandbox and the integration plan | `ai-cxo` | green |

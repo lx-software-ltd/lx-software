@@ -150,7 +150,10 @@ console. They sit under one lazy tab, `ExecutiveBoardTab`, inside
   `infrastructure-cdk.mdc` and `00-repository-core.mdc` are carried and
   trimmed. Skills `verify-change`, `add-board-tool`, `edit-contracts`,
   `cdk-parameter` and `cursor-cloud` are carried.
-- The shared hooks repository `lx-software-ltd/actions` is used as it is.
+- The shared repository `lx-software-ltd/actions` is used as it is.
+  Pre-commit hooks and GitHub composite actions are consumed from it at
+  the pin `lx-software` uses. F2 lists which actions `ai-cxo` calls.
+  Nothing from that repository is copied into `ai-cxo`.
 
 ## 3. What stays, and what depends on the board
 
