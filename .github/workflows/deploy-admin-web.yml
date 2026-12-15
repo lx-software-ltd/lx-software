@@ -23,6 +23,13 @@ on:
 permissions:
   contents: read
 
+# Leave the set block empty to assume GitHubActionsRole. Set DEPLOY_ROLE_NAME
+# to assume a different role. Do not copy a sample role name into the block.
+env:
+  DEPLOY_ROLE_FALLBACK: GitHubActionsRole
+  # template:set
+  # template:end
+
 concurrency:
   group: deploy-admin-web
   cancel-in-progress: false
@@ -40,7 +47,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
+        uses: lx-software-ltd/actions/setup-node@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
         with:
           cache: npm
           working-directory: apps/admin_web
@@ -48,15 +55,16 @@ jobs:
 
       - name: Configure AWS credentials
         id: aws
-        uses: lx-software-ltd/actions/aws-oidc@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
+        uses: lx-software-ltd/actions/aws-oidc@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
         with:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           region: ${{ vars.AWS_REGION }}
+          role-name: ${{ env.DEPLOY_ROLE_NAME || env.DEPLOY_ROLE_FALLBACK }}
 
       # template:optional admin-stack-settings
       - name: Read admin SPA settings
         id: stack_outputs
-        uses: lx-software-ltd/actions/cfn-stack-outputs@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
+        uses: lx-software-ltd/actions/cfn-stack-outputs@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
         with:
           # template:set
           stack: lxsoftware
@@ -88,7 +96,7 @@ jobs:
         # template:end
 
       - name: Deploy admin web
-        uses: lx-software-ltd/actions/s3-cloudfront-deploy@9d9c8edff267f7386e01f311b9f6fb4fa987a708 # main 2026-12-12
+        uses: lx-software-ltd/actions/s3-cloudfront-deploy@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
         with:
           # template:set
           source: apps/admin_web/dist
