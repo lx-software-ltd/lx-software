@@ -7,13 +7,31 @@ on:
         description: "Comma list of catalogue ids. Empty sends every customer message."
         required: false
         default: ""
+  pull_request:
+    paths:
+      # template:set
+      - backend/lambda/admin/mail_kit/**
+      - backend/lambda/admin/mail_addresses.py
+      - backend/lambda/admin/mail_previews.py
+      - backend/lambda/admin/newsletter_mail.py
+      - backend/lambda/admin/leads_mail.py
+      - backend/lambda/admin/outreach_mail.py
+      - backend/lambda/admin/billing_mail.py
+      - backend/lambda/admin/board_letter.py
+      - backend/lambda/admin/board_invoice_pdf.py
+      - backend/lambda/admin/mail_outbound.py
+      - backend/lambda/admin/contract_constants.py
+      - backend/lambda/admin/requirements.txt
+      - scripts/mail/**
+      - .github/workflows/mail-preview.yml
+      # template:end
 
 permissions:
   contents: read
 
 concurrency:
   group: mail-preview-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   render:
