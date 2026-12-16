@@ -13,7 +13,7 @@ and no read of the table.
 
 ## What the rows actually store
 
-Read from `main` on 15 December 2026.
+Read from `main` on 16 December 2026.
 
 | Row | Key | Holds |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ token counts. The tag defaults to `board_completion`. Callers on `main`:
 
 | Caller | Tag on the completion log |
 | --- | --- |
-| `board_chat` | `board_chat_reply_retry` |
+| `board_chat` | `board_chat_reply` on a normal turn, and `board_chat_reply_retry` when the first answer is only deliberation |
 | `board_cycle.model_memo` | `board_memo` |
 | `board_intel` | `board_intel_change` |
 | `board_research` | `board_research_online` |
@@ -44,8 +44,8 @@ token counts. The tag defaults to `board_completion`. Callers on `main`:
 | `board_prospects` | omitted, so `board_completion` |
 | `board_triage` | omitted, so `board_completion` |
 
-A group by tag can separate a chat retry, a memo, an intel change, an
-online research call, and a staff review. It cannot separate a lesson, a
+A group by tag can separate a normal chat turn, a chat retry, a memo, an
+intel change, an online research call, and a staff review. It cannot separate a lesson, a
 prospect score, and a triage classification from each other. It also
 cannot separate one stand-up from one strategy review: the meeting tags
 name the phase, not the meeting's purpose. Those three omitted tags are
