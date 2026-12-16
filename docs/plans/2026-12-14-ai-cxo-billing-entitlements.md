@@ -236,8 +236,10 @@ enforcement test.
 Model spend is the cost of goods. Credits are how a plan bounds it.
 
 - **Unit.** One credit is sold at USD 0.01. A call burns
-  `ceil(cost in USD x perUsdOfModelCost)` credits. At 130 the margin on
-  usage is 30 percent. The rate lives in the contract.
+  `ceil(cost in USD x perUsdOfModelCost)` credits. At 130, one dollar of
+  model cost bills USD 1.30. That is a 30 percent markup. The margin is
+  1.30 minus 1.00, divided by 1.30, about 23 percent. The rate lives in
+  the contract.
 - **Ledger.** `ORG#<orgId>` / `CREDITS#<periodStart>` holds three counters
   in thousandths of a credit: included, spent from included, and a pointer
   to the top-up balance. `ORG#<orgId>` / `TOPUP` holds bought credits that
