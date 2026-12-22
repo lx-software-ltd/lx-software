@@ -41,11 +41,14 @@ appeared.
 A meeting's cost is the sum of its meeting completion lines. The phase
 log names the meeting. A meeting counts as complete when its phases
 include `synthesis`. Nine meetings stopped earlier and are left out of
-the meeting rows. Their cost together is USD 0.13. A completed meeting
-whose phases include `challenge` is a deep dive. A Monday morning
-scheduled meeting is a strategy review. The other completed meetings
-are stand-ups. In this window the five strategy reviews ran the
-stand-up phase list.
+the meeting rows. Their cost together is USD 0.13. A Monday morning
+scheduled meeting is a strategy review. Monday is read in Hong Kong
+time, which is the clock `board_cycle.scheduled_shape` uses. The morning
+slot starts at 22:00 UTC on Sunday. A completed meeting whose phases
+include `challenge`, and that is not that Monday slot, is a deep dive.
+The other completed meetings are stand-ups. In this window four of the
+five strategy reviews ran the stand-up phase list. The 21 December
+strategy review ran `challenge` and cost USD 0.8934.
 
 The staff completion line records the model, not the seat tier, and it
 does not record the task id. A staff task therefore stays unmeasured.
@@ -54,15 +57,17 @@ that ran are staff tasks, and the duty log does not carry a cost. Global
 mode is not on the completion line, so cost per day is reported for the
 board as a whole.
 
-The 90th percentile is the nearest-rank value. Call counts below are
-completed features, except the chat row, which counts turns.
+The median is the middle value, or the average of the two middle values
+when the sample is even. The 90th percentile is the nearest-rank value.
+Call counts below are completed features, except the chat row, which
+counts turns.
 
 | Feature | Median USD | 90th USD | Sample |
 | --- | --- | --- | --- |
 | Chat turn | 0.0092 | 0.0184 | 12 turns |
-| Stand-up | 0.0753 | 0.5954 | 43 meetings |
-| Deep dive | 0.8768 | 0.8934 | 2 meetings |
-| Strategy review | 0.0992 | 0.5852 | 5 meetings |
+| Stand-up | 0.0764 | 0.5954 | 44 meetings |
+| Deep dive | 0.8603 | 0.8603 | 1 meeting |
+| Strategy review | 0.0778 | 0.8934 | 5 meetings |
 | Staff task, standard tier | | | |
 | Staff task, senior tier | | | |
 | Daily review with memo | | | |
@@ -72,8 +77,9 @@ Cost per day, across the 29 full UTC days in the window, has median
 USD 2.74 and 90th percentile USD 4.51. The partial first and last days
 are left out of that pair. No global-mode row is filled.
 
-The deep-dive sample is two meetings. It is a measurement of those two,
-and it is a thin basis for a price.
+The deep-dive sample is one meeting. The strategy-review 90th percentile
+is the 21 December meeting, the only strategy review that ran
+`challenge`. Both samples are thin bases for a price.
 
 ## Margin assumed
 
