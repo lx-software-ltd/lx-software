@@ -309,7 +309,10 @@ def plan_context(table: Any, settings: dict[str, Any], *, budget: int, pictures:
         _log_event("info", tag="board_content_holidays_skipped", error=str(exc)[:200])
     out = ""
     for chunk in chunks:
-        if len(out) + len(chunk) + 2 > budget:
+        # The first chunk has no separator. Reserving two characters for one
+        # drops a listing block that already fills the remaining budget.
+        gap = 2 if out else 0
+        if len(out) + len(chunk) + gap > budget:
             break
         out = f"{out}\n\n{chunk}" if out else chunk
     return out
