@@ -130,10 +130,10 @@ class SilenceTests(unittest.TestCase):
             {"title": "Second", "minutes": 300, "due": "2026-12-12"},
             {"title": "Third", "minutes": 100, "due": "2026-12-13"},
         ]
-        plan = board_founder.fit(items, 600, today="2026-12-10")
+        plan = board_founder.fit(items, 600)
         self.assertEqual([row["title"] for row in plan["kept"]], ["First", "Third"])
         self.assertEqual([row["title"] for row in plan["cut"]], ["Second"])
-        self.assertEqual(board_founder.fit(items, None, today="2026-12-10")["cut"], [])
+        self.assertEqual(board_founder.fit(items, None)["cut"], [])
         self.assertEqual(board_phase2.minutes_cap({}), 600)
         self.assertIsNone(board_phase2.minutes_cap({"phase2": {"minutesPerWeek": 0}}))
         later = {"title": "Next summer", "minutes": 10000, "due": "2027-06-01"}

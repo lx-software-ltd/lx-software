@@ -122,7 +122,6 @@ jobs:
           requirements: |
             backend/lambda/admin/requirements.txt
             backend/lambda/public_api_authorizer/requirements.txt
-          ignore-vulns: CVE-2026-137940
           # template:end
 
   bandit:
