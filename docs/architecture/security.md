@@ -242,7 +242,9 @@ A name-only `ignore` for a still-vulnerable copy fails it with
   GHSA-rr9w-vmjp-9cg9 is 13.1.0, and PyPI still publishes 13.0.0 as
   the latest. The board opens and draws images. It does not call
   ImageMath. `security.yml` ignores that advisory until 13.1.0 is
-  published. Re-evaluate then and drop the ignore.
+  published. `scripts/check-pillow-audit-ignore.py` fails the
+  repository check once that release is on PyPI, so the pin can move
+  and the ignore can be dropped.
 
 ## Operational notes
 
