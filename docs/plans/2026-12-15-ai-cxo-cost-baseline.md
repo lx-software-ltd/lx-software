@@ -1,6 +1,6 @@
 # Plan: model cost per feature on tenant zero
 
-**Status**: Measured where the completion logs allow it. D6 is not answered.
+**Status**: Measured where the completion logs allow it. D6 was answered on 23 December 2026. The confirmed figures are in `ai-cxo` `docs/decisions.md`.
 **Zone**: green. F7 names this repository. The measurement stays here
 because the usage rows and the completion logs are in this tree.
 
@@ -114,19 +114,20 @@ The billing plan sells one credit at USD 0.01 and burns
 `ceil(cost in USD x 130)` credits. At 130 credits per dollar of model
 cost, the customer pays USD 1.30. That is a 30 percent markup. The
 margin is 1.30 minus 1.00, divided by 1.30, about 23 percent. The rate
-is the assumption this report uses. It is not a new price, and it is
-not confirmed by D6.
+is the assumption this report uses. D6 confirmed that rate on
+23 December 2026.
 
 The allowance for a plan is the 90th percentile month of the features
 that plan includes, converted at 130 credits per USD. The daily cap is
 the 90th percentile day. The price is whatever leaves the margin the
 owner wants after that cost, Stripe fees, and tax. This file does not
 propose a dollar price. The staff-task, memo, duty, deep-dive, and
-global-mode cells are still empty, and D6 stays open until the owner
-answers it.
+global-mode cells are still empty. D6 was answered on 23 December 2026.
+The confirmed prices and credits keep the billing-plan figures, and
+they are recorded in `ai-cxo` `docs/decisions.md`.
 
-`contracts/plans.json` is not written. The placeholder prices in the
-billing plan stay until the owner answers D6.
+`contracts/plans.json` is not written. B1 writes it from that D6
+record.
 
 ## What remains
 

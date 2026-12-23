@@ -87,5 +87,5 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-14-ai-cxo-product-surfaces.md`](2026-12-14-ai-cxo-product-surfaces.md) | AI CxO: public site, sign-up, onboarding, console, operator console, product mail, legal |
 | [`2026-12-14-ai-cxo-work-packages-1.md`](2026-12-14-ai-cxo-work-packages-1.md) | AI CxO work packages, phases 0 to 3: foundations, lift, tenancy, cutover |
 | [`2026-12-14-ai-cxo-work-packages-2.md`](2026-12-14-ai-cxo-work-packages-2.md) | AI CxO work packages, phases 4 to 7: commerce, sales channel, connectors, scale |
-| [`2026-12-15-ai-cxo-cost-baseline.md`](2026-12-15-ai-cxo-cost-baseline.md) | F7. Chat, stand-up, and one strategy review from the completion logs. Deep dive, staff task, memo, duty, and global mode stay empty. D6 is still open |
+| [`2026-12-15-ai-cxo-cost-baseline.md`](2026-12-15-ai-cxo-cost-baseline.md) | F7. Chat, stand-up, and one strategy review from the completion logs. Deep dive, staff task, memo, duty, and global mode stay empty. D6 was answered on 23 December 2026 and recorded in `ai-cxo` |
 | [`2026-12-23-ci-brief-and-week-cap.md`](2026-12-23-ci-brief-and-week-cap.md) | Keep the content brief, the week-cap test, and the Pillow audit passing |
