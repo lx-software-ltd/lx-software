@@ -22,9 +22,8 @@ def ignore_is_set() -> bool:
 
 def published_versions() -> list[str]:
     # PYPI is a fixed https URL. The mark matches the other API clients.
-    with urllib.request.urlopen(
-        PYPI, timeout=30
-    ) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected # nosec B310
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+    with urllib.request.urlopen(PYPI, timeout=30) as response:  # nosec B310
         payload = json.load(response)
     releases = payload.get("releases")
     if not isinstance(releases, dict):
