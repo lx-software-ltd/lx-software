@@ -34,21 +34,37 @@ token counts. The export below read
 window is 22 November 2026 19:00 UTC through 22 December 2026 09:46 UTC.
 It holds 9,939 completion lines and USD 65.69.
 
+Of that spend, `board_staff_step` is USD 53.09, 80.8 percent. A staff
+task cost is still unmeasured, because the completion line has no task
+id and no seat tier. The feature rows below are the smaller share.
+Eight `parse_statement_extracted` lines add USD 0.13. They are statement
+parsing, and they are left out of the board day cost.
+
 A chat turn is one chat-worker request. Every `board_chat_reply` line
 with the same request id is summed. No `board_chat_reply_retry` line
 appeared.
 
 A meeting's cost is the sum of its meeting completion lines. The phase
-log names the meeting. A meeting counts as complete when its phases
-include `synthesis`. Nine meetings stopped earlier and are left out of
-the meeting rows. Their cost together is USD 0.13. A Monday morning
-scheduled meeting is a strategy review. Monday is read in Hong Kong
-time, which is the clock `board_cycle.scheduled_shape` uses. The morning
-slot starts at 22:00 UTC on Sunday. A completed meeting whose phases
-include `challenge`, and that is not that Monday slot, is a deep dive.
-The other completed meetings are stand-ups. In this window four of the
-five strategy reviews ran the stand-up phase list. The 21 December
-strategy review ran `challenge` and cost USD 0.8934.
+log names the meeting. A meeting counts as complete when it logs
+`board_meeting_succeeded`. Four meetings reached `synthesis` and then
+logged `board_meeting_failed`. Their cost together is USD 2.09. They
+are left out of the meeting rows, with the nine meetings that stopped
+before `synthesis`.
+
+`board_cycle.scheduled_shape` makes Monday morning a strategy review.
+Monday is read in Hong Kong time. The morning slot starts at 22:00 UTC
+on Sunday. That function landed on `main` on 14 December 2026 at
+12:21 UTC, after the 14 December morning slot. The first strategy
+review in this window is 21 December. The first attempt failed after
+`synthesis` and cost USD 0.8934. The scheduler retried it at 22:05 UTC.
+The retry succeeded and cost USD 0.8603. That Monday together cost
+USD 1.75. The four earlier Monday morning meetings ran the stand-up
+phase list, and they are stand-ups.
+
+A deep dive is a succeeded meeting whose phases include `challenge`
+and that is not a strategy review. The only `challenge` meetings in
+this window are that strategy review and its retry. The deep-dive
+sample is empty.
 
 The staff completion line records the model, not the seat tier, and it
 does not record the task id. A staff task therefore stays unmeasured.
@@ -65,21 +81,32 @@ counts turns.
 | Feature | Median USD | 90th USD | Sample |
 | --- | --- | --- | --- |
 | Chat turn | 0.0092 | 0.0184 | 12 turns |
-| Stand-up | 0.0764 | 0.5954 | 44 meetings |
-| Deep dive | 0.8603 | 0.8603 | 1 meeting |
-| Strategy review | 0.0778 | 0.8934 | 5 meetings |
+| Stand-up | 0.0756 | 0.5853 | 45 meetings |
+| Deep dive | | | |
+| Strategy review | 0.8603 | 0.8603 | 1 meeting |
 | Staff task, standard tier | | | |
 | Staff task, senior tier | | | |
 | Daily review with memo | | | |
 | One day of duties | | | |
 
-Cost per day, across the 29 full UTC days in the window, has median
-USD 2.74 and 90th percentile USD 4.51. The partial first and last days
-are left out of that pair. No global-mode row is filled.
+The 30-day stand-up median mixes three periods. Through 7 December
+22:00 UTC, 27 stand-ups have median USD 0.0735 and 90th percentile
+USD 0.0778. From then until 10 December 22:00 UTC, 7 stand-ups have
+median USD 0.5954 and 90th percentile USD 0.7663. That spell produces
+the 30-day 90th percentile. From 10 December 22:00 UTC, 11 stand-ups
+have median USD 0.1040 and 90th percentile USD 0.1205. The latest
+period is the current stand-up cost. The mixed median is not.
 
-The deep-dive sample is one meeting. The strategy-review 90th percentile
-is the 21 December meeting, the only strategy review that ran
-`challenge`. Both samples are thin bases for a price.
+Cost per day uses the 29 full UTC days and leaves out
+`parse_statement_extracted`. The partial first and last days are left
+out. Median USD 2.71, 90th percentile USD 4.51. From 23 November
+through 7 December, 15 days have median USD 0.34. From 8 December
+through 21 December, 14 days have median USD 3.50 and 90th percentile
+USD 4.36. The mixed day median is not the current daily cost. No
+global-mode row is filled.
+
+The strategy-review sample is one succeeded meeting. That is a thin
+base for a price.
 
 ## Margin assumed
 
@@ -94,8 +121,9 @@ The allowance for a plan is the 90th percentile month of the features
 that plan includes, converted at 130 credits per USD. The daily cap is
 the 90th percentile day. The price is whatever leaves the margin the
 owner wants after that cost, Stripe fees, and tax. This file does not
-propose a dollar price. The staff-task, memo, duty, and global-mode
-cells are still empty, and D6 stays open until the owner answers it.
+propose a dollar price. The staff-task, memo, duty, deep-dive, and
+global-mode cells are still empty, and D6 stays open until the owner
+answers it.
 
 `contracts/plans.json` is not written. The placeholder prices in the
 billing plan stay until the owner answers D6.
@@ -105,5 +133,7 @@ billing plan stay until the owner answers D6.
 A staff task cost needs the task id and the seat tier on the completion
 line, or a read of the task rows. A memo cost needs the memo model to
 run. A duty day and a global mode need those names on the cost line.
-Those are board-code changes. D7 freezes board behaviour until the
-cutover, so they are not made here.
+A deep-dive cost needs a succeeded deep dive in the logs. Those board
+measurements wait on board-code changes or on later logs. D7 freezes
+board behaviour until the cutover, so the code changes are not made
+here.
