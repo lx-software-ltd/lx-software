@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/setup-node@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-15
         with:
           cache: npm
           working-directory: apps/public_www
@@ -60,14 +60,14 @@ jobs:
       # After the build. npm ci and the build must not see the deploy role.
       - name: Configure AWS credentials
         id: aws
-        uses: lx-software-ltd/actions/aws-oidc@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/aws-oidc@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-15
         with:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           region: ${{ vars.AWS_REGION }}
           role-name: ${{ env.DEPLOY_ROLE_NAME || env.DEPLOY_ROLE_FALLBACK }}
 
       - name: Deploy public website
-        uses: lx-software-ltd/actions/s3-cloudfront-deploy@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/s3-cloudfront-deploy@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-15
         with:
           source: apps/public_www/dist
 # template:set
