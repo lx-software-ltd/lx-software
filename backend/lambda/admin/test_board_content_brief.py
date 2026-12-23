@@ -7,6 +7,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Any
+from unittest.mock import patch
 
 import board_content
 import board_content_brief
@@ -286,11 +287,43 @@ class PlanTests(BoardTestCase):
                     "category": "Class",
                 },
             )
-        brief = board_content_brief.full_brief(self.table, self.settings, board_content.content_cfg(self.settings))
+        # Listing order changes with the ISO week. Freeze the clock so a
+        # dropped listing block fails in every week, not only in some weeks.
+        frozen = datetime(2026, 12, 23, 4, 0, tzinfo=timezone.utc)
+
+        class FrozenDateTime(datetime):
+            @classmethod
+            def now(cls, tz: Any = None) -> datetime:
+                return frozen if tz is None else frozen.astimezone(tz)
+
+        with patch.object(board_content_brief, "datetime", FrozenDateTime):
+            brief = board_content_brief.full_brief(self.table, self.settings, board_content.content_cfg(self.settings))
         self.assertLessEqual(len(brief), board_content_brief.BRIEF_MAX)
         listed = [line for line in brief.splitlines() if line.startswith("- Stanley Sample Listing Number")]
         self.assertGreater(len(listed), 20)
         self.assertTrue(all(line.endswith("| Class") for line in listed))
+
+    def test_a_listing_block_that_fills_the_context_budget_is_kept(self) -> None:
+        # A fixed listing block, so the join is judged on its own. The live
+        # listing fitter can return a shorter block when the budget shrinks.
+        line = "- Stanley Sample Listing Number 1 | Class"
+        rows = [
+            {
+                "name": "Stanley Sample Listing Number 1",
+                "nameZh": "",
+                "category": "Class",
+                "where": "",
+                "area": "stanley",
+            }
+        ]
+        head = f"Listings on the site ({len(rows)} in focus, name | Chinese name | category | where):\n"
+        chunk = head + line
+        with (
+            patch.object(board_content_brief, "listings", return_value=rows),
+            patch.object(board_content_brief, "_listing_lines", return_value=line),
+        ):
+            context = board_content_brief.plan_context(self.table, self.settings, budget=len(chunk), pictures="")
+        self.assertEqual(context, chunk)
 
     def test_the_owner_sets_the_plan_and_the_next_brief_asks_for_it(self) -> None:
         before = board_store.load_settings(self.table)["boundaries"]
