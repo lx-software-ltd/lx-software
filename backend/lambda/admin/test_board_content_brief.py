@@ -291,9 +291,9 @@ class PlanTests(BoardTestCase):
         # dropped listing block fails in every week, not only in some weeks.
         frozen = datetime(2026, 12, 23, 4, 0, tzinfo=timezone.utc)
 
-        class FrozenDateTime(datetime):
-            @classmethod
-            def now(cls, tz: Any = None) -> datetime:
+        class FrozenDateTime:
+            @staticmethod
+            def now(tz: Any = None) -> datetime:
                 return frozen if tz is None else frozen.astimezone(tz)
 
         with patch.object(board_content_brief, "datetime", FrozenDateTime):
