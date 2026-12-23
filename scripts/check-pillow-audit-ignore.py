@@ -21,7 +21,10 @@ def ignore_is_set() -> bool:
 
 
 def published_versions() -> list[str]:
-    with urllib.request.urlopen(PYPI, timeout=30) as response:
+    # PYPI is a fixed https URL. The mark matches the other API clients.
+    with urllib.request.urlopen(
+        PYPI, timeout=30
+    ) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected # nosec B310
         payload = json.load(response)
     releases = payload.get("releases")
     if not isinstance(releases, dict):
