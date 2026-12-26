@@ -30,20 +30,20 @@ jobs:
 
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/setup-node@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           cache: npm
           working-directory: backend/infrastructure
 
       - name: Set up Python
-        uses: lx-software-ltd/actions/setup-python@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/setup-python@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
 
       - name: Synthesize CDK templates
         working-directory: backend/infrastructure
         run: npm run synth:ci
 
       - name: Run Checkov
-        uses: lx-software-ltd/actions/checkov-cloudformation@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/checkov-cloudformation@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           directory: backend/infrastructure/cdk.out
           config-file: backend/infrastructure/.checkov.yaml
@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Analyze
-        uses: lx-software-ltd/actions/codeql@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/codeql@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           language: ${{ matrix.language }}
           queries: security-extended
@@ -82,10 +82,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: lx-software-ltd/actions/setup-python@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/setup-python@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
 
       - name: Check hashed PII denylist
-        uses: lx-software-ltd/actions/pii-denylist@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/pii-denylist@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
 
   secrets-scan:
     permissions:
@@ -99,7 +99,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run Gitleaks
-        uses: lx-software-ltd/actions/gitleaks@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/gitleaks@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           config-path: .gitleaks.toml
 
@@ -113,10 +113,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: lx-software-ltd/actions/setup-python@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/setup-python@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
 
       - name: Audit Python requirements
-        uses: lx-software-ltd/actions/pip-audit@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/pip-audit@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           # template:set
           requirements: |
@@ -135,10 +135,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: lx-software-ltd/actions/setup-python@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/setup-python@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
 
       - name: Run Bandit
-        uses: lx-software-ltd/actions/bandit@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/bandit@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           # template:set
           paths: backend/lambda
@@ -155,10 +155,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: lx-software-ltd/actions/setup-node@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/setup-node@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
 
       - name: Audit npm lockfiles
-        uses: lx-software-ltd/actions/npm-audit@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/npm-audit@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           # template:set
           directories: |
@@ -183,7 +183,7 @@ jobs:
       # gha-curl-pipe-shell parses run blocks as Bash and warns on
       # GitHub expressions, which marks Semgrep OSS as reporting warnings.
       - name: Run Semgrep
-        uses: lx-software-ltd/actions/semgrep@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/semgrep@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           rules: p/python p/javascript p/security-audit p/secrets p/owasp-top-ten
           exclude-rules: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
@@ -205,6 +205,6 @@ jobs:
     if: always()
     steps:
       - name: Require every security job
-        uses: lx-software-ltd/actions/require-jobs@14a0c827c4db2e944911d8a369646997c8544e2f # main 2026-12-15
+        uses: lx-software-ltd/actions/require-jobs@bc997a665586451d10d0249b7e6ae8a9032c1615 # main 2026-12-22
         with:
           needs-json: ${{ toJson(needs) }}
