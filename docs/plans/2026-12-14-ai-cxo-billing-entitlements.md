@@ -6,10 +6,9 @@
 How a customer pays, what a plan gives, how the code knows, and what
 happens when payment stops.
 
-Prices and limits here are placeholders. They are set after F7 measures
-what each feature costs in model spend on tenant zero. Both repositories
-that hold this plan are public; the real price list lives in
-`contracts/plans.json` in the private repository.
+Prices and limits here are placeholders. D6 was answered on
+26 December 2026. The answer and the real price list live in the private
+`ai-cxo` repository.
 
 Facts about Stripe marked **verify** must be checked against Stripe's
 current documentation in the package that relies on them. The Stripe
