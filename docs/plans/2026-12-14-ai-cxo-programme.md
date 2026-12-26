@@ -181,9 +181,10 @@ new one.
 | D5 | Public name Run CxO. Domain `runcxo.com`, bought on Cloudflare on 15 December 2026 | F4, S1, and every host in the product-surfaces document. Leave nameservers at Cloudflare until F4; do not point the zone at AWS yet |
 | D7 | Fixes only on the board in `lx-software`, from the extraction tag until the cutover | The freeze starts when L1 tags `board-extract-base` and ends when C4 is done. A feature wanted in that window is built in `ai-cxo` after the cutover |
 
-Still on defaults, not confirmed: D6 (prices and credit allowances), D8
-(currency), D9 (the non-payment timetable) and D10 (tenant zero on a
-comp plan). None of those block phase 0. F4 now has a domain.
+Still on defaults, not confirmed: D8 (currency), D9 (the non-payment
+timetable) and D10 (tenant zero on a comp plan). None of those block
+phase 0. F4 now has a domain. D6 prices and credits were answered on
+26 December 2026 and recorded in `ai-cxo`.
 
 Decisions that need a professional, not an agent: the tax registrations and
 product tax code for Stripe Tax, and the terms of service, privacy policy and
@@ -372,7 +373,7 @@ package is in `lx-software`.
 | The cutover loses tenant zero data | It is the owner's running business | Rehearsal on a copy (C2). Freeze, copy, verify, switch, with the old stack kept read-only for a set period (C4) |
 | Tenant zero's data changes country | The cutover moves it from Singapore to `us-east-1` in this account, including mail from its own customers | Confirmed 15 December 2026: that is allowed. C2 still rehearses the copy. The Singapore-cell fallback is unused |
 | Red-zone work stalls on approvals | Most of phases 0 to 2 touches infrastructure | The owner approves a phase and the red paths it names, once. See section 8 |
-| The plan is public | `lx-software` is public. `ai-cxo` is private | Prices here are placeholders. Final prices live in the plan contract in `ai-cxo` |
+| The plan is public | `lx-software` is public. `ai-cxo` is private | Prices here are placeholders. The D6 answer and the plan contract live in `ai-cxo` |
 | Sign-up abuse | A free trial with model credits is worth stealing | A card at trial start, small trial credits, rate limits (B11, H9) |
 | A single model gateway | An OpenRouter outage stops every board | Fallback models already exist. The client is one module. Section 8 of the architecture document names the trigger for a second path |
 
