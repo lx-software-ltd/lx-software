@@ -18,7 +18,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "aws-cdk-lib": "^2.278.0",
+    "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1"
   },
   "overrides": {
@@ -32,7 +32,7 @@
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^25.9.13",
-    "aws-cdk": "^2.1149.0",
+    "aws-cdk": "^2.1151.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
