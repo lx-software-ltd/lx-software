@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "14a0c827c4db2e944911d8a369646997c8544e2f"
+PIN = "bc997a665586451d10d0249b7e6ae8a9032c1615"
 
 
 class DependabotBatchWorkflowTest(unittest.TestCase):
@@ -25,7 +25,7 @@ class DependabotBatchWorkflowTest(unittest.TestCase):
         self.assertIn("contents: write\n", text)
         self.assertIn("pull-requests: write\n", text)
         self.assertIn(
-            f"uses: lx-software-ltd/actions/dependabot-batch@{PIN} # main 2026-12-15\n",
+            f"uses: lx-software-ltd/actions/dependabot-batch@{PIN} # main 2026-12-22\n",
             text,
         )
         self.assertIn("mode: open\n", text)
