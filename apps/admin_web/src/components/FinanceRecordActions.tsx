@@ -59,13 +59,15 @@ export function FinanceRecordActions({
           },
         ]}
       />
-      <FinanceHistoryDialog
-        open={historyOpen}
-        sheet={sheet}
-        recordId={recordId}
-        title={title}
-        onClose={() => setHistoryOpen(false)}
-      />
+      {historyOpen ? (
+        <FinanceHistoryDialog
+          open
+          sheet={sheet}
+          recordId={recordId}
+          title={title}
+          onClose={() => setHistoryOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
