@@ -33,6 +33,54 @@ describe("mockAdminFetch", () => {
     expect(oneBody.items[0]?.record?.recordedValue).toBeTypeOf("number");
   });
 
+  it("rebuilds allocation rows after a thin allocations PUT", async () => {
+    const before = await mockAdminFetch("/v1/admin/finance/allocations");
+    const body = (await before.json()) as {
+      allocationRecords: readonly {
+        expenseId: string;
+        description?: string;
+        monthlyAmount?: number;
+        accumulatedAmount: number;
+        isCustomAllocation?: boolean;
+      }[];
+    };
+    const saved = await mockAdminFetch("/v1/admin/finance/allocations", {
+      method: "PUT",
+      body: JSON.stringify({
+        allocationRecords: body.allocationRecords.map((row) =>
+          row.expenseId === "ex-4"
+            ? { expenseId: row.expenseId, accumulatedAmount: 55000 }
+            : row.isCustomAllocation
+              ? {
+                  expenseId: row.expenseId,
+                  description: row.description,
+                  currency: "HKD",
+                  accumulatedAmount: row.accumulatedAmount,
+                }
+              : { expenseId: row.expenseId, accumulatedAmount: row.accumulatedAmount },
+        ),
+      }),
+    });
+    expect(saved.ok).toBe(true);
+    const after = (await saved.json()) as {
+      allocationRecords: readonly {
+        expenseId: string;
+        description: string;
+        monthlyAmount: number;
+        accumulatedAmount: number;
+        isCustomAllocation?: boolean;
+      }[];
+    };
+    const school = after.allocationRecords.find((row) => row.expenseId === "ex-4");
+    expect(school?.description).toBe("School fees");
+    expect(school?.monthlyAmount).toBe(13750);
+    expect(school?.accumulatedAmount).toBe(55000);
+    expect(after.allocationRecords.some((row) => row.expenseId === "custom-1")).toBe(true);
+    expect(after.allocationRecords.find((row) => row.expenseId === "custom-1")?.description).toBe(
+      "Japan trip",
+    );
+  });
+
   it("stamps lastUpdated on a changed finance row and keeps it on the others", async () => {
     const before = await mockAdminFetch("/v1/admin/finance/accounts");
     const body = (await before.json()) as {

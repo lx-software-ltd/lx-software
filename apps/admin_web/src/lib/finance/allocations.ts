@@ -53,15 +53,29 @@ export function allocationRecordsToApiPayload(
 }
 
 
+export type AllocationMonthlyActionKind = "remove-income" | "add-expenses";
+
+function isCustomAllocationRecord(record: FinanceAllocationRecord): boolean {
+  return (
+    record.isCustomAllocation === true ||
+    record.expenseId.startsWith(CUSTOM_ALLOCATION_EXPENSE_ID_PREFIX)
+  );
+}
+
+function roundMoneyAmount(amount: number): number {
+  return Math.round(amount * 100) / 100;
+}
+
+function positiveMonthlyAmount(amount: number): boolean {
+  return Number.isFinite(amount) && amount > 0;
+}
+
 /** Monthly income implied by an allocation tagged {@link FinanceAllocationRecord.isIncome}. */
 export function allocationRecordIncomeMonthlyValue(record: FinanceAllocationRecord): number {
   if (record.isIncome !== true) {
     return 0;
   }
-  const isCustom =
-    record.isCustomAllocation === true ||
-    record.expenseId.startsWith(CUSTOM_ALLOCATION_EXPENSE_ID_PREFIX);
-  if (isCustom) {
+  if (isCustomAllocationRecord(record)) {
     const v = record.allocationIncomeMonthly;
     return typeof v === "number" && Number.isFinite(v) ? v : 0;
   }
@@ -96,4 +110,67 @@ export function syntheticIncomeLedgerRowsFromAllocations(
     });
   }
   return out;
+}
+
+
+/** Kebab action for one monthly step on an income or expense allocation row. */
+export function allocationMonthlyActionKind(
+  record: FinanceAllocationRecord,
+): AllocationMonthlyActionKind | null {
+  if (record.isIncome === true) {
+    return positiveMonthlyAmount(allocationRecordIncomeMonthlyValue(record))
+      ? "remove-income"
+      : null;
+  }
+  if (!isCustomAllocationRecord(record) && positiveMonthlyAmount(record.monthlyAmount)) {
+    return "add-expenses";
+  }
+  return null;
+}
+
+
+export function allocationMonthlyActionMenu(
+  record: FinanceAllocationRecord,
+): {
+  readonly id: AllocationMonthlyActionKind;
+  readonly label: string;
+  readonly iconClassName: string;
+} | null {
+  const kind = allocationMonthlyActionKind(record);
+  if (kind === "remove-income") {
+    return { id: kind, label: "Remove income", iconClassName: "bi bi-dash-circle" };
+  }
+  if (kind === "add-expenses") {
+    return { id: kind, label: "Add expenses", iconClassName: "bi bi-plus-circle" };
+  }
+  return null;
+}
+
+
+/** Apply one monthly step to the matching row. Other rows stay unchanged. */
+export function applyAllocationMonthlyAction(
+  records: readonly FinanceAllocationRecord[],
+  expenseId: string,
+): FinanceAllocationRecord[] {
+  return records.map((record) => {
+    if (record.expenseId !== expenseId) {
+      return record;
+    }
+    const kind = allocationMonthlyActionKind(record);
+    if (kind === "remove-income") {
+      return {
+        ...record,
+        accumulatedAmount: roundMoneyAmount(
+          record.accumulatedAmount - allocationRecordIncomeMonthlyValue(record),
+        ),
+      };
+    }
+    if (kind === "add-expenses") {
+      return {
+        ...record,
+        accumulatedAmount: roundMoneyAmount(record.accumulatedAmount + record.monthlyAmount),
+      };
+    }
+    return record;
+  });
 }
