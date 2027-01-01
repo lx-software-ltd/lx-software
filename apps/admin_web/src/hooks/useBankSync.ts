@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { adminFetchJson } from "../lib/apiAdminClient";
+import { markFinanceHistorySaved } from "../lib/financeHistory";
 import { keys } from "../lib/queryKeys";
 import {
   BANKING_CALLBACK_PATH,
@@ -65,6 +66,7 @@ export function syncBankNowMutationOptions(qc: QueryClient) {
       }),
     onSuccess: () => {
       invalidateBanking(qc);
+      markFinanceHistorySaved();
       void qc.invalidateQueries({ queryKey: keys.finance });
     },
   };

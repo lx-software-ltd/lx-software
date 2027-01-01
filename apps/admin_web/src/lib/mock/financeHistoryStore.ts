@@ -42,6 +42,24 @@ export function appendMockFinanceHistory(
   }
 }
 
+/** Match the live save: a changed row gets today's UTC date, an unchanged row keeps its date. */
+export function stampMockLastUpdated(
+  sheet: string,
+  previous: readonly Row[],
+  next: readonly Row[],
+): Row[] {
+  const today = new Date().toISOString().slice(0, 10);
+  const before = new Map(previous.map((row) => [mockFinanceRecordId(sheet, row), row]));
+  return next.map((row) => {
+    const prev = before.get(mockFinanceRecordId(sheet, row));
+    if (prev && sameRow(prev, row)) {
+      const kept = prev.lastUpdated;
+      return typeof kept === "string" ? { ...row, lastUpdated: kept } : { ...row };
+    }
+    return { ...row, lastUpdated: today };
+  });
+}
+
 function sameRow(left: Row, right: Row): boolean {
   return JSON.stringify(stripUpdated(left)) === JSON.stringify(stripUpdated(right));
 }

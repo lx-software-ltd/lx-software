@@ -30,7 +30,12 @@ export function AdminDialog({ open, title, onClose, children }: AdminDialogProps
         <h2 id={titleId} className="h5 mb-0">
           {title}
         </h2>
-        <button type="button" className="btn-close" aria-label="Close" onClick={onClose} />
+        <button
+          type="button"
+          className="btn-close"
+          aria-label="Close"
+          onClick={() => ref.current?.close()}
+        />
       </div>
       {children}
     </dialog>

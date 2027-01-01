@@ -12,10 +12,11 @@ export type AdminRowAction = {
 
 export type AdminRowActionsProps = {
   readonly actions: readonly AdminRowAction[];
+  readonly onMenuOpen?: () => void;
 };
 
 /** Every operation sits in the kebab menu, which closes when an action is chosen. */
-export function AdminRowActions({ actions }: AdminRowActionsProps) {
+export function AdminRowActions({ actions, onMenuOpen }: AdminRowActionsProps) {
   const menuId = useId();
   const moreRef = useRef<HTMLButtonElement>(null);
   const visible = actions.filter((action) => !action.hidden);
@@ -42,6 +43,7 @@ export function AdminRowActions({ actions }: AdminRowActionsProps) {
         aria-label="More actions"
         title="More actions"
         popoverTarget={menuId}
+        onClick={() => onMenuOpen?.()}
       >
         <i className="bi bi-three-dots" aria-hidden="true" />
       </button>

@@ -33,6 +33,29 @@ describe("mockAdminFetch", () => {
     expect(oneBody.items[0]?.record?.recordedValue).toBeTypeOf("number");
   });
 
+  it("stamps lastUpdated on a changed finance row and keeps it on the others", async () => {
+    const before = await mockAdminFetch("/v1/admin/finance/accounts");
+    const body = (await before.json()) as {
+      accountRecords: readonly { id: string; description: string; lastUpdated?: string }[];
+    };
+    const monzoDate = body.accountRecords.find((row) => row.id === "ac-2")?.lastUpdated;
+    const saved = await mockAdminFetch("/v1/admin/finance/accounts", {
+      method: "PUT",
+      body: JSON.stringify({
+        accountRecords: body.accountRecords.map((row) =>
+          row.id === "ac-1" ? { ...row, description: "HSBC renamed", lastUpdated: undefined } : row,
+        ),
+      }),
+    });
+    expect(saved.ok).toBe(true);
+    const after = (await saved.json()) as {
+      accountRecords: readonly { id: string; lastUpdated?: string }[];
+    };
+    const today = new Date().toISOString().slice(0, 10);
+    expect(after.accountRecords.find((row) => row.id === "ac-1")?.lastUpdated).toBe(today);
+    expect(after.accountRecords.find((row) => row.id === "ac-2")?.lastUpdated).toBe(monzoDate);
+  });
+
   it("serves listing and partnership progress", async () => {
     const res = await mockAdminFetch("/v1/admin/siutindei/board/progress");
     expect(res.ok).toBe(true);

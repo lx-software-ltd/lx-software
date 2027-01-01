@@ -10,7 +10,7 @@ import {
 } from "./context";
 import type { FinancePersistedState, HouseFinanceData, HouseStatementLine } from "../../financeModel";
 import { isFinanceHistorySheet } from "../../financeHistory";
-import { appendMockFinanceHistory } from "../financeHistoryStore";
+import { appendMockFinanceHistory, stampMockLastUpdated } from "../financeHistoryStore";
 import type { MirroredBookSummary } from "../../mirroredBook";
 import { STATEMENT_BOOK_LABELS, type StatementBookKey } from "../../financeTypes";
 import {
@@ -128,10 +128,11 @@ export function handleF4(ctx: MockCtx): Response | null {
         if (method === "PUT") {
           const body = parseBody(init);
           const previous = (state.finance[listKey] ?? []) as readonly Record<string, unknown>[];
-          const next = (body[listKey] ?? state.finance[listKey]) as readonly Record<string, unknown>[];
+          const incoming = (body[listKey] ?? state.finance[listKey]) as readonly Record<string, unknown>[];
+          const next = stampMockLastUpdated(slug, previous, incoming);
           state.finance = {
             ...state.finance,
-            [listKey]: body[listKey] ?? state.finance[listKey],
+            [listKey]: next,
             ...(body.expenseIncomeAllocationPercents
               ? { expenseIncomeAllocationPercents: body.expenseIncomeAllocationPercents }
               : {}),

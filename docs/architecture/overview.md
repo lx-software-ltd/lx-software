@@ -143,8 +143,10 @@ the row from the current sheet and leaves those versions.
 `GET /v1/admin/finance/history` and `GET /v1/partner/finance/history` return
 them. Query `sheet`, and optionally `record_id`, `after_revision`, `since`,
 `until`, `order`, `limit` (max 200), and `cursor`. The console kebab on a
-row that has versions includes **Show history**, which lists that record's
-dates and historical values.
+row that was created or changed after history started includes **Show history**.
+The dialog lists the UTC date, what changed, and the value the table shows for
+that version. A lone baseline snapshot does not add the button. Deleted records
+stay available from **Deleted records** on the sheet.
 
 A save replaces the whole sheet. If the stored revision changed, the save
 answers 409 and leaves the newer sheet in place. A transient transaction
