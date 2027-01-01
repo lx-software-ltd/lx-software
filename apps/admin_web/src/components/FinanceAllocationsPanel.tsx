@@ -32,12 +32,12 @@ import {
   AdminFilterBar,
   AdminFilterField,
   AdminRecordTable,
-  AdminRowActions,
   ConfirmDialog,
   CurrencySelect,
   MoneyAmount,
   TableSortHeaderButton,
 } from "./ui";
+import { FinanceRecordActions } from "./FinanceRecordActions";
 
 type AllocSortKey = "desc" | "monthly" | "accum" | "ccy" | "last";
 
@@ -763,27 +763,7 @@ export function FinanceAllocationsPanel(props: {
                 </AdminCell>
                 <AdminCell column="last" className="small">{allocationLastUpdatedDisplay(r.lastUpdated)}</AdminCell>
                 <AdminCell column="ops" className="small text-end">
-                  <AdminRowActions
-                    actions={[
-                      {
-                        id: "edit",
-                        label:
-                          r.isCustomAllocation === true
-                            ? "Edit custom allocation"
-                            : "Edit accumulated amount",
-                        iconClassName: "bi bi-pencil",
-                        onClick: () => editor.openEdit(r),
-                      },
-                      {
-                        id: "delete",
-                        label: "Delete custom allocation",
-                        iconClassName: "bi bi-trash",
-                        danger: true,
-                        hidden: r.isCustomAllocation !== true,
-                        onClick: () => editor.requestDelete(r.expenseId),
-                      },
-                    ]}
-                  />
+                  <FinanceRecordActions sheet="allocations" recordId={r.expenseId} title={r.description || "Allocation"} editLabel={r.isCustomAllocation === true ? "Edit custom allocation" : "Edit accumulated amount"} deleteLabel="Delete custom allocation" deleteHidden={r.isCustomAllocation !== true} onEdit={() => editor.openEdit(r)} onDelete={() => editor.requestDelete(r.expenseId)} />
                 </AdminCell>
               </AdminExpandableRow>
             );

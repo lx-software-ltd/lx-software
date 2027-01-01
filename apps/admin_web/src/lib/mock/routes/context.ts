@@ -14,6 +14,8 @@ import type {
   HouseFinanceData,
   FinancePersistedState,
 } from "../../financeModel";
+import type { FinanceHistoryItem } from "../../financeHistory";
+import { financeHistoryFixture } from "../financeHistoryFixture";
 import type {
   MirroredBookSummary,
 } from "../../mirroredBook";
@@ -145,6 +147,7 @@ function sampleResume(): StoredResume {
 
 type MockState = {
   finance: FinancePersistedState;
+  financeHistory: FinanceHistoryItem[];
   books: Record<string, HouseFinanceData>;
   mirrorSummaries: Partial<Record<StatementBookKey, MirroredBookSummary>>;
   seats: BoardSeat[];
@@ -196,6 +199,7 @@ type MockState = {
 function initialMockState(): MockState {
   return {
     finance: structuredClone(financeFixture) as FinancePersistedState,
+    financeHistory: structuredClone(financeHistoryFixture) as FinanceHistoryItem[],
     books: {
       siutindei: structuredClone(siuTinDeiBookFixture) as HouseFinanceData,
       findingalpha: structuredClone(findingAlphaBookFixture) as HouseFinanceData,

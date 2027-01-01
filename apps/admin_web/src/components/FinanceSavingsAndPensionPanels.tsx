@@ -36,13 +36,13 @@ import {
   AdminFilterField,
   AdminFxTotalRow,
   AdminRecordTable,
-  AdminRowActions,
   ConfirmDialog,
   CurrencySelect,
   MoneyAmount,
   StaleValuationBadge,
   TableSortHeaderButton,
 } from "./ui";
+import { FinanceRecordActions } from "./FinanceRecordActions";
 
 function pensionLastUpdatedDisplay(lastUpdated: string | undefined): string {
   if (!lastUpdated) {
@@ -778,23 +778,7 @@ function SimpleMoneyRecordsPanel(props: SimpleMoneyRecordsPanelProps) {
                   ),
                   ops: (
                     <AdminCell key="ops" column="ops" className="small text-end">
-                      <AdminRowActions
-                        actions={[
-                          {
-                            id: "edit",
-                            label: "Edit record",
-                            iconClassName: "bi bi-pencil",
-                            onClick: () => editor.openEdit(r),
-                          },
-                          {
-                            id: "delete",
-                            label: "Delete record",
-                            iconClassName: "bi bi-trash",
-                            danger: true,
-                            onClick: () => editor.requestDelete(r.id),
-                          },
-                        ]}
-                      />
+                      <FinanceRecordActions sheet="pension" recordId={r.id} title={r.fund || "Pension"} onEdit={() => editor.openEdit(r)} onDelete={() => editor.requestDelete(r.id)} />
                     </AdminCell>
                   ),
                 };
@@ -839,23 +823,7 @@ function SimpleMoneyRecordsPanel(props: SimpleMoneyRecordsPanelProps) {
                   ),
                   ops: (
                     <AdminCell key="ops" column="ops" className="small text-end">
-                      <AdminRowActions
-                        actions={[
-                          {
-                            id: "edit",
-                            label: "Edit record",
-                            iconClassName: "bi bi-pencil",
-                            onClick: () => editor.openEdit(r),
-                          },
-                          {
-                            id: "delete",
-                            label: "Delete record",
-                            iconClassName: "bi bi-trash",
-                            danger: true,
-                            onClick: () => editor.requestDelete(r.id),
-                          },
-                        ]}
-                      />
+                      <FinanceRecordActions sheet="savings" recordId={r.id} title={r.deposit || "Savings"} onEdit={() => editor.openEdit(r)} onDelete={() => editor.requestDelete(r.id)} />
                     </AdminCell>
                   ),
                 };

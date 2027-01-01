@@ -12,6 +12,27 @@ describe("mockAdminFetch", () => {
     expect(body.accountRecords.map((r) => r.id)).toContain("ac-1");
   });
 
+  it("serves stored versions for finance records that have a history", async () => {
+    const sheet = await mockAdminFetch("/v1/admin/finance/history?sheet=accounts");
+    expect(sheet.ok).toBe(true);
+    const sheetBody = (await sheet.json()) as {
+      items: readonly { recordId: string; changedAt: string; record?: { recordedValue?: number } }[];
+    };
+    const ids = new Set(sheetBody.items.map((item) => item.recordId));
+    expect(ids.has("ac-1")).toBe(true);
+    expect(ids.has("ac-2")).toBe(false);
+
+    const one = await mockAdminFetch("/v1/admin/finance/history?sheet=accounts&recordId=ac-1&order=desc");
+    expect(one.ok).toBe(true);
+    const oneBody = (await one.json()) as {
+      items: readonly { recordId: string; changedAt: string; record?: { recordedValue?: number } }[];
+    };
+    expect(oneBody.items.length).toBeGreaterThan(1);
+    expect(oneBody.items.every((item) => item.recordId === "ac-1")).toBe(true);
+    expect(oneBody.items[0]?.changedAt >= (oneBody.items[1]?.changedAt ?? "")).toBe(true);
+    expect(oneBody.items[0]?.record?.recordedValue).toBeTypeOf("number");
+  });
+
   it("serves listing and partnership progress", async () => {
     const res = await mockAdminFetch("/v1/admin/siutindei/board/progress");
     expect(res.ok).toBe(true);

@@ -39,13 +39,13 @@ import {
   AdminFilterBar,
   AdminFilterField,
   AdminRecordTable,
-  AdminRowActions,
   ConfirmDialog,
   AdminEditorSection,
   CurrencySelect,
   MoneyAmount,
   TableSortHeaderButton,
 } from "./ui";
+import { FinanceRecordActions } from "./FinanceRecordActions";
 
 type LedgerSortColumnKey = "cat" | "desc" | "house" | "amt" | "ccy";
 
@@ -896,14 +896,7 @@ export function FinanceLedgerSheetPanel({
                   ) : r.isDerivedFromAllocation ? (
                     <span className="visually-hidden">No operations</span>
                   ) : (
-                    <AdminRowActions
-                      actions={[
-                        { id: "edit", label: "Edit record", iconClassName: "bi bi-pencil", onClick: () => openEdit(r) },
-                        { id: "delete", label: "Delete record", iconClassName: "bi bi-trash", danger: true, onClick: () => {
-                          if (!r.isDerivedFromTaggedIncome && !r.isDerivedFromAllocation) editor.requestDelete(r.id);
-                        } },
-                      ]}
-                    />
+                    <FinanceRecordActions sheet={sheetId === "income" ? "income" : "expenses"} recordId={r.id} title={r.description || "Record"} onEdit={() => openEdit(r)} onDelete={() => { if (!r.isDerivedFromTaggedIncome && !r.isDerivedFromAllocation) editor.requestDelete(r.id); }} />
                   )}
                 </AdminCell>
               </AdminExpandableRow>

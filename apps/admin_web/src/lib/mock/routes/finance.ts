@@ -9,6 +9,8 @@ import {
   state,
 } from "./context";
 import type { FinancePersistedState, HouseFinanceData, HouseStatementLine } from "../../financeModel";
+import { isFinanceHistorySheet } from "../../financeHistory";
+import { appendMockFinanceHistory } from "../financeHistoryStore";
 import type { MirroredBookSummary } from "../../mirroredBook";
 import { STATEMENT_BOOK_LABELS, type StatementBookKey } from "../../financeTypes";
 import {
@@ -95,16 +97,38 @@ export function handleMoveExpense(ctx: MockCtx): Response | null {
   return json({ from, to, line });
 }
 
+export function handleFinanceHistory(ctx: MockCtx): Response | null {
+  if (!(ctx.path === "/v1/admin/finance/history" && ctx.method === "GET")) return null;
+  const sheet = ctx.url.searchParams.get("sheet") ?? "";
+  if (!isFinanceHistorySheet(sheet)) {
+    return json({ message: "sheet must be one of: income, expenses, investments, savings, pension, accounts, liabilities, allocations" }, 400);
+  }
+  const recordId = ctx.url.searchParams.get("recordId") ?? ctx.url.searchParams.get("record_id") ?? "";
+  const order = ctx.url.searchParams.get("order") === "desc" ? "desc" : "asc";
+  const items = state.financeHistory
+    .filter((item) => item.sheet === sheet && (!recordId || item.recordId === recordId))
+    .slice()
+    .sort((left, right) => {
+      const byRev = left.revision - right.revision;
+      return order === "desc" ? -byRev || right.changedAt.localeCompare(left.changedAt) : byRev || left.changedAt.localeCompare(right.changedAt);
+    });
+  const revision = items.reduce((max, item) => Math.max(max, item.revision), 0);
+  return json({ sheet, revision, items });
+}
+
 export function handleF4(ctx: MockCtx): Response | null {
   const method = ctx.method;
   const p = ctx.path;
   const init = ctx.init;
   if (!(p.startsWith("/v1/admin/finance/"))) return null;
 
-      const listKey = FINANCE_LIST_KEYS[p.slice("/v1/admin/finance/".length)];
+      const slug = p.slice("/v1/admin/finance/".length);
+      const listKey = FINANCE_LIST_KEYS[slug];
       if (listKey) {
         if (method === "PUT") {
           const body = parseBody(init);
+          const previous = (state.finance[listKey] ?? []) as readonly Record<string, unknown>[];
+          const next = (body[listKey] ?? state.finance[listKey]) as readonly Record<string, unknown>[];
           state.finance = {
             ...state.finance,
             [listKey]: body[listKey] ?? state.finance[listKey],
@@ -112,6 +136,7 @@ export function handleF4(ctx: MockCtx): Response | null {
               ? { expenseIncomeAllocationPercents: body.expenseIncomeAllocationPercents }
               : {}),
           } as FinancePersistedState;
+          appendMockFinanceHistory(state.financeHistory, slug, previous, next);
         }
         return json({
           [listKey]: state.finance[listKey],
