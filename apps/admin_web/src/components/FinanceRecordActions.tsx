@@ -1,6 +1,6 @@
-import { useState } from "react";
-import type { FinanceHistorySheet } from "../lib/financeHistory";
-import { useFinanceHistoryIndex } from "../hooks/useFinanceHistory";
+import { useRef, useState } from "react";
+import { financeHistoryWorthShowing, type FinanceHistorySheet } from "../lib/financeHistory";
+import { useFinanceRecordHistory } from "../hooks/useFinanceHistory";
 import { AdminRowActions } from "./ui";
 import { FinanceHistoryDialog } from "./FinanceHistoryDialog";
 
@@ -25,16 +25,23 @@ export function FinanceRecordActions({
   deleteLabel = "Delete record",
   deleteHidden = false,
 }: FinanceRecordActionsProps) {
-  const history = useFinanceHistoryIndex(sheet);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [menuOpened, setMenuOpened] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const hasHistory = history.recordIds.has(recordId);
+  const history = useFinanceRecordHistory(sheet, recordId, menuOpened || historyOpen);
+  const hasHistory = history.isError || financeHistoryWorthShowing(history.data ?? []);
+
+  const closeHistory = () => {
+    setHistoryOpen(false);
+    queueMicrotask(() => {
+      rootRef.current?.querySelector<HTMLButtonElement>(".admin-kebab")?.focus();
+    });
+  };
 
   return (
-    <div
-      className="text-start"
-      onClick={(event) => event.stopPropagation()}
-    >
+    <div ref={rootRef} className="text-start" onClick={(event) => event.stopPropagation()}>
       <AdminRowActions
+        onMenuOpen={() => setMenuOpened(true)}
         actions={[
           {
             id: "edit",
@@ -65,7 +72,7 @@ export function FinanceRecordActions({
           sheet={sheet}
           recordId={recordId}
           title={title}
-          onClose={() => setHistoryOpen(false)}
+          onClose={closeHistory}
         />
       ) : null}
     </div>

@@ -1,20 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   fetchFinanceHistory,
-  financeHistoryRecordIds,
+  fetchFinanceRecordHistory,
   type FinanceHistorySheet,
 } from "../lib/financeHistory";
 import { keys } from "../lib/queryKeys";
 
-export function useFinanceHistoryIndex(sheet: FinanceHistorySheet) {
-  const query = useQuery({
+export function useFinanceSheetHistory(sheet: FinanceHistorySheet, enabled: boolean) {
+  return useQuery({
     queryKey: keys.financeHistory(sheet),
     queryFn: () => fetchFinanceHistory(sheet),
+    enabled,
   });
-  return {
-    ...query,
-    recordIds: financeHistoryRecordIds(query.data ?? []),
-  };
 }
 
 export function useFinanceRecordHistory(
@@ -24,7 +21,7 @@ export function useFinanceRecordHistory(
 ) {
   return useQuery({
     queryKey: keys.financeHistoryRecord(sheet, recordId),
-    queryFn: () => fetchFinanceHistory(sheet, recordId),
+    queryFn: () => fetchFinanceRecordHistory(sheet, recordId),
     enabled,
   });
 }

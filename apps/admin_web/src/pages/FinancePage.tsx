@@ -4,6 +4,8 @@ import { FinanceDataLoadOrError, FinanceSaveStatus } from "../components/Finance
 import { FinanceInvestmentsPanel } from "../components/FinanceInvestmentsPanel";
 import { FinancePensionPanel, FinanceSavingsPanel } from "../components/FinanceSavingsAndPensionPanels";
 import { FinanceAccountsPanel } from "../components/FinanceAccountsPanel";
+import { FinanceDeletedHistory } from "../components/FinanceDeletedHistory";
+import { isFinanceHistorySheet } from "../lib/financeHistory";
 import { FinanceAllocationsPanel } from "../components/FinanceAllocationsPanel";
 import { FinanceLiabilitiesPanel } from "../components/FinanceLiabilitiesPanel";
 import { FinanceLedgerSheetPanel } from "../components/FinanceLedgerSheetPanel";
@@ -243,6 +245,7 @@ export function FinancePage() {
                 relatedHouseOptions={LEDGER_RELATED_HOUSE_OPTIONS}
               />
             ) : null}
+            {isFinanceHistorySheet(tab) ? <FinanceDeletedHistory sheet={tab} /> : null}
           </div>
           )}
         </>
