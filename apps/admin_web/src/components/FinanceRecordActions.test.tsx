@@ -124,6 +124,38 @@ describe("FinanceRecordActions", () => {
     expect(screen.getByRole("button", { name: "Edit record", hidden: true })).toBeTruthy();
   });
 
+  it("places an extra action between Edit and Show history", async () => {
+    const user = userEvent.setup();
+    const onExtra = vi.fn();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <FinanceRecordActions
+          sheet="accounts"
+          recordId="ac-2"
+          title="HSBC HK current"
+          onEdit={() => undefined}
+          onDelete={() => undefined}
+          extraActions={[
+            {
+              id: "add-expenses",
+              label: "Add expenses",
+              iconClassName: "bi bi-plus-circle",
+              onClick: onExtra,
+            },
+          ]}
+        />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    const labels = screen.getAllByRole("button", { hidden: true }).map((button) => button.textContent);
+    expect(labels.indexOf("Edit record")).toBeLessThan(labels.indexOf("Add expenses"));
+    await user.click(screen.getByRole("button", { name: "Add expenses", hidden: true }));
+    expect(onExtra).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the lookup error instead of hiding history", async () => {
     vi.mocked(adminFetchJson).mockRejectedValue(new Error("History unavailable"));
     const user = userEvent.setup();

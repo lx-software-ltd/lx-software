@@ -208,6 +208,8 @@ export type FinanceAllocationRecord = {
   readonly isPension?: boolean;
   /** Custom allocations only: per-month income when `isIncome` (persisted by admin API). */
   readonly allocationIncomeMonthly?: number;
+  /** UTC month `YYYY-MM` when the kebab applied one monthly amount. */
+  readonly monthlyAppliedMonth?: string;
   /** Linked rows only: copied from the source expense when present. */
   readonly relatedHouse?: HouseKey;
 };

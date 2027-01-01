@@ -36,20 +36,26 @@ export function allocationRecordsToApiPayload(
       if (r.isPension === true) {
         body.isPension = true;
       }
+      if (r.monthlyAppliedMonth) {
+        body.monthlyAppliedMonth = r.monthlyAppliedMonth;
+      }
       return body;
     }
-    const linked: Record<string, unknown> = {
-      expenseId: r.expenseId,
-      accumulatedAmount: r.accumulatedAmount,
-    };
-    if (r.isIncome === true) {
-      linked.isIncome = true;
-    }
-    if (r.isPension === true) {
-      linked.isPension = true;
-    }
-    return linked;
-  });
+  const linked: Record<string, unknown> = {
+    expenseId: r.expenseId,
+    accumulatedAmount: r.accumulatedAmount,
+  };
+  if (r.isIncome === true) {
+    linked.isIncome = true;
+  }
+  if (r.isPension === true) {
+    linked.isPension = true;
+  }
+  if (r.monthlyAppliedMonth) {
+    linked.monthlyAppliedMonth = r.monthlyAppliedMonth;
+  }
+  return linked;
+});
 }
 
 
@@ -62,8 +68,20 @@ function isCustomAllocationRecord(record: FinanceAllocationRecord): boolean {
   );
 }
 
-function roundMoneyAmount(amount: number): number {
-  return Math.round(amount * 100) / 100;
+/** Snap binary dust onto cents. Leave a yearly twelfth unrounded so twelve steps recover the year. */
+function stableMoneyAmount(amount: number): number {
+  const cents = Math.round(amount * 100) / 100;
+  if (Math.abs(amount - cents) < 1e-8) return cents;
+  return amount;
+}
+
+/** UTC calendar month `YYYY-MM`, matching allocation `lastUpdated`. */
+export function allocationUtcMonth(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 7);
+}
+
+function appliedThisMonth(record: FinanceAllocationRecord, month: string): boolean {
+  return record.monthlyAppliedMonth === month;
 }
 
 function positiveMonthlyAmount(amount: number): boolean {
@@ -113,14 +131,37 @@ export function syntheticIncomeLedgerRowsFromAllocations(
 }
 
 
+/** Tags shown on an allocation row. Linked rows stay Expenses and add Income when tagged. */
+export function allocationTagsCellLabel(record: FinanceAllocationRecord): string {
+  const parts: string[] = [];
+  if (!isCustomAllocationRecord(record)) {
+    parts.push("Expenses");
+  }
+  if (record.isIncome === true) {
+    parts.push("Income");
+  }
+  if (record.isPension === true) {
+    parts.push("Pension");
+  }
+  if (parts.length === 0) {
+    return "—";
+  }
+  return parts.join(", ");
+}
+
 /** Kebab action for one monthly step on an income or expense allocation row. */
 export function allocationMonthlyActionKind(
   record: FinanceAllocationRecord,
+  month: string = allocationUtcMonth(),
 ): AllocationMonthlyActionKind | null {
+  if (appliedThisMonth(record, month)) {
+    return null;
+  }
   if (record.isIncome === true) {
-    return positiveMonthlyAmount(allocationRecordIncomeMonthlyValue(record))
-      ? "remove-income"
-      : null;
+    const monthly = allocationRecordIncomeMonthlyValue(record);
+    if (!positiveMonthlyAmount(monthly)) return null;
+    if (record.accumulatedAmount + 1e-9 < monthly) return null;
+    return "remove-income";
   }
   if (!isCustomAllocationRecord(record) && positiveMonthlyAmount(record.monthlyAmount)) {
     return "add-expenses";
@@ -151,26 +192,46 @@ export function allocationMonthlyActionMenu(
 export function applyAllocationMonthlyAction(
   records: readonly FinanceAllocationRecord[],
   expenseId: string,
+  month: string = allocationUtcMonth(),
 ): FinanceAllocationRecord[] {
   return records.map((record) => {
     if (record.expenseId !== expenseId) {
       return record;
     }
-    const kind = allocationMonthlyActionKind(record);
+    const kind = allocationMonthlyActionKind(record, month);
     if (kind === "remove-income") {
       return {
         ...record,
-        accumulatedAmount: roundMoneyAmount(
+        accumulatedAmount: stableMoneyAmount(
           record.accumulatedAmount - allocationRecordIncomeMonthlyValue(record),
         ),
+        monthlyAppliedMonth: month,
       };
     }
     if (kind === "add-expenses") {
       return {
         ...record,
-        accumulatedAmount: roundMoneyAmount(record.accumulatedAmount + record.monthlyAmount),
+        accumulatedAmount: stableMoneyAmount(record.accumulatedAmount + record.monthlyAmount),
+        monthlyAppliedMonth: month,
       };
     }
     return record;
+  });
+}
+
+/** Restore the accumulated amount and applied month from before the last monthly step. */
+export function undoAllocationMonthlyAction(
+  records: readonly FinanceAllocationRecord[],
+  expenseId: string,
+  previousAmount: number,
+  previousMonth: string | undefined,
+): FinanceAllocationRecord[] {
+  return records.map((record) => {
+    if (record.expenseId !== expenseId) return record;
+    const next = { ...record, accumulatedAmount: previousAmount };
+    if (previousMonth) return { ...next, monthlyAppliedMonth: previousMonth };
+    const rest = { ...next };
+    delete rest.monthlyAppliedMonth;
+    return rest;
   });
 }

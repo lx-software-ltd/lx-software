@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FinanceAllocationRecord } from "./types";
 import {
   allocationMonthlyActionKind,
+  allocationTagsCellLabel,
   applyAllocationMonthlyAction,
 } from "./allocations";
 
@@ -71,6 +72,12 @@ describe("allocationMonthlyActionKind", () => {
   });
 });
 
+describe("allocationTagsCellLabel", () => {
+  it("shows Income on a linked row tagged Income", () => {
+    expect(allocationTagsCellLabel({ ...expense, isIncome: true })).toBe("Expenses, Income");
+  });
+});
+
 describe("applyAllocationMonthlyAction", () => {
   it("subtracts monthly income from the accumulated amount", () => {
     const next = applyAllocationMonthlyAction([income, expense], income.expenseId);
@@ -93,5 +100,29 @@ describe("applyAllocationMonthlyAction", () => {
     };
     expect(applyAllocationMonthlyAction([tax], tax.expenseId)[0].accumulatedAmount).toBe(184163.1);
     expect(applyAllocationMonthlyAction([customPot], customPot.expenseId)[0]).toEqual(customPot);
+  });
+
+  it("recovers a yearly amount after twelve monthly steps", () => {
+    let rows: FinanceAllocationRecord[] = [
+      { ...expense, monthlyAmount: 100 / 12, accumulatedAmount: 0 },
+    ];
+    for (let step = 1; step <= 12; step += 1) {
+      const month = `2026-${String(step).padStart(2, "0")}`;
+      rows = applyAllocationMonthlyAction(rows, expense.expenseId, month);
+    }
+    expect(rows[0].accumulatedAmount).toBe(100);
+  });
+
+  it("does not take income below zero", () => {
+    const low: FinanceAllocationRecord = { ...income, accumulatedAmount: 7000 };
+    expect(allocationMonthlyActionKind(low)).toBeNull();
+    expect(applyAllocationMonthlyAction([low], low.expenseId)[0].accumulatedAmount).toBe(7000);
+  });
+
+  it("marks the UTC month and hides the action until the next month", () => {
+    const applied = applyAllocationMonthlyAction([expense], expense.expenseId, "2027-01");
+    expect(applied[0].monthlyAppliedMonth).toBe("2027-01");
+    expect(allocationMonthlyActionKind(applied[0], "2027-01")).toBeNull();
+    expect(allocationMonthlyActionKind(applied[0], "2027-02")).toBe("add-expenses");
   });
 });

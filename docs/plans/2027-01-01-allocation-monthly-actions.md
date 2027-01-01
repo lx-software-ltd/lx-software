@@ -18,9 +18,10 @@ A bulk “apply this month” control, changing Income or Expenses ledger rows, 
 
 ## Files
 
-- `apps/admin_web/src/lib/finance/allocations.ts` and `lib/financeModel.test.ts`
-- `apps/admin_web/src/components/FinanceRecordActions.tsx` and its test
-- `apps/admin_web/src/components/FinanceAllocationsPanel.tsx` (allow-listed; must not grow)
+- `apps/admin_web/src/lib/finance/allocations.ts`
+- `apps/admin_web/src/lib/finance/allocationsMonthly.test.ts`
+- `apps/admin_web/src/components/FinanceRecordActions.tsx`
+- `apps/admin_web/src/components/FinanceAllocationsPanel.tsx`
 - `apps/admin_web/src/components/FinanceAllocationsPanel.test.tsx`
 - Mock allocations PUT rebuilds the same full rows as the live API, so a save keeps description and monthly amount
 

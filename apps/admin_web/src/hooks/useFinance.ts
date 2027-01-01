@@ -140,6 +140,22 @@ export function saveHouseMutationOptions(qc: QueryClient) {
 
 export function saveAllocationRecordsMutationOptions(qc: QueryClient) {
   return {
+    onMutate: async (records: readonly FinanceAllocationRecord[]) => {
+      await qc.cancelQueries({ queryKey: keys.finance });
+      const previous = qc.getQueryData<FinancePersistedState>(keys.finance);
+      qc.setQueryData<FinancePersistedState>(keys.finance, (old) => ({
+        ...(old ?? DEFAULT_FINANCE_STATE),
+        allocationRecords: [...records],
+      }));
+      return { previous };
+    },
+    onError: (
+      _error: Error,
+      _records: readonly FinanceAllocationRecord[],
+      context: { previous: FinancePersistedState | undefined } | undefined,
+    ) => {
+      if (context?.previous) qc.setQueryData(keys.finance, context.previous);
+    },
     mutationFn: async (records: readonly FinanceAllocationRecord[]) => {
       const res = await adminFetchJson<Record<string, unknown>>("/v1/admin/finance/allocations", {
         method: "PUT",
@@ -346,6 +362,7 @@ export function useFinance() {
         prev: readonly FinanceAllocationRecord[],
       ) => readonly FinanceAllocationRecord[],
     ) => {
+      if (saveAllocationRecords.isPending) return;
       const state = qc.getQueryData<FinancePersistedState>(keys.finance);
       const prev = state?.allocationRecords ?? DEFAULT_FINANCE_STATE.allocationRecords;
       const next = patch(prev);

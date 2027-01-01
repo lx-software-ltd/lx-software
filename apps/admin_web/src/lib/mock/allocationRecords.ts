@@ -37,6 +37,9 @@ function linkedAllocationRow(
     ...(expense.relatedHouse ? { relatedHouse: expense.relatedHouse } : {}),
     ...(stored?.isIncome === true ? { isIncome: true as const } : {}),
     ...(stored?.isPension === true ? { isPension: true as const } : {}),
+    ...(typeof stored?.monthlyAppliedMonth === "string" && /^\d{4}-\d{2}$/.test(stored.monthlyAppliedMonth)
+      ? { monthlyAppliedMonth: stored.monthlyAppliedMonth }
+      : {}),
     ...(lastUpdated ? { lastUpdated } : {}),
   };
 }
@@ -66,9 +69,12 @@ export function rebuildMockAllocationRecords(
     out.push(linkedAllocationRow(expense, byStored.get(expense.id)));
   }
 
+  const expenseIds = new Set(finance.expenseRecords.map((expense) => expense.id));
+  for (const expense of derived) expenseIds.add(expense.id);
+
   for (const row of stored) {
     const expenseId = storedId(row);
-    if (!expenseId || linkedIds.has(expenseId)) continue;
+    if (!expenseId || linkedIds.has(expenseId) || expenseIds.has(expenseId)) continue;
     const description = typeof row.description === "string" ? row.description.trim() : "";
     if (!description) continue;
     const currency = typeof row.currency === "string" && row.currency ? row.currency : "HKD";
@@ -93,6 +99,9 @@ export function rebuildMockAllocationRecords(
         ? { allocationIncomeMonthly: incomeMonthly }
         : {}),
       ...(row.isPension === true ? { isPension: true as const } : {}),
+      ...(typeof row.monthlyAppliedMonth === "string" && /^\d{4}-\d{2}$/.test(row.monthlyAppliedMonth)
+        ? { monthlyAppliedMonth: row.monthlyAppliedMonth }
+        : {}),
       ...(lastUpdated ? { lastUpdated } : {}),
     });
   }
@@ -111,6 +120,7 @@ function allocationStampKey(row: StoredRow, linked: boolean): string {
       accumulatedAmount: storedAmount(row),
       isIncome: row.isIncome === true,
       isPension: row.isPension === true,
+      monthlyAppliedMonth: row.monthlyAppliedMonth ?? null,
     });
   }
   return JSON.stringify({
@@ -120,6 +130,7 @@ function allocationStampKey(row: StoredRow, linked: boolean): string {
     isIncome: row.isIncome === true,
     allocationIncomeMonthly: row.allocationIncomeMonthly ?? null,
     isPension: row.isPension === true,
+    monthlyAppliedMonth: row.monthlyAppliedMonth ?? null,
   });
 }
 
