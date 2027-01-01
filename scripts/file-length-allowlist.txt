@@ -2,10 +2,10 @@
 # A listed file may not grow. Lower the number when it shrinks.
 # Remove the line when the file is at or under its ceiling
 # (500 for backend/lambda Python, 800 for app and CDK TypeScript).
-apps/admin_web/src/components/FinanceAllocationsPanel.tsx 849
-apps/admin_web/src/components/FinanceInvestmentsPanel.tsx 1082
-apps/admin_web/src/components/FinanceLedgerSheetPanel.tsx 951
-apps/admin_web/src/components/FinanceSavingsAndPensionPanels.tsx 987
+apps/admin_web/src/components/FinanceAllocationsPanel.tsx 829
+apps/admin_web/src/components/FinanceInvestmentsPanel.tsx 1066
+apps/admin_web/src/components/FinanceLedgerSheetPanel.tsx 944
+apps/admin_web/src/components/FinanceSavingsAndPensionPanels.tsx 955
 apps/admin_web/src/components/HouseStatementPanel.tsx 959
 apps/admin_web/src/lib/board/types.ts 1333
 apps/admin_web/src/lib/mock/fixtures.ts 1240

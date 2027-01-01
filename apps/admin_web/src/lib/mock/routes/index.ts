@@ -66,6 +66,11 @@ export const mockRoutes: readonly MockRoute[] = [
     handler: modules.finance.handleMoveExpense,
   },
   {
+    method: "GET",
+    pattern: /^\/v1\/admin\/finance\/history$/,
+    handler: modules.finance.handleFinanceHistory,
+  },
+  {
     pattern: new RegExp('^/v1/admin/finance/'),
     handler: modules.finance.handleF4,
   },

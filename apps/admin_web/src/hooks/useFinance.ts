@@ -107,6 +107,7 @@ export function financeRecordsPutMutationOptions(
         ...(old ?? DEFAULT_FINANCE_STATE),
         [spec.listKey]: records,
       }));
+      void qc.invalidateQueries({ queryKey: keys.financeHistoryAll });
     },
   };
 }
@@ -152,6 +153,7 @@ export function saveAllocationRecordsMutationOptions(qc: QueryClient) {
         ...(old ?? DEFAULT_FINANCE_STATE),
         allocationRecords: records,
       }));
+      void qc.invalidateQueries({ queryKey: keys.financeHistoryAll });
     },
   };
 }
@@ -208,6 +210,7 @@ export function saveLedgerSheetMutationOptions(qc: QueryClient) {
       if (payload.sheet === "expenses") {
         const fresh = await fetchFinance();
         qc.setQueryData<FinancePersistedState>(keys.finance, fresh);
+        void qc.invalidateQueries({ queryKey: keys.financeHistoryAll });
         return;
       }
       qc.setQueryData<FinancePersistedState>(keys.finance, (old) => ({
@@ -217,6 +220,7 @@ export function saveLedgerSheetMutationOptions(qc: QueryClient) {
           ? { expenseIncomeAllocationPercents: payload.expenseIncomeAllocationPercents }
           : {}),
       }));
+      void qc.invalidateQueries({ queryKey: keys.financeHistoryAll });
     },
   };
 }

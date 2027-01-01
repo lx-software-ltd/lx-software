@@ -33,13 +33,13 @@ import {
   AdminFilterField,
   AdminFxTotalRow,
   AdminRecordTable,
-  AdminRowActions,
   ConfirmDialog,
   CurrencySelect,
   MoneyAmount,
   StaleValuationBadge,
   TableSortHeaderButton,
 } from "./ui";
+import { FinanceRecordActions } from "./FinanceRecordActions";
 
 function accountLastUpdatedDisplay(lastUpdated: string | undefined): string {
   if (!lastUpdated) {
@@ -549,22 +549,12 @@ export function FinanceAccountsPanel(props: {
                   <StaleValuationBadge lastUpdated={r.lastUpdated} />
                 </AdminCell>
                 <AdminCell column="ops" className="small text-end">
-                  <AdminRowActions
-                    actions={[
-                      {
-                        id: "edit",
-                        label: "Edit record",
-                        iconClassName: "bi bi-pencil",
-                        onClick: () => editor.openEdit(r),
-                      },
-                      {
-                        id: "delete",
-                        label: "Delete record",
-                        iconClassName: "bi bi-trash",
-                        danger: true,
-                        onClick: () => editor.requestDelete(r.id),
-                      },
-                    ]}
+                  <FinanceRecordActions
+                    sheet="accounts"
+                    recordId={r.id}
+                    title={r.description || "Account"}
+                    onEdit={() => editor.openEdit(r)}
+                    onDelete={() => editor.requestDelete(r.id)}
                   />
                 </AdminCell>
               </AdminExpandableRow>

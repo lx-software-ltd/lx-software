@@ -45,7 +45,6 @@ import {
   AdminFilterBar,
   AdminFilterField,
   AdminRecordTable,
-  AdminRowActions,
   ConfirmDialog,
   AdminTableTotalCurrency,
   CurrencySelect,
@@ -53,6 +52,7 @@ import {
   StaleValuationBadge,
   TableSortHeaderButton,
 } from "./ui";
+import { FinanceRecordActions } from "./FinanceRecordActions";
 
 function parseOptionalUnit(raw: string): number | undefined | null {
   const t = raw.trim();
@@ -949,23 +949,7 @@ export function FinanceInvestmentsPanel({
                   <StaleValuationBadge lastUpdated={r.lastUpdated} />
                 </AdminCell>
                 <AdminCell column="ops" className="small text-end">
-                  <AdminRowActions
-                    actions={[
-                      {
-                        id: "edit",
-                        label: "Edit record",
-                        iconClassName: "bi bi-pencil",
-                        onClick: () => editor.openEdit(r),
-                      },
-                      {
-                        id: "delete",
-                        label: "Delete record",
-                        iconClassName: "bi bi-trash",
-                        danger: true,
-                        onClick: () => editor.requestDelete(r.id),
-                      },
-                    ]}
-                  />
+                  <FinanceRecordActions sheet="investments" recordId={r.id} title={r.provider || "Investment"} onEdit={() => editor.openEdit(r)} onDelete={() => editor.requestDelete(r.id)} />
                 </AdminCell>
               </AdminExpandableRow>
             ))
