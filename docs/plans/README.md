@@ -91,3 +91,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2026-12-23-ci-brief-and-week-cap.md`](2026-12-23-ci-brief-and-week-cap.md) | Keep the content brief, the week-cap test, and the Pillow audit passing |
 | [`2027-01-01-finance-record-history.md`](2027-01-01-finance-record-history.md) | Show a House Finance row's stored versions from the kebab menu |
 | [`2027-01-01-finance-history-review-fixes.md`](2027-01-01-finance-history-review-fixes.md) | Fix the Show history review findings on values, labels, focus, and loading |
+| [`2027-01-01-allocation-monthly-actions.md`](2027-01-01-allocation-monthly-actions.md) | Allocations kebab applies one monthly amount to the accumulated total |

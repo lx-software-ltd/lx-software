@@ -12,7 +12,7 @@ import { DRAFT_RECORD_ID } from "../lib/expandedRecord";
 import { useRecordEditor } from "../hooks/useRecordEditor";
 import { useSortState } from "../hooks/useSortState";
 import {
-  CUSTOM_ALLOCATION_EXPENSE_ID_PREFIX,
+  CUSTOM_ALLOCATION_EXPENSE_ID_PREFIX, allocationMonthlyActionMenu, applyAllocationMonthlyAction,
   type FinanceAllocationRecord,
   newCustomAllocationExpenseId,
 } from "../lib/financeModel";
@@ -763,7 +763,7 @@ export function FinanceAllocationsPanel(props: {
                 </AdminCell>
                 <AdminCell column="last" className="small">{allocationLastUpdatedDisplay(r.lastUpdated)}</AdminCell>
                 <AdminCell column="ops" className="small text-end">
-                  <FinanceRecordActions sheet="allocations" recordId={r.expenseId} title={r.description || "Allocation"} editLabel={r.isCustomAllocation === true ? "Edit custom allocation" : "Edit accumulated amount"} deleteLabel="Delete custom allocation" deleteHidden={r.isCustomAllocation !== true} onEdit={() => editor.openEdit(r)} onDelete={() => editor.requestDelete(r.expenseId)} />
+                  <FinanceRecordActions sheet="allocations" recordId={r.expenseId} title={r.description || "Allocation"} editLabel={r.isCustomAllocation === true ? "Edit custom allocation" : "Edit accumulated amount"} deleteLabel="Delete custom allocation" deleteHidden={r.isCustomAllocation !== true} extraActions={(() => { const action = allocationMonthlyActionMenu(r); return action ? [{ ...action, disabled: isSaving, onClick: () => { onPatch((prev) => applyAllocationMonthlyAction(prev, r.expenseId)); if (editor.expandedId === r.expenseId) editor.close(); } }] : []; })()} onEdit={() => editor.openEdit(r)} onDelete={() => editor.requestDelete(r.expenseId)} />
                 </AdminCell>
               </AdminExpandableRow>
             );

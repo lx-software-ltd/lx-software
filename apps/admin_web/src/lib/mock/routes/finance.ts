@@ -11,6 +11,11 @@ import {
 import type { FinancePersistedState, HouseFinanceData, HouseStatementLine } from "../../financeModel";
 import { isFinanceHistorySheet } from "../../financeHistory";
 import { appendMockFinanceHistory, stampMockLastUpdated } from "../financeHistoryStore";
+import {
+  mockLinkedAllocationIds,
+  rebuildMockAllocationRecords,
+  stampMockAllocationLastUpdated,
+} from "../allocationRecords";
 import type { MirroredBookSummary } from "../../mirroredBook";
 import { STATEMENT_BOOK_LABELS, type StatementBookKey } from "../../financeTypes";
 import {
@@ -24,7 +29,13 @@ export function handleF0(ctx: MockCtx): Response | null {
   const method = ctx.method;
   const p = ctx.path;
   if (!(p === "/v1/admin/finance" && method === "GET")) return null;
-  return json(state.finance);
+  return json({
+    ...state.finance,
+    allocationRecords: rebuildMockAllocationRecords(
+      state.finance,
+      state.finance.allocationRecords as unknown as readonly Record<string, unknown>[],
+    ),
+  });
 }
 
 export function handleF1(ctx: MockCtx): Response | null {
@@ -129,18 +140,39 @@ export function handleF4(ctx: MockCtx): Response | null {
           const body = parseBody(init);
           const previous = (state.finance[listKey] ?? []) as readonly Record<string, unknown>[];
           const incoming = (body[listKey] ?? state.finance[listKey]) as readonly Record<string, unknown>[];
-          const next = stampMockLastUpdated(slug, previous, incoming);
-          state.finance = {
-            ...state.finance,
-            [listKey]: next,
-            ...(body.expenseIncomeAllocationPercents
-              ? { expenseIncomeAllocationPercents: body.expenseIncomeAllocationPercents }
-              : {}),
-          } as FinancePersistedState;
-          appendMockFinanceHistory(state.financeHistory, slug, previous, next);
+          if (slug === "allocations") {
+            const stamped = stampMockAllocationLastUpdated(
+              previous,
+              incoming,
+              mockLinkedAllocationIds(state.finance),
+            );
+            const next = rebuildMockAllocationRecords(state.finance, stamped);
+            state.finance = {
+              ...state.finance,
+              allocationRecords: next,
+            };
+            appendMockFinanceHistory(state.financeHistory, slug, previous, next);
+          } else {
+            const next = stampMockLastUpdated(slug, previous, incoming);
+            state.finance = {
+              ...state.finance,
+              [listKey]: next,
+              ...(body.expenseIncomeAllocationPercents
+                ? { expenseIncomeAllocationPercents: body.expenseIncomeAllocationPercents }
+                : {}),
+            } as FinancePersistedState;
+            appendMockFinanceHistory(state.financeHistory, slug, previous, next);
+          }
         }
+        const records =
+          slug === "allocations"
+            ? rebuildMockAllocationRecords(
+                state.finance,
+                state.finance.allocationRecords as unknown as readonly Record<string, unknown>[],
+              )
+            : state.finance[listKey];
         return json({
-          [listKey]: state.finance[listKey],
+          [listKey]: records,
           expenseIncomeAllocationPercents: state.finance.expenseIncomeAllocationPercents,
         });
       }

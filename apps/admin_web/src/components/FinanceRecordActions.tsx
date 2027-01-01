@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { financeHistoryWorthShowing, type FinanceHistorySheet } from "../lib/financeHistory";
 import { useFinanceRecordHistory } from "../hooks/useFinanceHistory";
-import { AdminRowActions } from "./ui";
+import { AdminRowActions, type AdminRowAction } from "./ui";
 import { FinanceHistoryDialog } from "./FinanceHistoryDialog";
 
 export type FinanceRecordActionsProps = {
@@ -13,6 +13,7 @@ export type FinanceRecordActionsProps = {
   readonly editLabel?: string;
   readonly deleteLabel?: string;
   readonly deleteHidden?: boolean;
+  readonly extraActions?: readonly AdminRowAction[];
 };
 
 export function FinanceRecordActions({
@@ -24,6 +25,7 @@ export function FinanceRecordActions({
   editLabel = "Edit record",
   deleteLabel = "Delete record",
   deleteHidden = false,
+  extraActions = [],
 }: FinanceRecordActionsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menuOpened, setMenuOpened] = useState(false);
@@ -49,6 +51,7 @@ export function FinanceRecordActions({
             iconClassName: "bi bi-pencil",
             onClick: onEdit,
           },
+          ...extraActions,
           {
             id: "history",
             label: "Show history",
