@@ -14,6 +14,7 @@ export type FinanceRecordActionsProps = {
   readonly deleteLabel?: string;
   readonly deleteHidden?: boolean;
   readonly extraActions?: readonly AdminRowAction[];
+  readonly actionsDisabled?: boolean;
 };
 
 export function FinanceRecordActions({
@@ -26,6 +27,7 @@ export function FinanceRecordActions({
   deleteLabel = "Delete record",
   deleteHidden = false,
   extraActions = [],
+  actionsDisabled = false,
 }: FinanceRecordActionsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menuOpened, setMenuOpened] = useState(false);
@@ -49,9 +51,13 @@ export function FinanceRecordActions({
             id: "edit",
             label: editLabel,
             iconClassName: "bi bi-pencil",
+            disabled: actionsDisabled,
             onClick: onEdit,
           },
-          ...extraActions,
+          ...extraActions.map((action) => ({
+            ...action,
+            disabled: actionsDisabled || action.disabled,
+          })),
           {
             id: "history",
             label: "Show history",
@@ -65,6 +71,7 @@ export function FinanceRecordActions({
             iconClassName: "bi bi-trash",
             danger: true,
             hidden: deleteHidden,
+            disabled: actionsDisabled,
             onClick: onDelete,
           },
         ]}

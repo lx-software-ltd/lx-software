@@ -480,6 +480,9 @@ export function normalizeAllocationRecords(input: unknown): FinanceAllocationRec
       }
     }
 
+    const appliedRaw = str(row, "monthlyAppliedMonth");
+    const monthlyAppliedMonth = /^\d{4}-\d{2}$/.test(appliedRaw) ? appliedRaw : undefined;
+
     const rec: FinanceAllocationRecord = {
       expenseId,
       description,
@@ -490,6 +493,7 @@ export function normalizeAllocationRecords(input: unknown): FinanceAllocationRec
       ...(isIncome ? { isIncome: true as const } : {}),
       ...(isPension ? { isPension: true as const } : {}),
       ...(allocationIncomeMonthly !== undefined ? { allocationIncomeMonthly } : {}),
+      ...(monthlyAppliedMonth ? { monthlyAppliedMonth } : {}),
       ...(relatedHouse ? { relatedHouse } : {}),
     };
     out.push(lastUpdated === undefined ? rec : { ...rec, lastUpdated });

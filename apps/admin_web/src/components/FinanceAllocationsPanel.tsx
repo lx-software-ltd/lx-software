@@ -1,18 +1,22 @@
 import { type FormEvent, useMemo, useState } from "react";
-import { compareBy } from "../lib/compareBy";
+import { useAllocationMonthlyActions } from "../hooks/useAllocationMonthlyActions";
 import {
   coerceSupportedCurrency,
   GLOBAL_DEFAULT_CURRENCY,
   type CurrencyCode,
 } from "../lib/currencies";
-import { formatDateUtc } from "../lib/formatDisplay";
 import { parseAmount } from "../lib/formParse";
 import { convertAmountToBase } from "../lib/frankfurterRates";
 import { DRAFT_RECORD_ID } from "../lib/expandedRecord";
 import { useRecordEditor } from "../hooks/useRecordEditor";
 import { useSortState } from "../hooks/useSortState";
 import {
-  CUSTOM_ALLOCATION_EXPENSE_ID_PREFIX, allocationMonthlyActionMenu, applyAllocationMonthlyAction,
+  allocationLastUpdatedDisplay,
+  allocationMonthlyColumnDisplay,
+  allocationTagsDisplay,
+  compareAllocations,
+  linkedStoredRowPatch,
+  type AllocSortKey,
   type FinanceAllocationRecord,
   newCustomAllocationExpenseId,
 } from "../lib/financeModel";
@@ -38,113 +42,6 @@ import {
   TableSortHeaderButton,
 } from "./ui";
 import { FinanceRecordActions } from "./FinanceRecordActions";
-
-type AllocSortKey = "desc" | "monthly" | "accum" | "ccy" | "last";
-
-function allocationLastUpdatedDisplay(lastUpdated: string | undefined): string {
-  if (!lastUpdated) {
-    return "—";
-  }
-  return formatDateUtc(`${lastUpdated}T00:00:00.000Z`);
-}
-
-/** Linked rows mirror an expense tagged Allocate; custom rows are created on the Allocations tab. */
-function allocationTagsCellLabel(r: FinanceAllocationRecord): string {
-  const isCustom =
-    r.isCustomAllocation === true || r.expenseId.startsWith(CUSTOM_ALLOCATION_EXPENSE_ID_PREFIX);
-  const parts: string[] = [];
-  if (!isCustom) {
-    parts.push("Expenses");
-  } else if (r.isIncome === true) {
-    parts.push("Income");
-  }
-  if (r.isPension === true) {
-    parts.push("Pension");
-  }
-  if (parts.length === 0) {
-    return "—";
-  }
-  return parts.join(", ");
-}
-
-function compareAllocations(
-  a: FinanceAllocationRecord,
-  b: FinanceAllocationRecord,
-  sortKey: AllocSortKey,
-  sortDir: "asc" | "desc",
-): number {
-  return compareBy(
-    a,
-    b,
-    sortDir,
-    (left, right) => {
-      switch (sortKey) {
-        case "desc":
-          return left.description.localeCompare(right.description, undefined, { sensitivity: "base" });
-        case "monthly":
-          return left.monthlyAmount === right.monthlyAmount
-            ? 0
-            : left.monthlyAmount < right.monthlyAmount
-              ? -1
-              : 1;
-        case "accum":
-          return left.accumulatedAmount === right.accumulatedAmount
-            ? 0
-            : left.accumulatedAmount < right.accumulatedAmount
-              ? -1
-              : 1;
-        case "ccy":
-          return left.currency.localeCompare(right.currency, undefined, { sensitivity: "base" });
-        case "last": {
-          const sa = left.lastUpdated ?? "";
-          const sb = right.lastUpdated ?? "";
-          if (!sa && !sb) return 0;
-          if (!sa) return 1;
-          if (!sb) return -1;
-          return sa.localeCompare(sb);
-        }
-        default:
-          return 0;
-      }
-    },
-    (left, right) => left.expenseId.localeCompare(right.expenseId),
-  );
-}
-
-/** Linked row patch from editor: optional Income and Pension tags (omit when unchecked). */
-function linkedStoredRowPatch(
-  row: FinanceAllocationRecord,
-  accumulatedAmount: number,
-  flags: { readonly isIncome: boolean; readonly isPension: boolean },
-): FinanceAllocationRecord {
-  return {
-    expenseId: row.expenseId,
-    description: row.description,
-    monthlyAmount: row.monthlyAmount,
-    accumulatedAmount,
-    currency: row.currency,
-    ...(row.lastUpdated !== undefined ? { lastUpdated: row.lastUpdated } : {}),
-    ...(row.relatedHouse !== undefined ? { relatedHouse: row.relatedHouse } : {}),
-    ...(flags.isIncome ? { isIncome: true as const } : {}),
-    ...(flags.isPension ? { isPension: true as const } : {}),
-  };
-}
-
-function allocationMonthlyColumnDisplay(
-  row: FinanceAllocationRecord,
-): { readonly kind: "dash" } | { readonly kind: "amount"; readonly value: number; readonly currency: string } {
-  if (row.isCustomAllocation === true) {
-    if (row.isIncome === true) {
-      return {
-        kind: "amount",
-        value: row.allocationIncomeMonthly ?? 0,
-        currency: row.currency,
-      };
-    }
-    return { kind: "dash" };
-  }
-  return { kind: "amount", value: row.monthlyAmount, currency: row.currency };
-}
 
 type AllocationFormState = {
   description: string;
@@ -345,7 +242,7 @@ export function FinanceAllocationsPanel(props: {
           const hay = [r.description, r.currency, String(r.monthlyAmount), String(r.accumulatedAmount)]
             .join(" ")
             .toLowerCase();
-          const tagHay = allocationTagsCellLabel(r).toLowerCase();
+          const tagHay = allocationTagsDisplay(r).toLowerCase();
           return `${hay} ${tagHay}`.includes(q);
         });
     if (sortKey !== null) {
@@ -401,6 +298,12 @@ export function FinanceAllocationsPanel(props: {
   ]);
 
   const editorFormId = "finance-allocations-editor-form";
+  const monthly = useAllocationMonthlyActions({
+    records,
+    onPatch,
+    editorOpen: editor.formOpen,
+    requestClose: (commit) => editor.request(null, commit),
+  });
 
   function submitCustomAllocationCore() {
     const d = customDesc.trim();
@@ -438,6 +341,7 @@ export function FinanceAllocationsPanel(props: {
                   isIncome: true as const,
                   allocationIncomeMonthly: inc,
                   ...(customIsPension ? { isPension: true as const } : {}),
+                  ...(r.monthlyAppliedMonth ? { monthlyAppliedMonth: r.monthlyAppliedMonth } : {}),
                 }
               : r,
           ),
@@ -470,6 +374,7 @@ export function FinanceAllocationsPanel(props: {
                 monthlyAmount: 0,
                 isCustomAllocation: true as const,
                 ...(customIsPension ? { isPension: true as const } : {}),
+                ...(r.monthlyAppliedMonth ? { monthlyAppliedMonth: r.monthlyAppliedMonth } : {}),
               }
             : r,
         ),
@@ -735,7 +640,7 @@ export function FinanceAllocationsPanel(props: {
                 <AdminCell column="desc" className="small">
                   {r.description}
                   <AdminDataTableCellMeta>
-                    {allocationTagsCellLabel(r)}
+                    {allocationTagsDisplay(r)}
                     {monthlyCol.kind === "dash" ? null : (
                       <>
                         {" · "}
@@ -747,7 +652,7 @@ export function FinanceAllocationsPanel(props: {
                     <MoneyAmount amount={r.accumulatedAmount} currency={r.currency} />
                   </AdminDataTableCellMeta>
                 </AdminCell>
-                <AdminCell column="tags" className="small text-muted">{allocationTagsCellLabel(r)}</AdminCell>
+                <AdminCell column="tags" className="small text-muted">{allocationTagsDisplay(r)}</AdminCell>
                 <AdminCell column="monthly" className="small text-end">
                   {monthlyCol.kind === "dash" ? (
                     <span className="text-muted">—</span>
@@ -763,7 +668,18 @@ export function FinanceAllocationsPanel(props: {
                 </AdminCell>
                 <AdminCell column="last" className="small">{allocationLastUpdatedDisplay(r.lastUpdated)}</AdminCell>
                 <AdminCell column="ops" className="small text-end">
-                  <FinanceRecordActions sheet="allocations" recordId={r.expenseId} title={r.description || "Allocation"} editLabel={r.isCustomAllocation === true ? "Edit custom allocation" : "Edit accumulated amount"} deleteLabel="Delete custom allocation" deleteHidden={r.isCustomAllocation !== true} extraActions={(() => { const action = allocationMonthlyActionMenu(r); return action ? [{ ...action, disabled: isSaving, onClick: () => { onPatch((prev) => applyAllocationMonthlyAction(prev, r.expenseId)); if (editor.expandedId === r.expenseId) editor.close(); } }] : []; })()} onEdit={() => editor.openEdit(r)} onDelete={() => editor.requestDelete(r.expenseId)} />
+                  <FinanceRecordActions
+                    sheet="allocations"
+                    recordId={r.expenseId}
+                    title={r.description || "Allocation"}
+                    editLabel={r.isCustomAllocation === true ? "Edit custom allocation" : "Edit accumulated amount"}
+                    deleteLabel="Delete custom allocation"
+                    deleteHidden={r.isCustomAllocation !== true}
+                    actionsDisabled={isSaving}
+                    extraActions={monthly.extraActions(r)}
+                    onEdit={() => editor.openEdit(r)}
+                    onDelete={() => editor.requestDelete(r.expenseId)}
+                  />
                 </AdminCell>
               </AdminExpandableRow>
             );
@@ -822,6 +738,14 @@ export function FinanceAllocationsPanel(props: {
           tone="danger"
           onConfirm={editor.acceptPending}
           onCancel={editor.cancelPending}
+        />
+        <ConfirmDialog
+          open={monthly.pending !== null}
+          title={monthly.pending?.label ?? "Apply monthly amount"}
+          body={monthly.pending?.body ?? ""}
+          confirmLabel={monthly.pending?.label ?? "Apply"}
+          onConfirm={monthly.confirm}
+          onCancel={monthly.cancel}
         />
       </AdminRecordTable>
     </div>

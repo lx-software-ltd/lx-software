@@ -92,3 +92,4 @@ before any write. The zone map is [`docs/architecture/zones.md`](../architecture
 | [`2027-01-01-finance-record-history.md`](2027-01-01-finance-record-history.md) | Show a House Finance row's stored versions from the kebab menu |
 | [`2027-01-01-finance-history-review-fixes.md`](2027-01-01-finance-history-review-fixes.md) | Fix the Show history review findings on values, labels, focus, and loading |
 | [`2027-01-01-allocation-monthly-actions.md`](2027-01-01-allocation-monthly-actions.md) | Allocations kebab applies one monthly amount to the accumulated total |
+| [`2027-01-01-allocation-monthly-action-fixes.md`](2027-01-01-allocation-monthly-action-fixes.md) | Confirm, undo, and guard the Allocations monthly actions |

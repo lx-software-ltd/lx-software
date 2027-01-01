@@ -2,7 +2,6 @@
 # A listed file may not grow. Lower the number when it shrinks.
 # Remove the line when the file is at or under its ceiling
 # (500 for backend/lambda Python, 800 for app and CDK TypeScript).
-apps/admin_web/src/components/FinanceAllocationsPanel.tsx 829
 apps/admin_web/src/components/FinanceInvestmentsPanel.tsx 1066
 apps/admin_web/src/components/FinanceLedgerSheetPanel.tsx 944
 apps/admin_web/src/components/FinanceSavingsAndPensionPanels.tsx 955
@@ -39,7 +38,7 @@ backend/lambda/admin/board_store.py 2621
 backend/lambda/admin/board_stores.py 1002
 backend/lambda/admin/board_tools.py 1669
 backend/lambda/admin/dispatch.py 1119
-backend/lambda/admin/finance_store.py 2426
+backend/lambda/admin/finance_store.py 2029
 backend/lambda/admin/linkedin.py 820
 backend/lambda/admin/linkedin_draft.py 971
 backend/lambda/admin/linkedin_image.py 679

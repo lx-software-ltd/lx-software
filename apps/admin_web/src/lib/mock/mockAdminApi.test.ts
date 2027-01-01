@@ -81,6 +81,28 @@ describe("mockAdminFetch", () => {
     );
   });
 
+  it("drops a stored allocation after its expense is no longer allocated", async () => {
+    const finance = await mockAdminFetch("/v1/admin/finance");
+    const body = (await finance.json()) as {
+      expenseRecords: readonly Record<string, unknown>[];
+    };
+    const saved = await mockAdminFetch("/v1/admin/finance/expenses", {
+      method: "PUT",
+      body: JSON.stringify({
+        expenseRecords: body.expenseRecords.map((row) =>
+          row.id === "ex-4" ? { ...row, isAllocate: false } : row,
+        ),
+      }),
+    });
+    expect(saved.ok).toBe(true);
+    const allocations = await mockAdminFetch("/v1/admin/finance/allocations");
+    const after = (await allocations.json()) as {
+      allocationRecords: readonly { expenseId: string; isCustomAllocation?: boolean }[];
+    };
+    expect(after.allocationRecords.some((row) => row.expenseId === "ex-4")).toBe(false);
+    expect(after.allocationRecords.some((row) => row.expenseId === "custom-1")).toBe(true);
+  });
+
   it("stamps lastUpdated on a changed finance row and keeps it on the others", async () => {
     const before = await mockAdminFetch("/v1/admin/finance/accounts");
     const body = (await before.json()) as {

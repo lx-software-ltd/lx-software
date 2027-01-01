@@ -1511,6 +1511,19 @@ class TestLedgerSheetPayload(unittest.TestCase):
                 frozenset({"a"}),
             )
 
+    def test_normalize_allocations_keeps_applied_month(self) -> None:
+        body = {
+            "allocationRecords": [
+                {
+                    "expenseId": "a",
+                    "accumulatedAmount": 10,
+                    "monthlyAppliedMonth": "2027-01",
+                }
+            ]
+        }
+        out = _normalize_allocations_sheet_payload(body, frozenset({"a"}))
+        self.assertEqual(out[0]["monthlyAppliedMonth"], "2027-01")
+
     def test_normalize_allocations_custom_only(self) -> None:
         eid = f"__custom__{uuid.uuid4()}"
         body = {
